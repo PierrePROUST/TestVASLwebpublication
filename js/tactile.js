@@ -343,17 +343,17 @@ function _rangeeCommandes(boite, avecDeplacer){
     b.addEventListener('click', () => retirerSelection());
     boite.appendChild(b);
   };
-  // La roue des phases : seulement Current Phase et Next Phase, dans
-  // l'ordre de ses traits ; le reste (Clone, Label, Delete…) passe par
-  // « ⋮ Toutes ».
-  const roue = vises.length > 0 && vises.every(p => _estRoue(p));
+  // La roue des phases : seulement Current Phase et Next Phase ; le pion
+  // des tours : seulement Flip. Dans l'ordre de leurs traits ; le reste
+  // (Clone, Label, Delete…) passe par « ⋮ Toutes ».
+  const roue = vises.length > 0 && (vises.every(p => _estRoue(p)) ? /^(current|next) phase$/i
+             : vises.every(p => _estMarqueurTour(p)) ? /^flip$/i : null);
   _phaseBarre = phaseEnCours();
   let rapides = commandesRapides(vises, roue ? Infinity : undefined);
   _phaseBarre = null;
   if(roue){
     corbeille = true;
-    rapides = rapides.filter(c => /^(current|next) phase$/i.test(c.nom.trim()))
-                     .sort((a, b) => a.rang - b.rang);
+    rapides = rapides.filter(c => roue.test(c.nom.trim())).sort((a, b) => a.rang - b.rang);
   }
   for(const c of rapides){
     if(c.nom === 'Delete' && !c.etat){ if(!corbeille) poserCorbeille(); continue; }
