@@ -162,7 +162,7 @@ function phaseEnCours(){
 }
 // Les commandes de la barre rapide selon la phase et le camp de l'unité
 // (att : le camp qui joue ; def : l'autre ; null : les deux) :
-//   · Prep Fire, à l'attaquant : Prep Fire (PFPh), Bnd. Fire (MPh),
+//   · Prep Fire, à l'attaquant : Prep Fire et Opp. Fire (PFPh), Bnd. Fire (MPh),
 //     Adv. Fire (AFPh) — les faces du marqueur, de 0 à 3 « Flip » ;
 //   · First Fire, au défenseur : First Fire et Final Fire (MPh), Final
 //     Fire (DFPh) ;
@@ -174,7 +174,7 @@ function phaseEnCours(){
 const _faces = (camp, faces) => faces ? {camp, faces} : null;
 const _attEnMPh = ph => ({camp: ph === 'MPh' ? 'att' : null, faces: [null]});
 const REGLES_PHASE = {
-  'Prep Fire': ph => _faces('att', {PFPh: ['Prep Fire'], MPh: ['Bnd. Fire'], AFPh: ['Adv. Fire']}[ph]),
+  'Prep Fire': ph => _faces('att', {PFPh: ['Prep Fire', 'Opp. Fire'], MPh: ['Bnd. Fire'], AFPh: ['Adv. Fire']}[ph]),
   'First Fire': ph => _faces('def', {MPh: ['First Fire', 'Final Fire'], DFPh: ['Final Fire']}[ph]),
   'CX': ph => (ph === 'MPh' || ph === 'APh') && {camp: 'att', faces: [null]},
   'Pin': _attEnMPh,
