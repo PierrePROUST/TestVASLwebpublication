@@ -312,6 +312,22 @@ function _iconeCommande(c, cote){
   }
   return boite;
 }
+function _iconeSmokeGrenade(adj, cote){
+  const boite = document.createElement('span');
+  boite.className = 'iconeCmd';
+  boite.style.width = boite.style.height = cote + 'px';
+  const txt = document.createElement('span');
+  txt.className = 'lbIcone'; txt.textContent = adj ? 'Smoke ADJ' : 'Smoke Hex';
+  boite.appendChild(txt);
+  const x = typeof _slotSmokeGrenade === 'function' && _slotSmokeGrenade();
+  if(x) composerVignette(boite, lireSlot(x), cote).then(() => {
+    if(!adj || !boite.querySelector('img')) return;
+    const a = document.createElement('span');
+    a.className = 'adjIcone'; a.textContent = 'ADJ';
+    boite.appendChild(a);
+  });
+  return boite;
+}
 function basculerCommandeEtat(c){
   const l = c.pions.filter(x => !accesRefuse(x.p));
   if(!l.length){ refuser(c.pions[0].p); return; }
@@ -375,7 +391,13 @@ function _rangeeCommandes(boite, avecDeplacer){
     b.textContent = c.nom;
     const t = libelleTouche(c.touche);
     b.title = (c.titre || c.nom) + (t ? ` [${t}]` : '');
-    if(c.etat){
+    if(/^smoke (hex|adj)$/i.test(c.nom.trim())){
+      // Smoke Hex / Smoke ADJ : le pion Smoke grenade qu'elles posent,
+      // marqué « ADJ » pour la seconde.
+      b.replaceChildren(_iconeSmokeGrenade(/adj/i.test(c.nom), _profil === 'pc' ? 32 : 36));
+      b.setAttribute('aria-label', c.nom);
+      b.classList.add('cmdEtat');
+    } else if(c.etat){
       // Le pion plutôt que le texte : le marqueur posé, ou le « ? ».
       b.replaceChildren(_iconeCommande(c, _profil === 'pc' ? 32 : 36));
       b.setAttribute('aria-label', c.titre || c.nom);

@@ -1148,8 +1148,9 @@ function commandeSmoke(p, quoi, usage){
 }
 // Pion « Smoke grenade » du module (MS/Smk12.svg), posé au sommet de la
 // pile de l'unité ; son Label porte « ADJ » pour Smoke ADJ.
+const _slotSmokeGrenade = () => _bdd && [..._bdd.parGpid.values()].find(y => y.n === 'Smoke' && /Smk12\.svg/.test(y.cmd) && !/Smk2gr\.svg/.test(y.cmd));
 function _poserSmokeGrenade(p, adj){
-  const x = _bdd && [..._bdd.parGpid.values()].find(y => y.n === 'Smoke' && /Smk12\.svg/.test(y.cmd) && !/Smk2gr\.svg/.test(y.cmd));
+  const x = _slotSmokeGrenade();
   const def = x && developperDefinition(x.cmd);
   if(!def){ chatLog('⚠️ Pion Smoke grenade introuvable dans la base VASL'); return null; }
   if(adj){
