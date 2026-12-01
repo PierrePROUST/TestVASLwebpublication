@@ -145,13 +145,20 @@ const COMMANDES_ETAT = ['Prep Fire', 'First Fire', 'CX', 'Break', 'Pin', 'Concea
 // « Axis + »). La Custom Phase Track ne dit pas le camp : seule la phase
 // compte alors.
 const PHASES = ['RPh', 'PFPh', 'MPh', 'DFPh', 'AFPh', 'RtPh', 'APh', 'CCPh'];
+// La roue des phases : un pion dont une couche s'appelle PhaseName.
+function _estRoue(p, ts){
+  if(p._roue === undefined){
+    if(ts === undefined) try { ts = tsPion(p); } catch(e){ ts = null; }
+    p._roue = !!(ts && ts.typ.some(t => /^emb2;/.test(t) && t.split(';')[19] === 'PhaseName'));
+  }
+  return p._roue;
+}
 function phaseEnCours(){
   for(const p of vivants()){
     if(p._roue === false) continue;
     let ts = null;
     try { ts = tsPion(p); } catch(e){}
-    if(p._roue === undefined) p._roue = !!(ts && ts.typ.some(t => /^emb2;/.test(t) && t.split(';')[19] === 'PhaseName'));
-    if(!p._roue) continue;
+    if(!_estRoue(p, ts)) continue;
     const pr = _proprietes(ts);
     const n = parseInt(pr.PhaseName_Level, 10);
     if(!(n >= 1 && n <= 8)) continue;
@@ -336,9 +343,18 @@ function _rangeeCommandes(boite, avecDeplacer){
     b.addEventListener('click', () => retirerSelection());
     boite.appendChild(b);
   };
+  // La roue des phases : seulement Current Phase et Next Phase ; le pion
+  // des tours : seulement Flip. Dans l'ordre de leurs traits ; le reste
+  // (Clone, Label, Delete…) passe par « ⋮ Toutes ».
+  const roue = vises.length > 0 && (vises.every(p => _estRoue(p)) ? /^(current|next) phase$/i
+             : vises.every(p => _estMarqueurTour(p)) ? /^flip$/i : null);
   _phaseBarre = phaseEnCours();
-  const rapides = commandesRapides(vises);
+  let rapides = commandesRapides(vises, roue ? Infinity : undefined);
   _phaseBarre = null;
+  if(roue){
+    corbeille = true;
+    rapides = rapides.filter(c => roue.test(c.nom.trim())).sort((a, b) => a.rang - b.rang);
+  }
   for(const c of rapides){
     if(c.nom === 'Delete' && !c.etat){ if(!corbeille) poserCorbeille(); continue; }
     const b = document.createElement('button');
@@ -379,7 +395,7 @@ function _rangeeCommandes(boite, avecDeplacer){
     const r = e.currentTarget.getBoundingClientRect();
     ouvrirMenu(haut, r.left, r.bottom, _profil === 'pc' ? 'mouse' : 'touch');
   });
-  if(avecDeplacer && vises.length) outil('Déplacer…', 'Déplacer : toucher ensuite la destination', () => armerDeplacement());
+  if(avecDeplacer && vises.length && !roue) outil('Déplacer…', 'Déplacer : toucher ensuite la destination', () => armerDeplacement());
   if(vises.length && !corbeille) poserCorbeille();
 }
 
@@ -395,11 +411,29 @@ function retirerSelection(){
 // ── Barre de pile (tous profils ; au PC, elle remplace l'onglet Pile) :
 // en bas de la carte, tant qu'une pile est sélectionnée et que
 // l'éventail est fermé.
-const BARRE_PILE_ACTIVE = false;
+// Désactivée pour les pions ; seuls la roue des phases et le marqueur de
+// tour la gardent (Next Phase, Clone, Label…).
+// Le marqueur de tour : son « Set Sides » fixe TurnMarker1/2 (setprop),
+// ou une couche suit le tour (TurnName…) ; à défaut, son nom.
+function _estMarqueurTour(p){
+  if(p._tour === undefined){
+    let ts = null;
+    try { ts = tsPion(p); } catch(e){}
+    p._tour = !!(ts && ts.typ.some(t => {
+      const ch = t.split(';');
+      return (ch[0] === 'setprop' && /^TurnMarker/i.test((ch[1] || '').replace(/\\(.)/g, '$1')))
+          || (ch[0] === 'emb2' && /^Turn/i.test(ch[19] || ''));
+    })) || /\bturn\b/i.test(p.nom || '');
+  }
+  return p._tour;
+}
+function _barrePileVoulue(){
+  const l = _visesBarre();
+  return l.length > 0 && l.every(p => _estRoue(p) || _estMarqueurTour(p));
+}
 function majBarrePile(){
   let b = document.getElementById('barrePile');
-  // Désactivée : la barre ne s'affiche plus quand on sélectionne un pion.
-  const montrer = BARRE_PILE_ACTIVE && _profil && (_sel.size || _pileSel) && !_eventail && !_modeCarte;
+  const montrer = _profil && (_sel.size || _pileSel) && !_eventail && !_modeCarte && _barrePileVoulue();
   // L'aperçu de la pile touchée la suit : il part avec elle, et se refait
   // après chaque commande (face, marqueurs).
   if(_survolTap && (!montrer || _survolTap !== _pileSel)) cacherSurvol();
