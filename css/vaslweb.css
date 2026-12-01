@@ -758,6 +758,12 @@ body.maj .pion.immob{pointer-events:auto}
 /* Barre QC de l'affichage tactile : en haut, défilante sans fin. */
 .barreQCT.navBas{border-top:none;border-bottom:1px solid var(--bord);padding-top:2px;padding-bottom:2px;scroll-snap-type:none}
 #chromeHaut > .barreQCT:first-child{padding-top:calc(var(--marge-h) + 2px)}
+/* Ligne du haut : la palette des pions fixe à gauche, la barre QC défile à côté. */
+.ligneHaut{display:flex;align-items:center;background:var(--barre);border-bottom:1px solid var(--bord)}
+#chromeHaut > .ligneHaut:first-child{padding-top:var(--marge-h)}
+.ligneHaut > .barreQCT.navBas{flex:1;min-width:0;border-bottom:none}
+.ligneHaut > .act.rail.fixeHaut{flex:0 0 46px;width:46px;height:46px;margin:2px 2px 2px calc(var(--marge-g) + 4px)}
+.ligneHaut > .act.rail.fixeHaut::after{content:"";position:absolute;right:-3px;top:6px;bottom:6px;border-right:1px solid var(--bord)}
 .barreQCT .act.rail.qc{position:relative;flex:0 0 46px;width:46px;height:46px;cursor:default}
 .barreQCT .qcTri{position:absolute;right:3px;bottom:3px;height:auto!important;pointer-events:none}
 .menuQC.tactile{max-height:70vh;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}

@@ -906,16 +906,22 @@ function ouvrirFeuilleDes(){
 DISPOSITIONS.tactile = {
   panneau: ['pile', 'palette'],
   construire(){
-    // En haut, la seule barre QC ; le reste passe par la colonne d'icônes ;
+    // En haut, la palette des pions et la barre QC ; le reste passe par la colonne d'icônes ;
     // l'aperçu du chat se place en haut ou en bas, au choix.
     document.getElementById(_posApercu === 'haut' ? 'chromeHaut' : 'chromeBas').appendChild(_construireApercuChat());
     // La barre QC de VASL, en haut de l'écran, défilante comme la colonne.
-    document.getElementById('chromeHaut').appendChild(construireBarreQCTactile());
+    // La palette des pions reste fixe à gauche de la barre, qui défile.
+    const ligne = document.createElement('div');
+    ligne.className = 'ligneHaut';
+    const pal = rendreAction('vuePions', 'rail');
+    pal.classList.add('fixeHaut');
+    ligne.append(pal, construireBarreQCTactile());
+    document.getElementById('chromeHaut').appendChild(ligne);
     const nav = document.createElement('nav');
     nav.className = 'navBas navGauche';
     nav.setAttribute('aria-label', 'Vues');
     nav.setAttribute('aria-orientation', 'vertical');
-    // Une colonne d'icônes qui défile : Palette ; Remove all ; Unmoved ; Sniper ;
+    // Une colonne d'icônes qui défile : Remove all ; Unmoved ; Sniper ;
     // Broken ; les dés (DR, IFT, TH, TK, MC, Rally, CC, TC, dr, SA, RS) ;
     // INFO (SAN et pièges) ; Ouvrir (⏭, fin du log, juste dessous),
     // Exporter, Log, Nouvelle partie, Boards ; Sélection des overlays ;
@@ -924,7 +930,7 @@ DISPOSITIONS.tactile = {
     // bas, ◀, la position et ▶. ⏭, ◀ et ▶ ne sont présents que pendant une
     // relecture. Au pied, un menu fixe (RAIL_FIXE) : carte, chat,
     // LOS, carte avec ou sans pions.
-    const premieres = ['vuePions', 'all', 'unmoved', 'sniper', 'brises', ...DES.map(d => d.id), 'sanPieges', 'ouvrir', 'vsav', 'log', 'nouvelle', 'boards', 'couche_overlay', 'undo'];
+    const premieres = ['all', 'unmoved', 'sniper', 'brises', ...DES.map(d => d.id), 'sanPieges', 'ouvrir', 'vsav', 'log', 'nouvelle', 'boards', 'couche_overlay', 'undo'];
     const ids = [...premieres, ...RAIL_TACTILE.filter(x => !premieres.includes(x) && !RAIL_FIXE.includes(x))]
                    .flatMap(x => x === 'ouvrir' ? [x, 'relectureFin'] : [x]).concat([
                  'coteColonne', 'config', 'relectureRail']);
