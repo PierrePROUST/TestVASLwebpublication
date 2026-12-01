@@ -343,9 +343,18 @@ function _rangeeCommandes(boite, avecDeplacer){
     b.addEventListener('click', () => retirerSelection());
     boite.appendChild(b);
   };
+  // La roue des phases : seulement Current Phase et Next Phase, dans
+  // l'ordre de ses traits ; le reste (Clone, Label, Delete…) passe par
+  // « ⋮ Toutes ».
+  const roue = vises.length > 0 && vises.every(p => _estRoue(p));
   _phaseBarre = phaseEnCours();
-  const rapides = commandesRapides(vises);
+  let rapides = commandesRapides(vises, roue ? Infinity : undefined);
   _phaseBarre = null;
+  if(roue){
+    corbeille = true;
+    rapides = rapides.filter(c => /^(current|next) phase$/i.test(c.nom.trim()))
+                     .sort((a, b) => a.rang - b.rang);
+  }
   for(const c of rapides){
     if(c.nom === 'Delete' && !c.etat){ if(!corbeille) poserCorbeille(); continue; }
     const b = document.createElement('button');
@@ -386,7 +395,7 @@ function _rangeeCommandes(boite, avecDeplacer){
     const r = e.currentTarget.getBoundingClientRect();
     ouvrirMenu(haut, r.left, r.bottom, _profil === 'pc' ? 'mouse' : 'touch');
   });
-  if(avecDeplacer && vises.length) outil('Déplacer…', 'Déplacer : toucher ensuite la destination', () => armerDeplacement());
+  if(avecDeplacer && vises.length && !roue) outil('Déplacer…', 'Déplacer : toucher ensuite la destination', () => armerDeplacement());
   if(vises.length && !corbeille) poserCorbeille();
 }
 
