@@ -402,11 +402,25 @@ function retirerSelection(){
 // ── Barre de pile (tous profils ; au PC, elle remplace l'onglet Pile) :
 // en bas de la carte, tant qu'une pile est sélectionnée et que
 // l'éventail est fermé.
-// Désactivée pour les pions ; seule la roue des phases la garde (Next
-// Phase, Clone, Label…).
+// Désactivée pour les pions ; seuls la roue des phases et le marqueur de
+// tour la gardent (Next Phase, Clone, Label…).
+// Le marqueur de tour : son « Set Sides » fixe TurnMarker1/2 (setprop),
+// ou une couche suit le tour (TurnName…) ; à défaut, son nom.
+function _estMarqueurTour(p){
+  if(p._tour === undefined){
+    let ts = null;
+    try { ts = tsPion(p); } catch(e){}
+    p._tour = !!(ts && ts.typ.some(t => {
+      const ch = t.split(';');
+      return (ch[0] === 'setprop' && /^TurnMarker/i.test((ch[1] || '').replace(/\\(.)/g, '$1')))
+          || (ch[0] === 'emb2' && /^Turn/i.test(ch[19] || ''));
+    })) || /\bturn\b/i.test(p.nom || '');
+  }
+  return p._tour;
+}
 function _barrePileVoulue(){
   const l = _visesBarre();
-  return l.length > 0 && l.every(p => _estRoue(p));
+  return l.length > 0 && l.every(p => _estRoue(p) || _estMarqueurTour(p));
 }
 function majBarrePile(){
   let b = document.getElementById('barrePile');
