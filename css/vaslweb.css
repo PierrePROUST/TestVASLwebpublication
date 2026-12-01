@@ -51,7 +51,15 @@ body[data-terminal=tactile]{--cible:44px}
 /* Vignette d'un board (Pick new boards) : un liseré pour le détacher du fond. */
 .act img.icBoard{border:1px solid #3a3a30;border-radius:2px;box-sizing:border-box}
 .act.actif{border-color:var(--accent);color:var(--accent)}
-.act.enreg.actif{border-color:#c03a3a;color:#ff8a8a}
+.act.enreg.actif{border-color:#c03a3a;color:#fff;background:#c03a3a;animation:clignoteRec 1s steps(1,end) infinite}
+@keyframes clignoteRec{50%{opacity:.35}}
+/* Témoin REC : point rouge clignotant en bas à droite de la carte. */
+#temoinRec{position:absolute;z-index:60;display:flex;align-items:center;gap:6px;padding:3px 9px 3px 7px;
+  background:rgba(0,0,0,.6);color:#fff;border-radius:12px;font:700 12px/16px system-ui,sans-serif;
+  letter-spacing:.06em;pointer-events:none}
+#temoinRec .point{width:10px;height:10px;border-radius:50%;background:#ff2b2b;box-shadow:0 0 6px #ff2b2b;
+  animation:clignoteRec 1s steps(1,end) infinite}
+@media (prefers-reduced-motion:reduce){.act.enreg.actif,#temoinRec .point{animation:none}}
 .act.reseau.actif{border-color:#3c8f4a;color:#9fe0a8}
 .act.admin{border-color:#c0392b;color:#ff8a7a}
 .etiqAct{color:var(--doux);font-variant-numeric:tabular-nums;white-space:nowrap;flex:none}
@@ -315,8 +323,8 @@ body:not([data-terminal=pc]) .coteOnglets button.fermeCote{display:block}
 /* Affichage tactile : la colonne d'icônes est sur la droite de l'écran. */
 body[data-terminal=tactile] #chromeGauche{display:flex;flex-direction:column;background:var(--barre);order:9}
 body[data-terminal=tactile] #chromeGauche .navGauche.navBas{flex:1 1 0;min-height:0}
-/* LOS et LOS inv épinglées en tête de la colonne pendant l'enregistrement
-   d'un log : la roue défile dessous, du même côté de l'écran. */
+/* Menu fixe en tête de la colonne (carte, chat, LOS, LOS inv, pions) :
+   la roue défile dessous, du même côté de l'écran. */
 #chromeGauche .railEpingle{display:flex;flex-direction:column;align-items:center;gap:2px;width:var(--railMobile);
   padding:calc(var(--marge-h) + 4px) calc(var(--marge-d) + 2px) 4px 2px;border-left:1px solid var(--bord);border-bottom:1px solid var(--bord)}
 #chromeGauche .railEpingle .act.rail{flex:0 0 46px;width:46px;height:46px;margin:0}
