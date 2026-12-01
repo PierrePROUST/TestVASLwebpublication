@@ -835,7 +835,7 @@ Object.assign(ACTIONS, {
   vueCarte:  {lib: 'Carte', court: 'Carte', ico: '🗺', pion: ICONE_NORTH, faire: () => vueMobile('carte'), allume: () => _vue() === 'carte'},
   vuePile:   {lib: 'Pile sélectionnée', court: 'Pile', ico: '▤', faire: () => vueMobile('pile'), allume: () => _vue() === 'pile'},
   vuePions:  {lib: 'Palette des pions', court: 'Pions', ico: '♟', pion: true, faire: () => vueMobile('pions'), allume: () => _vue() === 'pions'},
-  vueJournal:{lib: 'Journal et chat', court: 'Journal', ico: '💬', faire: () => vueMobile('journal'), allume: () => _vue() === 'journal',
+  vueJournal:{lib: 'Journal et chat', court: 'Journal', ico: '💬', faire: () => vueMobile(_vue() === 'journal' ? 'carte' : 'journal'), allume: () => _vue() === 'journal',
               badge: () => _nonLus},
   apercuChat:{ico: '💭', lib: 'Aperçu du chat sur la carte', coche: () => _apercuChat, faire: () => basculerApercuChat()},
   titre:     {etiquette: () => _source ? _nomFichier : 'VASLweb 1.01', classe: 'titreScen'},
