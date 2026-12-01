@@ -343,10 +343,10 @@ function _rangeeCommandes(boite, avecDeplacer){
     b.addEventListener('click', () => retirerSelection());
     boite.appendChild(b);
   };
-  // La roue des phases : seulement Current Phase et Next Phase ; le pion
+  // La roue des phases : seulement Next Phase et Report Phase ; le pion
   // des tours : seulement Flip. Dans l'ordre de leurs traits ; le reste
   // (Clone, Label, Delete…) passe par « ⋮ Toutes ».
-  const roue = vises.length > 0 && (vises.every(p => _estRoue(p)) ? /^(current|next) phase$/i
+  const roue = vises.length > 0 && (vises.every(p => _estRoue(p)) ? /^(next|report) phase/i
              : vises.every(p => _estMarqueurTour(p)) ? /^flip$/i : null);
   _phaseBarre = phaseEnCours();
   let rapides = commandesRapides(vises, roue ? Infinity : undefined);
