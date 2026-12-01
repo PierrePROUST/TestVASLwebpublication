@@ -868,7 +868,7 @@ function placerColonne(c){
 // plus être ni déplacé ni retiré au doigt.
 // Menu fixe au pied de la colonne, sous la roue : ces icônes
 // restent toujours à portée.
-const RAIL_FIXE = ['vueCarte', 'vueJournal', 'los', 'masquer'];
+const RAIL_FIXE = ['vuePions', 'vueCarte', 'vueJournal', 'los', 'masquer'];
 const RAIL_TACTILE = ['ouvrir', 'nouvelle', 'vsav', 'log', 'los', 'losMuet', 'unmoved', 'all', 'boards', 'brises', 'sniper', 'masquer', 'tables',
   'oba', 'bin', 'couche_overlay', 'hcPoser', 'hcVoir', 'hcCycle', 'hcSel', 'rotDroite', 'rot180', 'sanPieges'];
 // Réglages de la roue ⚙ en affichage tactile : préférences (utilisateur,
@@ -915,16 +915,18 @@ DISPOSITIONS.tactile = {
     nav.className = 'navBas navGauche';
     nav.setAttribute('aria-label', 'Vues');
     nav.setAttribute('aria-orientation', 'vertical');
-    // Une colonne d'icônes qui défile : palette ; Remove all ; Undo ;
-    // les dés (DR, IFT, TH, TK, MC, Rally, CC, TC, dr, SA, RS) ; puis les
-    // actions de RAIL_TACTILE, ⏭ (fin du log) juste sous Unmoved ; ⇄ pour
-    // passer la colonne de droite à gauche ; la roue ⚙ de configuration ; tout en bas, ◀, la position et ▶. ⏭, ◀ et ▶ ne
-    // sont présents que pendant une relecture. Au pied, un menu fixe
-    // (RAIL_FIXE) : carte, chat, LOS, carte avec ou sans pions.
-    const premieres = ['vuePions', 'all', 'undo', ...DES.map(d => d.id)];
-    const ids = [...premieres, ...RAIL_TACTILE.filter(x => !premieres.includes(x) && !RAIL_FIXE.includes(x))
-                   .flatMap(x => x === 'unmoved' ? [x, 'relectureFin'] : [x]),
-                 'coteColonne', 'config', 'relectureRail'];
+    // Une colonne d'icônes qui défile : Remove all ; Unmoved (⏭, fin du
+    // log, juste dessous) ; Broken ; les dés (DR, IFT, TH, TK, MC, Rally,
+    // CC, TC, dr, SA, RS) ; Ouvrir, Exporter, Log, Nouvelle partie,
+    // Boards ; Undo ; puis le reste de RAIL_TACTILE ; ⇄ pour passer la
+    // colonne de droite à gauche ; la roue ⚙ de configuration ; tout en
+    // bas, ◀, la position et ▶. ⏭, ◀ et ▶ ne sont présents que pendant une
+    // relecture. Au pied, un menu fixe (RAIL_FIXE) : pions, carte, chat,
+    // LOS, carte avec ou sans pions.
+    const premieres = ['all', 'unmoved', 'brises', ...DES.map(d => d.id), 'ouvrir', 'vsav', 'log', 'nouvelle', 'boards', 'undo'];
+    const ids = [...premieres, ...RAIL_TACTILE.filter(x => !premieres.includes(x) && !RAIL_FIXE.includes(x))]
+                   .flatMap(x => x === 'unmoved' ? [x, 'relectureFin'] : [x]).concat([
+                 'coteColonne', 'config', 'relectureRail']);
     // Défilement sans fin : la liste est posée trois fois ; près d'un bout,
     // on saute d'une longueur de liste sans que rien ne bouge à l'écran.
     // Monter au-delà de la première icône mène à la dernière, et l'inverse.
