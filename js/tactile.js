@@ -106,7 +106,11 @@ window.addEventListener('keydown', e => {
 // Les commandes d'état de COMMANDES_ETAT viennent en tête, dans cet ordre,
 // suivies de trois autres (cinq s'il n'y en a aucune).
 const JAMAIS_RAPIDES = /^(clone|label|hip)$/i;
-const EN_MPH = /^lower$|smoke/i;
+// Actions de VASLweb sans touche, proposées quand même dans la barre :
+// Smoke Hex / Smoke ADJ (infanterie), Start/Stop, Reverse (Marche
+// avant), dispositifs sD/sM/sP/sN et Smoke grenades (véhicule).
+const SANS_TOUCHE_RAPIDES = /^(smoke hex|smoke adj|smoke grenades|start\/stop|reverse|marche avant)$|^s[DMPN]\d/i;
+const EN_MPH = /^lower$|smoke|^(start\/stop|reverse|marche avant)$|^s[DMPN]\d/i;
 function commandesRapides(pions, n = 5){
   const vues = new Map();
   let rang = 0;
@@ -115,8 +119,8 @@ function commandesRapides(pions, n = 5){
     if(!a) continue;
     const aplatir = items => { for(const c of items){
       if(c.items){ aplatir(c.items); continue; }
-      if(!c.touche || c.grise) continue;
-      const k = c.nom + '\u0001' + c.touche;
+      if(c.grise || !(c.touche || SANS_TOUCHE_RAPIDES.test((c.nom || '').trim()))) continue;
+      const k = c.nom + '\u0001' + (c.touche || '');
       if(!vues.has(k)) vues.set(k, {nom: c.nom, touche: c.touche, cmd: c.cmd, p, pions: [], rang: rang++});
       vues.get(k).pions.push({p, cmd: c.cmd});
     } };
@@ -129,7 +133,8 @@ function commandesRapides(pions, n = 5){
     c.etat = oui === 0 ? 'non' : oui === c.pions.length ? 'oui' : 'mixte';
   }
   // Clone, Label et HIP ne sont jamais proposés (ils restent dans
-  // « ⋮ Toutes »). Lower et Smoke le sont toujours en MPh aux unités de
+  // « ⋮ Toutes »). Lower, Smoke, Start/Stop, Reverse et les dispositifs
+  // fumigènes le sont toujours en MPh aux unités de
   // l'attaquant, en plus des autres, et jamais sinon (REGLE_EN_MPH ; sans
   // roue des phases, ils restent des commandes ordinaires).
   const autres = l.filter(c => !etat.includes(c) && !JAMAIS_RAPIDES.test(c.nom.trim()))
@@ -385,6 +390,10 @@ function _rangeeCommandes(boite, avecDeplacer){
       _freqCmd[c.nom] = (_freqCmd[c.nom] || 0) + 1;
       try { localStorage.setItem('aslweb.freqCmd', JSON.stringify(_freqCmd)); } catch(e){}
       if(c.etat) basculerCommandeEtat(c);
+      else if(!c.touche){
+        // Action propre à chaque pion (sans touche) : chacun la sienne.
+        for(const x of c.pions) if(!accesRefuse(x.p)) commander([x.p], null, x.cmd);
+      }
       else if(_sel.size) commanderSelection(c.touche, undefined, c.nom);
       else commander(vises.filter(p => !accesRefuse(p, c.touche) && _aCommande(p, c.touche, c.nom)), c.touche);
       afficherPile();
