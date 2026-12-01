@@ -129,14 +129,14 @@ function commandesRapides(pions, n = 5){
     c.etat = oui === 0 ? 'non' : oui === c.pions.length ? 'oui' : 'mixte';
   }
   // Clone, Label et HIP ne sont jamais proposés (ils restent dans
-  // « ⋮ Toutes »). Lower et Smoke le sont toujours en MPh, en plus des
-  // autres, et jamais dans les autres phases (sans roue des phases, ils
-  // restent des commandes ordinaires).
+  // « ⋮ Toutes »). Lower et Smoke le sont toujours en MPh aux unités de
+  // l'attaquant, en plus des autres, et jamais sinon (REGLE_EN_MPH ; sans
+  // roue des phases, ils restent des commandes ordinaires).
   const autres = l.filter(c => !etat.includes(c) && !JAMAIS_RAPIDES.test(c.nom.trim()))
                   .sort((a, b) => (_freqCmd[b.nom] || 0) - (_freqCmd[a.nom] || 0) || a.rang - b.rang);
   const enMPh = _phaseBarre ? autres.filter(c => EN_MPH.test(c.nom.trim())) : [];
   const reste = _phaseBarre ? autres.filter(c => !EN_MPH.test(c.nom.trim())) : autres;
-  return [...etat, ...reste.slice(0, etat.length ? 3 : n), ...(_phaseBarre && _phaseBarre.phase === 'MPh' ? enMPh : [])];
+  return [...etat, ...reste.slice(0, etat.length ? 3 : n), ...enMPh];
 }
 
 // ── Commandes d'état, en tête des barres rapides : Prep Fire, First Fire
@@ -193,9 +193,11 @@ const REGLES_PHASE = {
   'Pin': _attEnMPh,
   'Break': _attEnMPh,
 };
+// Lower et Smoke : à l'attaquant, en MPh seulement.
+const REGLE_EN_MPH = ph => ph === 'MPh' && {camp: 'att', faces: [null]};
 let _phaseBarre = null;
 function _commandesDeLaPhase(c){
-  const f = REGLES_PHASE[c.nom];
+  const f = REGLES_PHASE[c.nom] || (EN_MPH.test(c.nom.trim()) && REGLE_EN_MPH);
   if(!f || !_phaseBarre) return [c];
   const r = f(_phaseBarre.phase);
   if(!r) return [];
