@@ -228,7 +228,7 @@ const ACTIONS = {
   relectureRail: {groupe: ['lgArr', 'logPos', 'lgAv'], visible: _enRelecture},
   relectureFin:  {groupe: ['lgFin'], visible: _enRelecture},
   // Colonne d'icônes du tactile : menu fixe en tête de la colonne, hors de
-  // la roue qui défile — carte, chat, LOS, LOS inv, pions affichés ou
+  // la roue qui défile — carte, chat, LOS, pions affichés ou
   // masqués (défini avec les vues tactiles, plus bas).
   lgDebut:  {lib: 'Début du log', ico: '⏮', faire: () => allerLog(0), actif: () => _logPos > _logPlancher},
   lgArr:    {lib: () => _logPlancher > 0 && _logPos <= _logPlancher
@@ -868,7 +868,7 @@ function placerColonne(c){
 // plus être ni déplacé ni retiré au doigt.
 // Menu fixe en tête de la colonne, au-dessus de la roue : ces icônes
 // restent toujours à portée.
-const RAIL_FIXE = ['vueCarte', 'vueJournal', 'los', 'losMuet', 'masquer'];
+const RAIL_FIXE = ['vueCarte', 'vueJournal', 'los', 'masquer'];
 const RAIL_TACTILE = ['ouvrir', 'nouvelle', 'vsav', 'log', 'los', 'losMuet', 'unmoved', 'all', 'boards', 'brises', 'sniper', 'masquer', 'tables',
   'oba', 'bin', 'couche_overlay', 'hcPoser', 'hcVoir', 'hcCycle', 'hcSel', 'rotDroite', 'rot180', 'sanPieges'];
 // Réglages de la roue ⚙ en affichage tactile : préférences (utilisateur,
@@ -915,7 +915,7 @@ DISPOSITIONS.tactile = {
     nav.className = 'navBas navGauche';
     nav.setAttribute('aria-label', 'Vues');
     nav.setAttribute('aria-orientation', 'vertical');
-    // En tête, un menu fixe (RAIL_FIXE) : carte, chat, LOS, LOS inv,
+    // En tête, un menu fixe (RAIL_FIXE) : carte, chat, LOS,
     // affichage de la carte avec ou sans pions. Dessous, une colonne
     // d'icônes qui défile : palette ; Remove all ; Undo ;
     // les dés (DR, IFT, TH, TK, MC, Rally, CC, TC, dr, SA, RS) ; puis les
