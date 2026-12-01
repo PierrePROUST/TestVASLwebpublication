@@ -335,10 +335,9 @@ async function _reprendrePartieGardee(){
   }
 }
 
-// queryNewLogFile : à l'ouverture d'une partie et à la fin d'une
-// relecture, VASSAL propose un nouveau log, sauf si l'on a choisi de
-// ne plus être interrogé (préférences PromptNewLogAtStart et
-// PromptNewLogEnd).
+// queryNewLogFile : à la fin d'une relecture, VASSAL propose un nouveau
+// log, sauf si l'on a choisi de ne plus être interrogé (préférence
+// PromptNewLogEnd). VASLweb ne le propose plus à l'ouverture d'une partie.
 const CLE_LOG_DEBUT = 'aslweb.PromptNewLogAtStart', CLE_LOG_FIN = 'aslweb.PromptNewLogEnd';
 function proposerLog(auDebut){
   if(enregistreLog() || !_source) return;
