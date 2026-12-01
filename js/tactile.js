@@ -273,9 +273,11 @@ function retirerSelection(){
 // ── Barre de pile (tous profils ; au PC, elle remplace l'onglet Pile) :
 // en bas de la carte, tant qu'une pile est sélectionnée et que
 // l'éventail est fermé.
+const BARRE_PILE_ACTIVE = false;
 function majBarrePile(){
   let b = document.getElementById('barrePile');
-  const montrer = _profil && (_sel.size || _pileSel) && !_eventail && !_modeCarte;
+  // Désactivée : la barre ne s'affiche plus quand on sélectionne un pion.
+  const montrer = BARRE_PILE_ACTIVE && _profil && (_sel.size || _pileSel) && !_eventail && !_modeCarte;
   // L'aperçu de la pile touchée la suit : il part avec elle, et se refait
   // après chaque commande (face, marqueurs).
   if(_survolTap && (!montrer || _survolTap !== _pileSel)) cacherSurvol();
