@@ -120,15 +120,17 @@ function commandesRapides(pions, n = 5){
     } };
     aplatir(a.items);
   }
-  const l = [...vues.values()].filter(_commandeDeLaPhase);
+  const l = [...vues.values()].flatMap(_commandesDeLaPhase);
   const etat = COMMANDES_ETAT.flatMap(nom => l.filter(c => c.nom === nom));
   for(const c of etat){
-    const oui = c.pions.filter(x => _etatCommande(x.p, c.nom, x.cmd)).length;
+    const oui = c.pions.filter(x => _etatCommande(x.p, c.nom, x.cmd, c.face)).length;
     c.etat = oui === 0 ? 'non' : oui === c.pions.length ? 'oui' : 'mixte';
   }
   const autres = l.filter(c => !etat.includes(c))
                   .sort((a, b) => (_freqCmd[b.nom] || 0) - (_freqCmd[a.nom] || 0) || a.rang - b.rang);
-  return [...etat, ...autres.slice(0, etat.length ? 3 : n)];
+  // HIP est toujours proposé, en plus des autres.
+  const hip = autres.filter(c => c.nom === 'HIP');
+  return [...etat, ...autres.filter(c => c.nom !== 'HIP').slice(0, etat.length ? 3 : n), ...hip];
 }
 
 // ── Commandes d'état, en tête des barres rapides : Prep Fire, First Fire
@@ -136,7 +138,7 @@ function commandesRapides(pions, n = 5){
 // Conceal la dissimule. Leur bouton est allumé quand toutes les unités
 // visées sont dans cet état ; un appui les y met toutes, un second les
 // en sort — il retire le marqueur, ou renvoie la touche (Break, Conceal).
-const COMMANDES_ETAT = ['Prep Fire', 'First Fire', 'Break', 'Pin', 'Conceal'];
+const COMMANDES_ETAT = ['Prep Fire', 'First Fire', 'CX', 'Break', 'Pin', 'Conceal'];
 // ── Phase en cours, lue sur la roue des phases posée dans la partie
 // (Phase Track Allied 1st / Axis 1st, Custom Phase Track) : PhaseName,
 // de 1 (RPh) à 8 (CCPh), et Player, le camp qui joue (« Allied + » ou
@@ -158,46 +160,73 @@ function phaseEnCours(){
   }
   return null;
 }
-// Les marqueurs de tir selon la phase et le camp de l'unité :
-//   · Prep Fire, au camp qui joue : Prep Fire (PFPh), Bnd. Fire (MPh),
+// Les commandes de la barre rapide selon la phase et le camp de l'unité
+// (att : le camp qui joue ; def : l'autre ; null : les deux) :
+//   · Prep Fire, à l'attaquant : Prep Fire (PFPh), Bnd. Fire (MPh),
 //     Adv. Fire (AFPh) — les faces du marqueur, de 0 à 3 « Flip » ;
-//   · First Fire, à l'autre camp : First Fire (MPh), Final Fire (DFPh).
+//   · First Fire, au défenseur : First Fire et Final Fire (MPh), Final
+//     Fire (DFPh) ;
+//   · CX, à l'attaquant, en MPh et APh ;
+//   · Pin et DM (Break) : à l'attaquant en MPh, aux deux sinon.
 // Hors de ces phases, ou pour l'autre camp, la commande n'est pas
 // proposée dans la barre rapide (elle reste dans le menu du pion). Sans
-// roue des phases, tout reste proposé.
-const TIRS_PHASE = {
-  'Prep Fire': {camp: 'att', phases: {PFPh: null, MPh: 'Bnd. Fire', AFPh: 'Adv. Fire'}},
-  'First Fire': {camp: 'def', phases: {MPh: null, DFPh: 'Final Fire'}},
+// roue des phases, tout reste proposé. HIP l'est toujours.
+const _faces = (camp, faces) => faces ? {camp, faces} : null;
+const _attEnMPh = ph => ({camp: ph === 'MPh' ? 'att' : null, faces: [null]});
+const REGLES_PHASE = {
+  'Prep Fire': ph => _faces('att', {PFPh: ['Prep Fire'], MPh: ['Bnd. Fire'], AFPh: ['Adv. Fire']}[ph]),
+  'First Fire': ph => _faces('def', {MPh: ['First Fire', 'Final Fire'], DFPh: ['Final Fire']}[ph]),
+  'CX': ph => (ph === 'MPh' || ph === 'APh') && {camp: 'att', faces: [null]},
+  'Pin': _attEnMPh,
+  'Break': _attEnMPh,
 };
 let _phaseBarre = null;
-function _commandeDeLaPhase(c){
-  const r = TIRS_PHASE[c.nom];
-  if(!r || !_phaseBarre) return true;
-  if(!(_phaseBarre.phase in r.phases)) return false;
+function _commandesDeLaPhase(c){
+  const f = REGLES_PHASE[c.nom];
+  if(!f || !_phaseBarre) return [c];
+  const r = f(_phaseBarre.phase);
+  if(!r) return [];
   const att = _phaseBarre.attaquant;
-  if(att) c.pions = c.pions.filter(x => {
+  if(att && r.camp) c.pions = c.pions.filter(x => {
     const camp = campPion(x.p);
     return !camp || (camp === att) === (r.camp === 'att');
   });
-  c.variante = r.phases[_phaseBarre.phase];
-  if(c.variante) c.titre = c.variante;
-  return c.pions.length > 0;
+  if(!c.pions.length) return [];
+  // Une commande par face (First Fire et Final Fire en MPh).
+  return r.faces.map(face => face ? Object.assign({}, c, {face, titre: face}) : c);
 }
-// Face d'un marqueur de tir : Prep Fire → Bnd./Opp./Adv. Fire par sa
-// commande Flip ; First Fire → Final Fire par D1F/DFF.
-const FACES_TIR = {'Bnd. Fire': ['Flip', 1], 'Opp. Fire': ['Flip', 2], 'Adv. Fire': ['Flip', 3], 'Final Fire': ['D1F/DFF', 1]};
-function _tournerMarqueur(q, variante){
-  const f = FACES_TIR[variante];
-  const a = f && arbreCommandes(q);
-  if(!a) return;
+// Faces des marqueurs de tir : le cycle de la commande qui les tourne.
+const CYCLES_TIR = {
+  'Prep Fire': {cmd: 'Flip', faces: ['Prep Fire', 'Bnd. Fire', 'Opp. Fire', 'Adv. Fire']},
+  'First Fire': {cmd: 'D1F/DFF', faces: ['First Fire', 'Final Fire']},
+};
+// Face visible d'un marqueur de tir, d'après ses couches.
+function _faceMarqueur(q){
+  let d = null;
+  try { d = lirePiece(q); } catch(e){}
+  if(!d) return null;
+  const fin = d.couches.find(c => c.images.some(i => /Final/.test(i)));
+  if(fin) return fin.actif ? 'Final Fire' : 'First Fire';
+  const prep = d.couches.find(c => c.images.some(i => /FirePrep/.test(i)));
+  if(prep) return CYCLES_TIR['Prep Fire'].faces[Math.max(0, (prep.niveau || 1) - 1)] || 'Prep Fire';
+  return null;
+}
+// Tourne le marqueur q de sa face actuelle à la face voulue.
+function _tournerMarqueur(q, nom, face){
+  const cy = CYCLES_TIR[nom];
+  if(!cy || !face) return;
+  const de = cy.faces.indexOf(_faceMarqueur(q) || cy.faces[0]), a = cy.faces.indexOf(face);
+  if(de < 0 || a < 0 || de === a) return;
+  const arbre = arbreCommandes(q);
+  if(!arbre) return;
   let cmd = null;
-  const chercher = items => { for(const c of items){ if(c.items) chercher(c.items); else if(!cmd && c.nom === f[0] && c.touche) cmd = c; } };
-  chercher(a.items);
-  if(cmd) for(let k = 0; k < f[1]; k++) commander([q], cmd.touche);
+  const chercher = items => { for(const c of items){ if(c.items) chercher(c.items); else if(!cmd && c.nom === cy.cmd && c.touche) cmd = c; } };
+  chercher(arbre.items);
+  if(cmd) for(let k = (a - de + cy.faces.length) % cy.faces.length; k > 0; k--) commander([q], cmd.touche);
 }
 // La vignette d'un marqueur, tournée sur la face voulue.
 function _vignetteFace(d, variante){
-  if(!variante) return d;
+  if(!variante || variante === 'Prep Fire' || variante === 'First Fire') return d;
   const couches = d.couches.map(c => ({...c}));
   let img = d.img;
   if(variante === 'Final Fire'){
@@ -228,10 +257,13 @@ function _marqueurAuDessus(p, m){
   }
   return null;
 }
-function _etatCommande(p, nom, cmd){
+// face : pour un marqueur de tir, la face attendue (First Fire ou Final
+// Fire…) ; un marqueur sur une autre face ne compte pas.
+function _etatCommande(p, nom, cmd, face){
   if(nom === 'Break') return /broken/i.test(p.nom);
   if(nom === 'Conceal') return !!infoDissimulation(p).proprio;
-  return !!(cmd && cmd.marqueur && _marqueurAuDessus(p, cmd.marqueur));
+  const q = cmd && cmd.marqueur && _marqueurAuDessus(p, cmd.marqueur);
+  return !!q && (!face || _faceMarqueur(q) === face);
 }
 // Icône d'une commande d'état : le marqueur qu'elle pose (Prep Fire,
 // First Fire, Pin, le DM de Break) ou le « ? » de l'unité (Conceal), pris
@@ -256,14 +288,14 @@ function _iconeCommande(c, cote){
     const ch = c.pions.map(x => x.cmd.pose).find(Boolean);
     const n = ch && (ch.replace(/\\(.)/g, '$1').match(/PieceSlot:([^/]*)$/) || [])[1];
     const x = ch && (_slotDuChemin(ch) || [..._bdd.parGpid.values()].find(y => y.n === n));
-    if(x) composerVignette(boite, _vignetteFace(lireSlot(x), c.variante), cote);
+    if(x) composerVignette(boite, _vignetteFace(lireSlot(x), c.face), cote);
   }
   return boite;
 }
 function basculerCommandeEtat(c){
   const l = c.pions.filter(x => !accesRefuse(x.p));
   if(!l.length){ refuser(c.pions[0].p); return; }
-  const dans = x => _etatCommande(x.p, c.nom, x.cmd);
+  const dans = x => _etatCommande(x.p, c.nom, x.cmd, c.face);
   if(l.every(dans)){
     const marques = [...new Set(l.map(x => x.cmd.marqueur && _marqueurAuDessus(x.p, x.cmd.marqueur)).filter(Boolean))];
     if(marques.length){
@@ -274,10 +306,15 @@ function basculerCommandeEtat(c){
   }
   // Une à une : le marqueur posé au sommet de la pile (Prep Fire, First
   // Fire) vaut pour les unités suivantes du même lieu.
+  // Un marqueur déjà là, sur une autre face (First Fire → Final Fire),
+  // est tourné au lieu d'en poser un second.
   for(const x of l) if(!dans(x)){
-    commander([x.p], c.touche);
-    const q = c.variante && x.cmd.marqueur && _marqueurAuDessus(x.p, x.cmd.marqueur);
-    if(q) _tournerMarqueur(q, c.variante);
+    let q = c.face && x.cmd.marqueur && _marqueurAuDessus(x.p, x.cmd.marqueur);
+    if(!q){
+      commander([x.p], c.touche);
+      q = c.face && x.cmd.marqueur && _marqueurAuDessus(x.p, x.cmd.marqueur);
+    }
+    if(q) _tournerMarqueur(q, c.nom, c.face);
   }
 }
 // Pions visés par les barres : la sélection, sinon la pile courante.
@@ -318,7 +355,7 @@ function _rangeeCommandes(boite, avecDeplacer){
       b.classList.toggle('mixte', c.etat === 'mixte');
       b.setAttribute('aria-pressed', c.etat === 'oui' ? 'true' : c.etat === 'mixte' ? 'mixed' : 'false');
       if(c.etat === 'oui') b.title += ' — appuyer de nouveau pour l\'enlever';
-      else if(c.etat === 'mixte') b.title += ` — ${c.pions.filter(x => _etatCommande(x.p, c.nom, x.cmd)).length} unité(s) sur ${c.pions.length}`;
+      else if(c.etat === 'mixte') b.title += ` — ${c.pions.filter(x => _etatCommande(x.p, c.nom, x.cmd, c.face)).length} unité(s) sur ${c.pions.length}`;
     }
     b.addEventListener('click', () => {
       _freqCmd[c.nom] = (_freqCmd[c.nom] || 0) + 1;
