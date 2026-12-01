@@ -105,6 +105,8 @@ window.addEventListener('keydown', e => {
 // dans l'ordre des traits.
 // Les commandes d'état de COMMANDES_ETAT viennent en tête, dans cet ordre,
 // suivies de trois autres (cinq s'il n'y en a aucune).
+const JAMAIS_RAPIDES = /^(clone|label|hip)$/i;
+const EN_MPH = /^lower$|smoke/i;
 function commandesRapides(pions, n = 5){
   const vues = new Map();
   let rang = 0;
@@ -126,11 +128,15 @@ function commandesRapides(pions, n = 5){
     const oui = c.pions.filter(x => _etatCommande(x.p, c.nom, x.cmd, c.face)).length;
     c.etat = oui === 0 ? 'non' : oui === c.pions.length ? 'oui' : 'mixte';
   }
-  const autres = l.filter(c => !etat.includes(c))
+  // Clone, Label et HIP ne sont jamais proposés (ils restent dans
+  // « ⋮ Toutes »). Lower et Smoke le sont toujours en MPh, en plus des
+  // autres, et jamais dans les autres phases (sans roue des phases, ils
+  // restent des commandes ordinaires).
+  const autres = l.filter(c => !etat.includes(c) && !JAMAIS_RAPIDES.test(c.nom.trim()))
                   .sort((a, b) => (_freqCmd[b.nom] || 0) - (_freqCmd[a.nom] || 0) || a.rang - b.rang);
-  // HIP est toujours proposé, en plus des autres.
-  const hip = autres.filter(c => c.nom === 'HIP');
-  return [...etat, ...autres.filter(c => c.nom !== 'HIP').slice(0, etat.length ? 3 : n), ...hip];
+  const enMPh = _phaseBarre ? autres.filter(c => EN_MPH.test(c.nom.trim())) : [];
+  const reste = _phaseBarre ? autres.filter(c => !EN_MPH.test(c.nom.trim())) : autres;
+  return [...etat, ...reste.slice(0, etat.length ? 3 : n), ...(_phaseBarre && _phaseBarre.phase === 'MPh' ? enMPh : [])];
 }
 
 // ── Commandes d'état, en tête des barres rapides : Prep Fire, First Fire
@@ -177,7 +183,7 @@ function phaseEnCours(){
 //   · Pin et DM (Break) : à l'attaquant en MPh, aux deux sinon.
 // Hors de ces phases, ou pour l'autre camp, la commande n'est pas
 // proposée dans la barre rapide (elle reste dans le menu du pion). Sans
-// roue des phases, tout reste proposé. HIP l'est toujours.
+// roue des phases, tout reste proposé.
 const _faces = (camp, faces) => faces ? {camp, faces} : null;
 const _attEnMPh = ph => ({camp: ph === 'MPh' ? 'att' : null, faces: [null]});
 const REGLES_PHASE = {
