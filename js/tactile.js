@@ -145,13 +145,20 @@ const COMMANDES_ETAT = ['Prep Fire', 'First Fire', 'CX', 'Break', 'Pin', 'Concea
 // « Axis + »). La Custom Phase Track ne dit pas le camp : seule la phase
 // compte alors.
 const PHASES = ['RPh', 'PFPh', 'MPh', 'DFPh', 'AFPh', 'RtPh', 'APh', 'CCPh'];
+// La roue des phases : un pion dont une couche s'appelle PhaseName.
+function _estRoue(p, ts){
+  if(p._roue === undefined){
+    if(ts === undefined) try { ts = tsPion(p); } catch(e){ ts = null; }
+    p._roue = !!(ts && ts.typ.some(t => /^emb2;/.test(t) && t.split(';')[19] === 'PhaseName'));
+  }
+  return p._roue;
+}
 function phaseEnCours(){
   for(const p of vivants()){
     if(p._roue === false) continue;
     let ts = null;
     try { ts = tsPion(p); } catch(e){}
-    if(p._roue === undefined) p._roue = !!(ts && ts.typ.some(t => /^emb2;/.test(t) && t.split(';')[19] === 'PhaseName'));
-    if(!p._roue) continue;
+    if(!_estRoue(p, ts)) continue;
     const pr = _proprietes(ts);
     const n = parseInt(pr.PhaseName_Level, 10);
     if(!(n >= 1 && n <= 8)) continue;
@@ -395,11 +402,15 @@ function retirerSelection(){
 // ── Barre de pile (tous profils ; au PC, elle remplace l'onglet Pile) :
 // en bas de la carte, tant qu'une pile est sélectionnée et que
 // l'éventail est fermé.
-const BARRE_PILE_ACTIVE = false;
+// Désactivée pour les pions ; seule la roue des phases la garde (Next
+// Phase, Clone, Label…).
+function _barrePileVoulue(){
+  const l = _visesBarre();
+  return l.length > 0 && l.every(p => _estRoue(p));
+}
 function majBarrePile(){
   let b = document.getElementById('barrePile');
-  // Désactivée : la barre ne s'affiche plus quand on sélectionne un pion.
-  const montrer = BARRE_PILE_ACTIVE && _profil && (_sel.size || _pileSel) && !_eventail && !_modeCarte;
+  const montrer = _profil && (_sel.size || _pileSel) && !_eventail && !_modeCarte && _barrePileVoulue();
   // L'aperçu de la pile touchée la suit : il part avec elle, et se refait
   // après chaque commande (face, marqueurs).
   if(_survolTap && (!montrer || _survolTap !== _pileSel)) cacherSurvol();
