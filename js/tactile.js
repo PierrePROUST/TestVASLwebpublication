@@ -110,7 +110,7 @@ const JAMAIS_RAPIDES = /^(clone|label|hip)$/i;
 // Smoke Hex / Smoke ADJ (infanterie), Start/Stop, Reverse (Marche
 // avant), dispositifs sD/sM/sP/sN et Smoke grenades (véhicule).
 const SANS_TOUCHE_RAPIDES = /^(smoke hex|smoke adj|smoke grenades|start\/stop|reverse|marche avant)$|^s[DMPN]\d/i;
-const EN_MPH = /^lower$|smoke|^(start\/stop|reverse|marche avant)$|^s[DMPN]\d/i;
+const EN_MPH = /^(lower|higher)$|smoke|^(start\/stop|reverse|marche avant)$|^s[DMPN]\d/i;
 function commandesRapides(pions, n = 5){
   const vues = new Map();
   let rang = 0;
@@ -133,7 +133,7 @@ function commandesRapides(pions, n = 5){
     c.etat = oui === 0 ? 'non' : oui === c.pions.length ? 'oui' : 'mixte';
   }
   // Clone, Label et HIP ne sont jamais proposés (ils restent dans
-  // « ⋮ Toutes »). Lower, Smoke, Start/Stop, Reverse et les dispositifs
+  // « ⋮ Toutes »). Higher, Lower, Smoke, Start/Stop, Reverse et les dispositifs
   // fumigènes le sont toujours en MPh aux unités de
   // l'attaquant, en plus des autres, et jamais sinon (REGLE_EN_MPH ; sans
   // roue des phases, ils restent des commandes ordinaires).
@@ -199,7 +199,7 @@ const REGLES_PHASE = {
   'Pin': _attEnMPh,
   'Break': _attEnMPh,
 };
-// Lower et Smoke : à l'attaquant, en MPh seulement.
+// Higher, Lower et Smoke : à l'attaquant, en MPh seulement.
 const REGLE_EN_MPH = ph => ph === 'MPh' && {camp: 'att', faces: [null]};
 let _phaseBarre = null;
 function _commandesDeLaPhase(c){
@@ -333,6 +333,47 @@ function _iconeSmokeGrenade(adj, cote){
   });
   return boite;
 }
+// Higher / Lower (marqueur de niveau : Building, Rubble, Cave…) : le
+// pion tel qu'il sera après la commande — Level 0 pour Lower depuis le
+// Level 1, Level 2 pour Higher depuis le Level 1… La commande est
+// simulée sur une copie de l'état ; null si elle ne change rien ou si
+// elle ferait le tour (Higher au dernier niveau, Lower au premier).
+function _apercuNiveau(p, touche, monte){
+  const te = tePion(p);
+  if(!te) return null;
+  const S = decoderTraits(te.etat), avant = S.slice();
+  // Les propriétés globales qu'elle toucherait sont rétablies ensuite.
+  const globs = typeof _globales === 'object' ? {..._globales} : null, nAtt = _globAttente.length;
+  try {
+    const {cmds, T} = commandesDe(te.type);
+    _passerTouche(p, T, S, cmds, touche);
+  } catch(e){ return null; }
+  finally {
+    _globAttente.length = nAtt;
+    if(globs){ for(const k of Object.keys(_globales)) if(!(k in globs)) delete _globales[k]; Object.assign(_globales, globs); }
+  }
+  const d = lirePiece(p);
+  let change = false, tour = false;
+  const couches = d.couches.map(c => {
+    if(S[c.i] === avant[c.i]) return c;
+    const v = parseInt(S[c.i], 10), v0 = parseInt(avant[c.i], 10);
+    if(isNaN(v)) return c;
+    change = true;
+    if(!isNaN(v0) && (monte ? Math.abs(v) < Math.abs(v0) : Math.abs(v) > Math.abs(v0))) tour = true;
+    return {...c, niveau: Math.abs(v), actif: v > 0};
+  });
+  return change && !tour ? {...d, couches} : null;
+}
+function _iconeNiveau(d, nom, cote){
+  const boite = document.createElement('span');
+  boite.className = 'iconeCmd';
+  boite.style.width = boite.style.height = cote + 'px';
+  const txt = document.createElement('span');
+  txt.className = 'lbIcone'; txt.textContent = nom;
+  boite.appendChild(txt);
+  composerVignette(boite, d, cote);
+  return boite;
+}
 function basculerCommandeEtat(c){
   const l = c.pions.filter(x => !accesRefuse(x.p));
   if(!l.length){ refuser(c.pions[0].p); return; }
@@ -396,7 +437,15 @@ function _rangeeCommandes(boite, avecDeplacer){
     b.textContent = c.nom;
     const t = libelleTouche(c.touche);
     b.title = (c.titre || c.nom) + (t ? ` [${t}]` : '');
-    if(/^smoke (hex|adj)$/i.test(c.nom.trim())){
+    const niv = /^(higher|lower)$/i.exec(c.nom.trim());
+    if(niv && c.touche){
+      // Le pion du niveau visé, plutôt que « Higher » / « Lower ».
+      const d = _apercuNiveau(c.pions[0].p, c.touche, /higher/i.test(niv[1]));
+      if(!d) continue;
+      b.replaceChildren(_iconeNiveau(d, c.nom, _profil === 'pc' ? 32 : 36));
+      b.setAttribute('aria-label', c.nom);
+      b.classList.add('cmdEtat');
+    } else if(/^smoke (hex|adj)$/i.test(c.nom.trim())){
       // Smoke Hex / Smoke ADJ : le pion Smoke grenade qu'elles posent,
       // marqué « ADJ » pour la seconde.
       b.replaceChildren(_iconeSmokeGrenade(/adj/i.test(c.nom), _profil === 'pc' ? 32 : 36));
