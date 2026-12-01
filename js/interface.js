@@ -916,17 +916,17 @@ DISPOSITIONS.tactile = {
     nav.setAttribute('aria-label', 'Vues');
     nav.setAttribute('aria-orientation', 'vertical');
     // Une colonne d'icônes qui défile : Remove all ; Unmoved ; Sniper ;
-    // Broken ; les dés (DR, IFT, TH, TK, MC, Rally,
-    // CC, TC, dr, SA, RS) ; INFO (SAN et pièges) ; Ouvrir, Exporter, Log, Nouvelle partie,
-    // Boards ; Sélection des overlays ; Undo ; puis le reste de RAIL_TACTILE (⏭, fin du log, sous
-    // LOS inv) ; ⇄ pour passer la
-    // colonne de droite à gauche ; la roue ⚙ de configuration ; tout en
+    // Broken ; les dés (DR, IFT, TH, TK, MC, Rally, CC, TC, dr, SA, RS) ;
+    // INFO (SAN et pièges) ; Ouvrir (⏭, fin du log, juste dessous),
+    // Exporter, Log, Nouvelle partie, Boards ; Sélection des overlays ;
+    // Undo ; puis le reste de RAIL_TACTILE ; ⇄ pour passer la colonne de
+    // droite à gauche ; la roue ⚙ de configuration ; tout en
     // bas, ◀, la position et ▶. ⏭, ◀ et ▶ ne sont présents que pendant une
     // relecture. Au pied, un menu fixe (RAIL_FIXE) : pions, carte, chat,
     // LOS, carte avec ou sans pions.
     const premieres = ['all', 'unmoved', 'sniper', 'brises', ...DES.map(d => d.id), 'sanPieges', 'ouvrir', 'vsav', 'log', 'nouvelle', 'boards', 'couche_overlay', 'undo'];
     const ids = [...premieres, ...RAIL_TACTILE.filter(x => !premieres.includes(x) && !RAIL_FIXE.includes(x))]
-                   .flatMap(x => x === 'losMuet' ? [x, 'relectureFin'] : [x]).concat([
+                   .flatMap(x => x === 'ouvrir' ? [x, 'relectureFin'] : [x]).concat([
                  'coteColonne', 'config', 'relectureRail']);
     // Défilement sans fin : la liste est posée trois fois ; près d'un bout,
     // on saute d'une longueur de liste sans que rien ne bouge à l'écran.
