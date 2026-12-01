@@ -185,7 +185,8 @@ function phaseEnCours(){
 //   · First Fire, au défenseur : First Fire et Final Fire (MPh), Final
 //     Fire (DFPh) ;
 //   · CX, à l'attaquant, en MPh et APh ;
-//   · Pin et DM (Break) : à l'attaquant en MPh, aux deux sinon.
+//   · Pin et DM (Break) : à l'attaquant en MPh, aux deux sinon ;
+//   · en MPh, aucun marqueur de tir pour l'infanterie.
 // Hors de ces phases, ou pour l'autre camp, la commande n'est pas
 // proposée dans la barre rapide (elle reste dans le menu du pion). Sans
 // roue des phases, tout reste proposé.
@@ -211,6 +212,10 @@ function _commandesDeLaPhase(c){
     const camp = campPion(x.p);
     return !camp || (camp === att) === (r.camp === 'att');
   });
+  // En MPh, l'infanterie ne tire pas de la barre rapide : ni Bnd. Fire, ni
+  // First / Final Fire (ils restent dans « ⋮ Toutes »).
+  if(_phaseBarre.phase === 'MPh' && CYCLES_TIR[c.nom] && typeof natureMouvement === 'function')
+    c.pions = c.pions.filter(x => { const n = natureMouvement(x.p); return !(n && n.unite === 'MF'); });
   if(!c.pions.length) return [];
   // Une commande par face (First Fire et Final Fire en MPh).
   return r.faces.map(face => face ? Object.assign({}, c, {face, titre: face}) : c);
