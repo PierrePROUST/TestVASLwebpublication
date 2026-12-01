@@ -866,7 +866,7 @@ function placerColonne(c){
 // verrou des pions, effectif des piles, aperçu du chat, raccourcis. La
 // sélection des overlays reste : sans elle, un overlay posé ne pourrait
 // plus être ni déplacé ni retiré au doigt.
-// Menu fixe en tête de la colonne, au-dessus de la roue : ces icônes
+// Menu fixe au pied de la colonne, sous la roue : ces icônes
 // restent toujours à portée.
 const RAIL_FIXE = ['vueCarte', 'vueJournal', 'los', 'masquer'];
 const RAIL_TACTILE = ['ouvrir', 'nouvelle', 'vsav', 'log', 'los', 'losMuet', 'unmoved', 'all', 'boards', 'brises', 'sniper', 'masquer', 'tables',
@@ -906,26 +906,34 @@ function ouvrirFeuilleDes(){
 DISPOSITIONS.tactile = {
   panneau: ['pile', 'palette'],
   construire(){
-    // En haut, la seule barre QC ; le reste passe par la colonne d'icônes ;
+    // En haut, la palette des pions et la barre QC ; le reste passe par la colonne d'icônes ;
     // l'aperçu du chat se place en haut ou en bas, au choix.
     document.getElementById(_posApercu === 'haut' ? 'chromeHaut' : 'chromeBas').appendChild(_construireApercuChat());
     // La barre QC de VASL, en haut de l'écran, défilante comme la colonne.
-    document.getElementById('chromeHaut').appendChild(construireBarreQCTactile());
+    // La palette des pions reste fixe à gauche de la barre, qui défile.
+    const ligne = document.createElement('div');
+    ligne.className = 'ligneHaut';
+    const pal = rendreAction('vuePions', 'rail');
+    pal.classList.add('fixeHaut');
+    ligne.append(pal, construireBarreQCTactile());
+    document.getElementById('chromeHaut').appendChild(ligne);
     const nav = document.createElement('nav');
     nav.className = 'navBas navGauche';
     nav.setAttribute('aria-label', 'Vues');
     nav.setAttribute('aria-orientation', 'vertical');
-    // En tête, un menu fixe (RAIL_FIXE) : carte, chat, LOS,
-    // affichage de la carte avec ou sans pions. Dessous, une colonne
-    // d'icônes qui défile : palette ; Remove all ; Undo ;
-    // les dés (DR, IFT, TH, TK, MC, Rally, CC, TC, dr, SA, RS) ; puis les
-    // actions de RAIL_TACTILE, ⏭ (fin du log) juste sous Unmoved ; ⇄ pour
-    // passer la colonne de droite à gauche ; la roue ⚙ de configuration ; tout en bas, ◀, la position et ▶. ⏭, ◀ et ▶ ne
-    // sont présents que pendant une relecture.
-    const premieres = ['vuePions', 'all', 'undo', ...DES.map(d => d.id)];
-    const ids = [...premieres, ...RAIL_TACTILE.filter(x => !premieres.includes(x) && !RAIL_FIXE.includes(x))
-                   .flatMap(x => x === 'unmoved' ? [x, 'relectureFin'] : [x]),
-                 'coteColonne', 'config', 'relectureRail'];
+    // Une colonne d'icônes qui défile : Remove all ; Unmoved ; Sniper ;
+    // Broken ; les dés (DR, IFT, TH, TK, MC, Rally, CC, TC, dr, SA, RS) ;
+    // INFO (SAN et pièges) ; Ouvrir (⏭, fin du log, juste dessous),
+    // Exporter, Log, Nouvelle partie, Boards ; Sélection des overlays ;
+    // Undo ; puis le reste de RAIL_TACTILE ; ⇄ pour passer la colonne de
+    // droite à gauche ; la roue ⚙ de configuration ; tout en
+    // bas, ◀, la position et ▶. ⏭, ◀ et ▶ ne sont présents que pendant une
+    // relecture. Au pied, un menu fixe (RAIL_FIXE) : carte, chat,
+    // LOS, carte avec ou sans pions.
+    const premieres = ['all', 'unmoved', 'sniper', 'brises', ...DES.map(d => d.id), 'sanPieges', 'ouvrir', 'vsav', 'log', 'nouvelle', 'boards', 'couche_overlay', 'undo'];
+    const ids = [...premieres, ...RAIL_TACTILE.filter(x => !premieres.includes(x) && !RAIL_FIXE.includes(x))]
+                   .flatMap(x => x === 'ouvrir' ? [x, 'relectureFin'] : [x]).concat([
+                 'coteColonne', 'config', 'relectureRail']);
     // Défilement sans fin : la liste est posée trois fois ; près d'un bout,
     // on saute d'une longueur de liste sans que rien ne bouge à l'écran.
     // Monter au-delà de la première icône mène à la dernière, et l'inverse.
@@ -948,12 +956,12 @@ DISPOSITIONS.tactile = {
       else if(nav.scrollTop > L * 1.5) nav.scrollTop -= L;
     }, {passive: true});
     setTimeout(() => { nav.scrollTop = longueur(); }, 0);
-    // Le menu fixe reste affiché en tête de la colonne, du côté choisi
-    // (gauche ou droite) : la roue défile sous lui.
+    // Le menu fixe reste affiché au pied de la colonne, du côté choisi
+    // (gauche ou droite) : la roue défile au-dessus de lui.
     const fixe = document.createElement('div');
     fixe.className = 'railEpingle';
     for(const id of RAIL_FIXE) fixe.appendChild(rendreAction(id, 'rail'));
-    document.getElementById('chromeGauche').append(fixe, nav);
+    document.getElementById('chromeGauche').append(nav, fixe);
     vueMobile('carte');
   }
 };
