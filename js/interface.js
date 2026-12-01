@@ -917,14 +917,14 @@ DISPOSITIONS.tactile = {
     nav.setAttribute('aria-orientation', 'vertical');
     // Une colonne d'icônes qui défile : Remove all ; Unmoved ; Sniper ;
     // Broken ; les dés (DR, IFT, TH, TK, MC, Rally,
-    // CC, TC, dr, SA, RS) ; Ouvrir, Exporter, Log, Nouvelle partie,
+    // CC, TC, dr, SA, RS) ; INFO (SAN et pièges) ; Ouvrir, Exporter, Log, Nouvelle partie,
     // Boards ; Undo ; puis le reste de RAIL_TACTILE (⏭, fin du log, sous
     // LOS inv) ; ⇄ pour passer la
     // colonne de droite à gauche ; la roue ⚙ de configuration ; tout en
     // bas, ◀, la position et ▶. ⏭, ◀ et ▶ ne sont présents que pendant une
     // relecture. Au pied, un menu fixe (RAIL_FIXE) : pions, carte, chat,
     // LOS, carte avec ou sans pions.
-    const premieres = ['all', 'unmoved', 'sniper', 'brises', ...DES.map(d => d.id), 'ouvrir', 'vsav', 'log', 'nouvelle', 'boards', 'undo'];
+    const premieres = ['all', 'unmoved', 'sniper', 'brises', ...DES.map(d => d.id), 'sanPieges', 'ouvrir', 'vsav', 'log', 'nouvelle', 'boards', 'undo'];
     const ids = [...premieres, ...RAIL_TACTILE.filter(x => !premieres.includes(x) && !RAIL_FIXE.includes(x))]
                    .flatMap(x => x === 'losMuet' ? [x, 'relectureFin'] : [x]).concat([
                  'coteColonne', 'config', 'relectureRail']);
