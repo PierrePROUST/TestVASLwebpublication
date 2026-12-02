@@ -136,6 +136,8 @@ function commandesRapides(pions, n = 5){
     const oui = c.pions.filter(x => _etatCommande(x.p, c.nom, x.cmd, c.face)).length;
     c.etat = oui === 0 ? 'non' : oui === c.pions.length ? 'oui' : 'mixte';
   }
+  // En RPh, la barre est la sienne (_commandesRPh).
+  if(_phaseBarre && _phaseBarre.phase === 'RPh' && n !== Infinity) return _commandesRPh(l);
   // Clone, Label et HIP ne sont jamais proposés (ils restent dans
   // « ⋮ Toutes »). Higher, Lower, Smoke, Start/Stop, Reverse et les dispositifs
   // fumigènes le sont toujours en MPh aux unités de
@@ -148,6 +150,40 @@ function commandesRapides(pions, n = 5){
   // La roue des phases et le pion des tours (n infini) gardent les leurs.
   if(n !== Infinity) reste = reste.filter(c => VALIDEES_RAPIDES.test(c.nom.trim()));
   return [...etat, ...reste.slice(0, etat.length ? 4 : n), ...enMPh];
+}
+
+// ── La barre rapide en RPh, aux deux camps, et rien d'autre :
+//   · DM (Break), à toutes les unités ;
+//   · une escouade ou une demi-escouade : BH (Battle Harden), montré par
+//     l'unité de qualité supérieure — ou Fanatic, si elle n'en a pas
+//     (Elite) —, Berserk, puis SQ/HS (le HS de même qualité, ou le SQ) ;
+//   · un leader (l'unité qui peut être blessée) : Wound.
+// Chaque commande ne vise que les unités à qui elle s'adresse (cibles) :
+// BH n'est pas envoyé à une Elite, qui ferait le tour de ses qualités.
+const _nomCmd = c => c.nom.trim().toLowerCase();
+function _commandesRPh(l){
+  const par = nom => l.find(c => _nomCmd(c) === nom);
+  const smc = new Set(((par('wound') || {}).pions || []).map(x => x.p));
+  const bh = par('bh'), durci = new Map();
+  const peutBH = p => {
+    if(!durci.has(p)) durci.set(p, !!(bh && bh.pions.some(x => x.p === p) && _apercuCommande(p, bh.touche, false)));
+    return durci.get(p);
+  };
+  const viser = (c, f) => {
+    if(!c) return null;
+    c.pions = c.pions.filter(x => f(x.p));
+    c.cibles = true;
+    return c.pions.length ? c : null;
+  };
+  const mmc = p => !smc.has(p);
+  return [
+    par('break'),
+    viser(bh, p => mmc(p) && peutBH(p)),
+    viser(par('fanatic'), p => mmc(p) && !peutBH(p)),
+    viser(par('berserk'), mmc),
+    viser(par('sq/hs'), mmc),
+    viser(par('wound'), p => smc.has(p)),
+  ].filter(Boolean);
 }
 
 // ── Commandes d'état, en tête des barres rapides : Prep Fire, First Fire
@@ -377,15 +413,20 @@ function _pionPalette(gpid){
   const x = _bdd && _bdd.parGpid && _bdd.parGpid.get(gpid);
   return x ? lireSlot(x) : null;
 }
-const GPID_BERSERK = '6377', GPID_DISRUPT = '63';
+const GPID_BERSERK = '6377', GPID_FANATIC = '6378', GPID_DISRUPT = '63', GPID_WOUNDED = '70';
 // Unité Green ou Conscript : son nom VASL (« 6-6-6 Gsq », « 4-2-6 Chs »).
 const _bleue = p => /\d-\d-\d\s+[GC](sq|hs)\b/.test(lirePiece(p).nom || p.nom || '');
 // Le pion qui montre une commande de la barre : après Higher / Lower, SQ/HS
-// (le HS équivalent d'un SQ, le SQ d'un HS) ou ELR (l'unité de moindre
-// qualité ; une Green ou une Conscript est Disrupted), le pion Berserk.
+// (le HS équivalent d'un SQ, le SQ d'un HS), ELR (l'unité de moindre
+// qualité ; une Green ou une Conscript est Disrupted) ou BH (celle de
+// qualité supérieure), Wound (le leader blessé), le pion Berserk ou Fanatic.
 function _pionDeCommande(c){
   const nom = c.nom.trim(), p = c.pions[0].p;
   if(/^berserk$/i.test(nom)) return _pionPalette(GPID_BERSERK);
+  if(/^fanatic$/i.test(nom)) return _pionPalette(GPID_FANATIC);
+  // BH : l'unité de qualité supérieure ; Wound : le leader blessé.
+  if(/^bh$/i.test(nom)) return c.touche ? _apercuCommande(p, c.touche, false) : null;
+  if(/^wound$/i.test(nom)) return (c.touche && _apercuCommande(p, c.touche)) || _pionPalette(GPID_WOUNDED);
   if(/^elr$/i.test(nom) && _bleue(p)) return _pionPalette(GPID_DISRUPT) || _apercuCommande(p, c.touche);
   if(!c.touche) return null;
   if(/^(higher|lower)$/i.test(nom)) return _apercuCommande(p, c.touche, /higher/i.test(nom));
@@ -465,7 +506,7 @@ function _rangeeCommandes(boite, avecDeplacer){
     b.textContent = c.nom;
     const t = libelleTouche(c.touche);
     b.title = (c.titre || c.nom) + (t ? ` [${t}]` : '');
-    if(/^(higher|lower|sq\/hs|elr|berserk)$/i.test(c.nom.trim())){
+    if(/^(higher|lower|sq\/hs|elr|berserk|bh|fanatic|wound)$/i.test(c.nom.trim())){
       // Un pion plutôt que le texte : le niveau visé, l'unité après SQ/HS
       // ou ELR, le pion Berserk. Higher / Lower sans effet (bout de la
       // liste) ne sont pas proposés ; les autres gardent leur texte.
@@ -500,6 +541,11 @@ function _rangeeCommandes(boite, avecDeplacer){
       else if(!c.touche){
         // Action propre à chaque pion (sans touche) : chacun la sienne.
         for(const x of c.pions) if(!accesRefuse(x.p)) commander([x.p], null, x.cmd);
+      }
+      else if(c.cibles){
+        // Seulement les unités visées (RPh : pas de BH à une Elite).
+        const tous = trierParPile(c.pions.map(x => x.p)), ok = tous.filter(p => !accesRefuse(p, c.touche));
+        if(ok.length) commander(ok, c.touche); else if(tous.length) refuser(tous[0]);
       }
       else if(_sel.size) commanderSelection(c.touche, undefined, c.nom);
       else commander(vises.filter(p => !accesRefuse(p, c.touche) && _aCommande(p, c.touche, c.nom)), c.touche);
