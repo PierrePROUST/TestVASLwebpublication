@@ -3,6 +3,27 @@
 // celui de leur section (pas de hissage d'un script à l'autre).
 // Leur place d'origine porte un renvoi « … : js/outils.js ».
 
+// Erreurs JavaScript écrites au chat (❌), pour les voir sur un iPad sans
+// console : message, fichier et ligne. Chacune une fois, dix au plus.
+const _erreursVues = new Set();
+function _signalerErreur(msg, src, ligne){
+  const f = String(src || '').split('/').pop().replace(/\?.*$/, '');
+  const t = '❌ Erreur JS : ' + msg + (f ? ` (${f}${ligne ? ':' + ligne : ''})` : '');
+  if(_erreursVues.has(t) || _erreursVues.size >= 10) return;
+  _erreursVues.add(t);
+  const ecrire = () => { try { chatLog(t); } catch(e){ setTimeout(ecrire, 1000); } };
+  ecrire();
+}
+window.addEventListener('error', e => {
+  if(e.message) _signalerErreur(e.message, e.filename, e.lineno);
+});
+window.addEventListener('unhandledrejection', e => {
+  const r = e.reason;
+  const pile = r && r.stack ? String(r.stack).split('\n').find(l => /\.js/.test(l)) : '';
+  const m = pile && pile.match(/([^/\s(]+\.js)[^:]*:(\d+)/);
+  _signalerErreur((r && r.message) || String(r), m ? m[1] : '', m ? m[2] : '');
+});
+
 // (_lireLocal n'est pas encore défini à ce point du script.)
 function _lirePref(c){ try { return localStorage.getItem(c); } catch(e){ return null; } }
 
