@@ -8,6 +8,9 @@
 // Rien n'est posé tout seul ; rien ne va au log tant que rien n'est posé.
 // Un pion ambigu garde ses candidats, un pion illisible montre sa découpe
 // et ouvre la palette sur ce qui en a été lu.
+// Chaque formation (ses pions sur une rangée, son titre au-dessus) a son
+// en-tête : nation, titre, consigne ; « Poser en boîtes » la pose sur la
+// carte dans un panneau de notes VASL Tools à son nom.
 // Chargé à la demande (chargerModulesOb, js/boards.js), avec ob-image.js,
 // ob-pdf.js, ob-ocr.js, ob-lecture.js, ob-carte.js et ob-reference.js.
 // ═══════════════════════════════════════════════════════════════
@@ -134,6 +137,7 @@ async function _obLireOb(ob){
     await obLecture.lireFiche(ob.fiche, {
       arret: () => ob.arret,
       surSeparation: sep => { if(_ob !== ob) return; ob.sep = sep; ob.cases = sep.cases; if(ob.fen) _obRendre(); },
+      avantLecture: (cases, cadres) => _obSousGroupes(ob, cases, cadres),
       surCase: c => { if(_ob === ob && ob.fen) _obRendreCase(c); _obMajEtat(); },
     });
   } catch(e){
@@ -142,6 +146,36 @@ async function _obLireOb(ob){
   if(_ob === ob){ ob.fini = true; _obMajEtat(); }
 }
 function _obProgression(){ _obMajEtat(); }
+
+// Sous-groupes (une formation : ses pions sur une rangée, son titre
+// au-dessus) : titres lus avant les pions, pour que la nation nommée dans
+// l'en-tête du cadre (« (Romanian) 14th Infantry Division ») serve à les lire.
+async function _obSousGroupes(ob, cases, cadres){
+  const sg = obLecture.sousGroupes(cases);
+  for(const s of sg){
+    s.nat = s.cases[0].nat;
+    for(const c of s.cases) c.sg = s;
+  }
+  ob.sg = sg;
+  if(ob.fen) _obRendre();
+  try {
+    await obLecture.lireTitres(ob.fiche, sg, cadres, {arret: () => ob.arret,
+      surTitre: x => { if(_ob === ob) _obRendreSg(x); }});
+  } catch(e){ if(e && e.message === OB_ARRET) throw e; }
+  obLecture.nationsDesTitres(sg);
+  for(const s of sg){
+    for(const c of s.cases) c.nat = s.nat;
+    if(!s.vt) s.vt = _obVt(s.nat);
+    if(_ob === ob) _obRendreSg(s);
+  }
+}
+// Code de nation de VASL Tools (VT_NATIONS) d'une nation de l'OB.
+const OB_VT = Object.freeze({GERMAN: 'germans', ITALIAN: 'italian', Eritrean: 'eritrean', FINNISH: 'finland',
+  'AXIS MINOR': 'axminor', Hungarian: 'hungary', JAPANESE: 'japanese', 'ALLIED MINOR': 'alminor', Ethiopian: 'ethiopians',
+  Polish: 'poland', RUSSIAN: 'russian', AMERICAN: 'americans', Army: 'americans', 'Early (P.A.)': 'philippines',
+  'U.S.M.C.': 'usmc', BRITISH: 'british', FRENCH: 'french', CHINESE: 'chinagmd', 'G.M.D.': 'chinagmd', Red: 'commchina',
+  PARTISAN: 'partisans'});
+const _obVt = nat => OB_VT[nat] || '';
 
 // Boards : Ok ouvre le panneau, Cancel abandonne la lecture.
 function obFermetureBoards(valide){
@@ -162,7 +196,8 @@ async function ouvrirPanneauOb(){
   w.setAttribute('aria-label', 'OB du scénario');
   w.innerHTML = `<div class="ft">OB du scénario<span class="obBoutons"><button type="button" class="obFermer" data-ob="reduire" aria-label="Réduire" title="Réduire (le panneau se rouvre par le bouton « OB du scénario »)">–</button><button type="button" class="obFermer" data-ob="quitter" aria-label="Fermer" title="Fermer l’OB du scénario">×</button></span></div>
     <div class="fc"><div class="obEtat"><progress value="0" max="1"></progress><span></span>
-      <button type="button" data-ob="arreter">Arrêter</button></div>
+      <button type="button" data-ob="arreter">Arrêter</button>
+      <button type="button" data-ob="boites" hidden title="Poser chaque formation sur la carte, dans un panneau de notes VASL Tools à son nom et aux couleurs de sa nation">Poser en boîtes</button></div>
       <div class="obCorps"></div>
       <p class="fnote">Glisser un pion vers la carte, ou cliquer pour le poser au centre ; au doigt, toucher puis toucher la carte.
       Le compteur baisse à chaque pose. Rien n'est posé tout seul.</p></div>`;
@@ -178,6 +213,7 @@ async function ouvrirPanneauOb(){
   w.querySelector('[data-ob="quitter"]').onclick = () => _obQuitter();
   // Échap : comme les autres fenêtres
   w.addEventListener('keydown', e => { if(e.key === 'Escape'){ e.preventDefault(); _obQuitter(); } });
+  w.querySelector('[data-ob="boites"]').onclick = () => _obPoserBoites(ob.sg || []);
   w.querySelector('[data-ob="arreter"]').onclick = () => { ob.arret = true; obOcr.arreter(); _obMajEtat(); };
   try { await chargerBDD(); } catch(e){}
   if(_ob !== ob) return;
@@ -220,6 +256,7 @@ function _obMajEtat(){
     : fini ? `${ob.nom} : ${n} case(s) lue(s).`
     : `Lecture de l’OB… ${lues} / ${n || '?'} case(s)`;
   ob.fen.querySelector('[data-ob="arreter"]').hidden = fini;
+  ob.fen.querySelector('[data-ob="boites"]').hidden = !fini || !(ob.sg && ob.sg.length);
 }
 
 const OB_NOMS_NAT = Object.freeze({Army: 'AMERICAN (Army)', 'U.S.M.C.': 'AMERICAN (U.S.M.C.)'});
@@ -233,7 +270,8 @@ function _obRendre(){
   if(!ob.sep){ corps.textContent = 'Séparation des OB…'; return; }
   corps.replaceChildren();
   const groupes = new Map();
-  for(const c of ob.cases){
+  const ordre = ob.sg ? ob.sg.flatMap(x => x.cases) : ob.cases;
+  for(const c of ordre){
     const k = String(c.nat) + '|' + c.groupe;
     if(!groupes.has(k)) groupes.set(k, {nat: c.nat, groupe: c.groupe, cases: []});
     groupes.get(k).cases.push(c);
@@ -256,6 +294,12 @@ function _obRendre(){
     boite.append(titre, liste);
     corps.appendChild(boite);
     for(const c of gr.cases){
+      if(c.sg && c.sg.cases[0] === c){
+        c.sg.el = document.createElement('div');
+        c.sg.el.className = 'obSg';
+        liste.appendChild(c.sg.el);
+        _obRendreSg(c.sg);
+      }
       c.el = document.createElement('div');
       c.el.className = 'obCase';
       c.gr = gr;
@@ -277,7 +321,9 @@ function _obReplier(gr){
 // Nation choisie par le joueur : les cases de ce cadre sont relues.
 async function _obChangerNation(gr, nat){
   const ob = _ob;
-  for(const c of gr.cases){ c.nat = nat; c.verdict = null; c.pion = null; _obRendreCase(c); }
+  for(const c of gr.cases){ c.nat = nat; c.verdict = null; c.pion = null; c.reste = undefined; _obRendreCase(c); }
+  for(const x of new Set(gr.cases.map(c => c.sg).filter(Boolean)))
+    if(x.cases.every(c => c.nat === nat)){ x.nat = nat; x.vt = _obVt(nat); _obRendreSg(x); }
   _obMajEtat();
   try { await obOcr.demarrer({surProgression: _obProgression}); } catch(e){ return; }
   ob.arret = false; ob.fini = false;
@@ -412,6 +458,44 @@ function _obRendreCase(c){
   }
   if(c.gr) _obReplier(c.gr);
 }
+// Pion VASL retenu pour une case, ou null (non lu, ambigu, illisible).
+function _obRetenu(c){
+  if(!c.verdict) return null;
+  const p = c.pion, cands = _obCandidats(c);
+  const ambigu = !!(p && (p.ambigu || (p.candidats && !p.ref && !p.choisi && cands.length > 1)));
+  return cands.length === 1 && !ambigu ? cands[0] : null;
+}
+
+// En-tête d'un sous-groupe : nation, titre (modifiable), consigne, bouton
+// pour le poser en boîte.
+function _obRendreSg(x){
+  if(!x.el) return;
+  const nat = document.createElement('select');
+  nat.setAttribute('aria-label', 'Nation de cette formation');
+  for(const n of ['?', ...Object.keys(OB_REF.chart)]) nat.add(new Option(_obNomNat(n), n, false, n === x.nat));
+  nat.onchange = () => { x.nationLue = null; _obChangerNation({cases: x.cases}, nat.value); };
+  const titre = document.createElement('input');
+  titre.type = 'text';
+  titre.className = 'obSgTitre';
+  titre.value = x.titre || '';
+  titre.placeholder = x.titre === undefined && !(_ob && _ob.fini) ? 'lecture du titre…' : 'titre de la formation';
+  titre.setAttribute('aria-label', 'Titre de la formation');
+  titre.oninput = () => { x.titre = titre.value; };
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.textContent = 'Boîte';
+  b.title = 'Poser cette formation sur la carte, dans un panneau de notes VASL Tools à son nom';
+  b.onclick = () => _obPoserBoites([x]);
+  const ligne = document.createElement('div');
+  ligne.className = 'obSgLigne';
+  ligne.append(nat, titre, b);
+  const consigne = Object.assign(document.createElement('div'), {className: 'obSgConsigne', textContent: x.consigne || ''});
+  consigne.contentEditable = 'plaintext-only';
+  consigne.title = 'Consigne de la formation (texte de la boîte) — modifiable';
+  consigne.oninput = () => { x.consigne = consigne.textContent; };
+  x.el.replaceChildren(ligne, consigne);
+}
+
 function _obResume(c){
   const p = c.pion || {};
   if(p.genre === 'leurre') return '? (leurre)';
@@ -512,4 +596,78 @@ function _obVignette(c, k){
     else _poserAuCentre(x);
   }, {appuiLong: 300}));
   return d;
+}
+
+// ── 4. Les boîtes : un panneau de notes VASL Tools par formation ──
+// Le panneau (« Note Panel » de l'extension VASL Tools, tel que VASL
+// l'écrit) porte le titre de la formation, aux couleurs de sa nation, et
+// sa consigne ; chaque pion retenu y est posé, une pile par ligne de l'OB,
+// autant d'exemplaires qu'il en reste à poser. Les boîtes se rangent à
+// droite des boards, en colonne, après ce qui s'y trouve déjà.
+const OB_BOITE = {case: 64, marge: 8, entete: 24, ligne: 17, colonnes: 9, largeurMin: 400};
+const OB_NOTE_BOUTON = 'button;57401,0,VaslTables.NoteClick;-100;-100;200;200;Edit Note Panel (double-click);false;true;1;4;-100;-100;100;-100;100;100;-100;100';
+// Texte d'un champ : ni « ; » (séparateur de l'état), ni « \ », ni saut de ligne.
+const _obSeq = t => String(t == null ? '' : t).replace(/[\\\t\r\n]+/g, ' ').replace(/;/g, ',');
+
+function _obPoserBoites(liste){
+  if(typeof _source === 'undefined' || !_source){ chatLog('⚠️ Ouvrir d\'abord une partie : les boîtes doivent rejoindre une carte VASL.'); return; }
+  const a = typeof _empriseBoards !== 'undefined' && _empriseBoards ? _empriseBoards : {x: 0, y: 0, w: _mapW, h: 0};
+  let droite = a.x + a.w;
+  // après les boîtes et pièces déjà à droite des boards
+  for(const q of vivants()) if(q.x * SC > a.x + a.w) droite = Math.max(droite, q.x * SC + (q.larg || q.sz || 0) / 2);
+  const x0 = Math.round(droite / SC) + 60;
+  let y = Math.round(a.y / SC), poses = 0, boites = 0;
+  const oubliees = [];
+  for(const s of liste){
+    const lignes = [];
+    for(const c of s.cases){
+      const k = _obRetenu(c);
+      const n = typeof c.reste === 'number' ? c.reste : 1;
+      if(!k){ oubliees.push(c); continue; }
+      const x = k.slot || _obSlot(k.gpid, k.image);
+      if(x && n > 0) lignes.push({c, x, n});
+    }
+    if(!lignes.length) continue;
+    // Une pile de VASL décale chaque pion de 2 px à droite et 4 px vers
+    // le haut : sa case s'élargit et sa rangée s'élève d'autant.
+    const B = OB_BOITE, largeurMax = B.colonnes * B.case;
+    const rangs = [];
+    for(const l of lignes){
+      l.w = B.case + (l.n - 1) * 2; l.h = B.case + (l.n - 1) * 4;
+      let r = rangs[rangs.length - 1];
+      if(!r || r.w + l.w > largeurMax){ r = {w: 0, h: 0, l: []}; rangs.push(r); }
+      l.dx = r.w; r.w += l.w; r.h = Math.max(r.h, l.h); r.l.push(l);
+    }
+    const W = Math.max(B.largeurMin, 2 * B.marge + Math.max(...rangs.map(r => r.w)));
+    const vt = VT_NATIONS[s.vt] ? s.vt : '';
+    const [nomNat, couleur] = vt ? VT_NATIONS[vt] : [s.nationLue || '', '#f8c437'];
+    const titre = [s.nationLue || nomNat, s.titre].filter(Boolean).join(' - ') || 'OB du scenario';
+    const consigne = (s.consigne || '').trim();
+    const nbl = consigne ? Math.ceil(consigne.length * 7.2 / (W - 12)) : 0;
+    const hTexte = nbl ? 12 + nbl * B.ligne : 4;
+    const H = B.entete + hTexte + rangs.reduce((t, r) => t + r.h, 0) + B.marge;
+    const cx = x0 + Math.round(W / 2), cy = y + Math.round(H / 2);
+    const etat = [titre, consigne, couleur, vt, Date.now() + '-' + boites, W, H, '', '', 14].map(_obSeq).join(';');
+    poserTraits([OB_NOTE_BOUTON, 'notePanel;', 'piece;;;;Note Panel'],
+      ['', etat, 'null;0;0;VASLTablesPiece;2;VASLTablesRole;NotePanelGeneral;ScaleWithBoardZoom;true'], cx, cy, null, 0);
+    boites++;
+    let haut = y + B.entete + hTexte;
+    for(const r of rangs){ for(const l of r.l) l.py = haut + r.h - B.case / 2; haut += r.h; }
+    lignes.forEach(l => {
+      const px = x0 + B.marge + B.case / 2 + l.dx, py = l.py;
+      const def = developperDefinition(l.x.cmd);
+      if(!def) return;
+      for(let j = 0; j < l.n; j++){
+        const p = poserTraits(def.T, def.S, px, py, null, 0);
+        executerTouche(p, TOUCHE_MOUVEMENT);
+        poses++;
+        if(typeof l.c.reste === 'number' && l.c.reste > 0) l.c.reste--;
+      }
+      _obRendreCase(l.c);
+    });
+    rapport(`${titre} : ${lignes.reduce((t, l) => t + l.n, 0)} pion(s) posé(s) dans leur boîte`);
+    y += H + 30;
+  }
+  if(!boites) chatLog('OB du scénario : aucun pion reconnu à poser');
+  else if(oubliees.length) chatLog(`OB du scénario : ${oubliees.length} ligne(s) non reconnue(s) restent à choisir dans le panneau (« Palette… »)`);
 }

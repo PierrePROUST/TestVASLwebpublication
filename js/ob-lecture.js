@@ -899,7 +899,7 @@ async function lireCase(fiche, [x, y, w, h], nat){
 // fiche : {rgba, gris} (obImageDuPdf). options : {separation} pour imposer
 // la séparation des OB ({C, nat_de} comme le prototype), surCase(r) appelé
 // à chaque case lue (ordre d'arrivée), arret() vrai pour arrêter.
-async function lireFiche(fiche, {separation = null, surCase = null, surSeparation = null, arret = () => false} = {}){
+async function lireFiche(fiche, {separation = null, surCase = null, surSeparation = null, avantLecture = null, arret = () => false} = {}){
   const g = fiche.gris, rgba = fiche.rgba;
   let sep;
   if(separation) sep = {nations_piste: [], cadres: [], C: separation.C, nat_de: separation.nat_de};
@@ -915,6 +915,8 @@ async function lireFiche(fiche, {separation = null, surCase = null, surSeparatio
   // groupe : rang du cadre (bas du cadre au-dessus de la case)
   const cases = sep.C.map((cas, i) => ({i, cas, nat: natDe(cas[1]), groupe: lim.findIndex(([l]) => cas[1] < l)}));
   if(surSeparation) surSeparation(Object.assign({}, sep, {cases}));
+  // avantLecture(cases, cadres) peut changer la nation des cases.
+  if(avantLecture) await avantLecture(cases, sep.cadres);
   await enOrdre(cases.map(async r => {
     if(arret()) return;
     try { Object.assign(r, await lireCase({g, rgba}, r.cas, r.nat)); }
@@ -927,6 +929,128 @@ async function lireFiche(fiche, {separation = null, surCase = null, surSeparatio
   return {nations_piste: sep.nations_piste, cadres: sep.cadres, nat_de: sep.nat_de, cases};
 }
 
+// ═══ Sous-groupes d'un cadre et leur titre ══════════════════════
+// Dans un cadre d'OB, les pions d'une même formation se suivent sur une
+// rangée, case contre case ; un blanc les sépare de la formation voisine
+// (« 14th Infantry Division » et « Panzer-Division 22 » sur la même
+// ligne). Le titre de la formation est le paragraphe juste au-dessus de
+// ses pions : « Infanterie-Division 294 set up on board 49… ».
+// cases : celles de lireFiche ({i, cas: [x, y, w, h], groupe}).
+// → [{groupe, cases, gauche, droite, haut, bas, h}], dans l'ordre de lecture.
+function sousGroupes(cases){
+  const out = [];
+  for(const c of cases.slice().sort((a, b) => a.cas[0] - b.cas[0])){
+    const [x, y, w, h] = c.cas, bas = y + h;
+    const s = out.find(r => r.groupe === c.groupe && Math.abs(r.bas - bas) < .25 * h
+      && x - r.droite > -.15 * w && x - r.droite < .3 * w);
+    if(s){ s.cases.push(c); s.droite = x + w; s.haut = Math.min(s.haut, y); s.h = Math.max(s.h, h); }
+    else out.push({groupe: c.groupe, cases: [c], gauche: x, droite: x + w, haut: y, bas, h});
+  }
+  return out.sort((a, b) => a.groupe - b.groupe || (Math.abs(a.bas - b.bas) < .25 * a.h ? a.gauche - b.gauche : a.bas - b.bas));
+}
+
+// Lignes d'un TSV de Tesseract : [{texte, y, h}], de haut en bas.
+function lignesTsv(tsv){
+  const m = new Map();
+  for(const l of String(tsv).split('\n')){
+    const c = l.split('\t');
+    if(c.length < 12 || c[0] !== '5' || !c[11].trim() || parseFloat(c[10]) < 20) continue;
+    const k = c.slice(1, 5).join('.');
+    if(!m.has(k)) m.set(k, {mots: [], y: +c[7], b: +c[7] + +c[9]});
+    const x = m.get(k);
+    x.mots.push(c[11].trim()); x.y = Math.min(x.y, +c[7]); x.b = Math.max(x.b, +c[7] + +c[9]);
+  }
+  return [...m.values()].map(x => ({texte: x.mots.join(' '), y: x.y, h: x.b - x.y}))
+    .filter(x => /[a-z]{2}/i.test(x.texte)).sort((a, b) => a.y - b.y);
+}
+
+// Titre et consigne d'un texte de formation : le nom va jusqu'à « set
+// up », « enter », « [ELR… » ou « {SAN… ».
+function titreDe(texte){
+  const t = String(texte || '').replace(/\s+/g, ' ').trim();
+  const m = /^(.*?)\s*(?=\b(?:sets? up|enters?|may|is|are|arrives?)\b|\[|\{|:)/i.exec(t);
+  const titre = (m && m[1].length > 2 ? m[1] : t).replace(/[\s,;:.]+$/, '');
+  let consigne = t.substring(titre.length).replace(/^\s*\[[^\]]*\]?\s*/, '').trim();
+  return {titre, consigne};
+}
+
+// Titre de chaque sous-groupe, lu sur la fiche. sg : sousGroupes ;
+// cadres : ceux de lireFiche ; surTitre(s) à chaque titre lu.
+async function lireTitres(fiche, sg, cadres, {surTitre = null, arret = () => false} = {}){
+  const g = fiche.gris;
+  const cad = (cadres || []).map(a => a.cadre).sort((a, b) => (a[1] + a[3]) - (b[1] + b[3]));
+  await Promise.all(sg.map(async s => {
+    const c = cad[s.groupe] || [0, Math.max(0, s.haut - 3 * s.h), g.w, 0];
+    // à droite : jusqu'au sous-groupe suivant de la rangée, ou au bord du cadre
+    const voisin = sg.filter(r => r !== s && r.groupe === s.groupe && r.haut < s.bas && r.bas > s.haut && r.gauche > s.gauche)
+      .sort((a, b) => a.gauche - b.gauche)[0];
+    // bas : le haut des cases ordinaires ; un grand pion qui monte plus
+    // haut (canon, véhicule) est effacé de la zone.
+    const hauts = s.cases.map(k => k.cas[1]).sort((a, b) => a - b), y1 = hauts[hauts.length >> 1] - 2;
+    const x1 = voisin ? voisin.gauche - ent(.1 * s.h) : c[0] + c[2] - 12;
+    const x0 = Math.max(c[0] + 12, s.gauche - 3);
+    // en haut : sous la rangée du dessus (et ses quantités), ou le haut du cadre
+    const dessus = sg.filter(r => r.groupe === s.groupe && r.bas < s.haut && r.gauche < x1 && r.droite > x0).reduce((m, r) => Math.max(m, r.bas + ent(.6 * r.h)), c[1] + 12);
+    const y0 = dessus;
+    if(y1 - y0 < 10 || x1 - x0 < 20 || arret()) return;
+    const zone = O.tranche(g, y0, y1, x0, x1);
+    for(const k of s.cases){
+      const [kx, ky, kw] = k.cas;
+      if(ky >= y1) continue;
+      for(let y = Math.max(0, ky - 3 - y0); y < zone.h; y++)
+        zone.d.fill(255, y * zone.w + Math.max(0, kx - 3 - x0), y * zone.w + Math.max(0, Math.min(zone.w, kx + kw + 3 - x0)));
+    }
+    const im = O.redimensionner(zone, 2, 2);
+    let r;
+    try { r = await obOcr.lire(im, {psm: 6, donnees: true}); }
+    catch(e){ if(e && e.message === OB_ARRET) return; throw e; }
+    const lignes = lignesTsv(r.tsv);
+    if(!lignes.length) return;
+    // dernier paragraphe : les lignes serrées au-dessus des pions
+    let i = lignes.length - 1;
+    while(i > 0 && lignes[i].y - (lignes[i - 1].y + lignes[i - 1].h) < .8 * lignes[i].h) i--;
+    s.entete = lignes.slice(0, i).map(l => l.texte).join(' ').replace(/\s+/g, ' ').trim();
+    s.texte = lignes.slice(i).map(l => l.texte).join(' ').replace(/\s+/g, ' ').replace(/(?<= )\|(?= |$)/g, '1').trim();
+    Object.assign(s, titreDe(s.texte));
+    if(surTitre) surTitre(s);
+  }));
+  return sg;
+}
+
+// Nations nommées dans l'en-tête d'un cadre : « Elements of (Romanian)
+// 14th Infantry Division and (German) Infanterie-Division 294 and
+// Panzer-Division 22 » donne la nation de chaque formation. → mot de
+// nation (« Romanian ») par sous-groupe, ou rien.
+const NATIONS_TEXTE = [
+  [/^german/i, 'GERMAN', 'germans'], [/^waffen|^ss$/i, 'GERMAN', 'ss'], [/^romanian/i, 'AXIS MINOR', 'romania'],
+  [/^hungarian/i, 'Hungarian', 'hungary'], [/^bulgarian/i, 'AXIS MINOR', 'bulgaria'], [/^croat/i, 'AXIS MINOR', 'croatia'],
+  [/^slovak/i, 'AXIS MINOR', 'slovakia'], [/^italian/i, 'ITALIAN', 'italian'], [/^finn/i, 'FINNISH', 'finland'],
+  [/^japanese/i, 'JAPANESE', 'japanese'], [/^(russian|soviet)/i, 'RUSSIAN', 'russian'], [/^american/i, 'AMERICAN', 'americans'],
+  [/^british/i, 'BRITISH', 'british'], [/^canadian/i, 'BRITISH', 'canadians'], [/^australian/i, 'BRITISH', 'australians'],
+  [/^new zealand/i, 'BRITISH', 'newzealand'], [/^indian/i, 'BRITISH', 'india'], [/^free french/i, 'FRENCH', 'free-french'],
+  [/^french/i, 'FRENCH', 'french'], [/^polish/i, 'Polish', 'poland'], [/^chinese/i, 'CHINESE', 'chinagmd'],
+  [/^belgian/i, 'ALLIED MINOR', 'belgium'], [/^dutch/i, 'ALLIED MINOR', 'netherlands'], [/^greek/i, 'ALLIED MINOR', 'greece'],
+  [/^norwegian/i, 'ALLIED MINOR', 'norway'], [/^yugoslav/i, 'ALLIED MINOR', 'yugoslavia'], [/^partisan/i, 'PARTISAN', 'partisans'],
+];
+const _norm = t => String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+function nationsDesTitres(sg){
+  const parGroupe = new Map();
+  for(const s of sg) if(s.entete && !parGroupe.has(s.groupe)) parGroupe.set(s.groupe, s.entete);
+  for(const s of sg){
+    const ent = parGroupe.get(s.groupe), t = _norm(s.titre);
+    if(!ent || t.length < 4) continue;
+    const re = /\(([^()]{2,25})\)([^(]*)/g;
+    let m;
+    while((m = re.exec(ent))){
+      if(!_norm(m[2]).includes(t)) continue;
+      const n = NATIONS_TEXTE.find(([r]) => r.test(m[1].trim()));
+      if(n){ s.nationLue = m[1].trim(); s.nat = n[1]; s.vt = n[2]; }
+      break;
+    }
+  }
+  return sg;
+}
+
 // Ligne de sortie du prototype (res*.txt)
 function ligneRes(r){
   const q = r.q !== null && r.q !== undefined ? r.q : '?';
@@ -935,6 +1059,7 @@ function ligneRes(r){
 }
 
 return {casesPions, cadresOb, separerOb, lireFiche, lireCase, ligneRes, lev, Compteur, cle,
+  sousGroupes, lireTitres, titreDe, nationsDesTitres, NATIONS_TEXTE,
   _interne: {lireSw, lireLeader, rougeQuantite, lireCanon, lireVehicule, parCaracteres, lecturesBas}};
 })();
 if(typeof module === 'object' && module.exports) module.exports = obLecture;

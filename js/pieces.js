@@ -1000,8 +1000,17 @@ function _vtElementNotes(c){
   const h = document.createElement('div');
   h.style.cssText = `height:24px;line-height:24px;background:${coul};border-bottom:1px solid #666;`
     + `padding:0 6px;font-weight:bold;font-size:15px;white-space:nowrap;overflow:hidden;`
-    + `color:${c[3] === 'ss' ? '#fff' : '#000'}`;
-  h.textContent = titre;
+    + `display:flex;align-items:center;gap:5px;color:${c[3] === 'ss' ? '#fff' : '#000'}`;
+  // Logo de la nation devant le titre, comme VASL Tools.
+  const logo = _vtLogo(c[3]);
+  if(logo){
+    const im = document.createElement('img');
+    im.style.cssText = 'position:static;display:block;width:20px;height:20px;flex:none';
+    im.alt = '';
+    chargerImage(logo).then(u => { if(u) im.src = u; else im.remove(); }, () => im.remove());
+    h.appendChild(im);
+  }
+  h.appendChild(Object.assign(document.createElement('span'), {textContent: titre, style: 'position:static;overflow:hidden;text-overflow:ellipsis'}));
   const b = document.createElement('div');
   b.style.cssText = `padding:6px;font-size:${taille}px;line-height:1.2;color:#000;white-space:pre-wrap;word-wrap:break-word`;
   b.textContent = corps;
