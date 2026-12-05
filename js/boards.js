@@ -245,7 +245,10 @@ function ouvrirChoixBoards({nouvelle = false} = {}){
   // chargés à la demande) vient ensuite.
   q('pdf').onclick = () => {
     const i = document.createElement('input');
-    i.type = 'file'; i.accept = 'application/pdf,.pdf';
+    i.type = 'file';
+    // Un seul type sur Android : le sélecteur de fichiers s'ouvre sans passer
+    // par le menu Appareil photo / Fichiers (voir doOpen, js/fichiers.js).
+    i.accept = typeof ACCEPT_ANDROID === 'string' ? 'application/pdf' : 'application/pdf,.pdf';
     i.onchange = () => {
       const f = i.files && i.files[0];
       if(!f) return;

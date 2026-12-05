@@ -891,6 +891,10 @@ body:not([data-terminal=pc]) .fenOb .obFermer{min-width:44px;min-height:44px;fon
 .obCase.ambigu,.obCase.illisible,.obCase.attente{border-style:dashed}
 .obCase.illisible .obTexte,.obCase.attente .obTexte{color:var(--menu-doux)}
 .obCase.epuise .vig,.obCase.epuise .obTexte{opacity:.4}
+.obQte{flex:none;display:flex;align-items:center;gap:2px;font-size:13px;color:var(--menu-texte)}
+.obQte input{width:3.4em;padding:2px 4px;font-size:14px;text-align:center;background:#2a2a2a;color:var(--menu-texte);border:1px solid var(--menu-bord);border-radius:4px}
+.obQte.douteux input{border-color:var(--accent);border-style:dashed}
+.obQte input::placeholder{color:var(--menu-doux)}
 .obScan{flex:none;width:52px;height:auto;image-rendering:auto;border:1px solid var(--menu-bord);background:#fff}
 .obChoix{display:flex;flex-wrap:wrap;gap:4px;width:100%}
 .obCand{display:flex;align-items:center;gap:4px;padding:2px 6px 2px 2px;font-size:12px}

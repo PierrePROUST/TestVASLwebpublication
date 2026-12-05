@@ -99,7 +99,8 @@ async function _obPoserCarte(carte){
     if(connus && !connus.has(b.nom)){ vides.push(b); msgs.push(`board ${b.numero} lu, absent de la liste VASL : à choisir`); continue; }
     const nb = Object.assign(_boardNeuf(b.nom), {col: b.col, row: b.row, reversed: b.reversed});
     boards.push(nb);
-    if(b.sens === 'incertain') msgs.push(`board ${b.numero} : sens incertain, à vérifier`);
+    if(b.legende) msgs.push(`board ${b.numero} ${b.reversed ? 'retourné' : 'à l’endroit'} d'après la légende (${b.legende})`);
+    else if(b.sens === 'incertain') msgs.push(`board ${b.numero} : sens incertain, à vérifier`);
     // Zone hors jeu (aplat rouge du schéma) : le board est recadré comme
     // par « Crop boards », à vérifier là si la lecture est approximative.
     if(b.enJeu){
@@ -428,13 +429,13 @@ function _obRendreCase(c){
   if(c.reste === undefined) c.reste = _obQte(c);
   const texte = document.createElement('span');
   texte.className = 'obTexte';
-  const qte = c.q === null ? (c.qlu ? `×${c.qlu} ?` : '×?') : `×${c.reste}`;
-  texte.textContent = (identifie ? cands[0].libelle + (p.probable ? ' (probable)' : '') : _obResume(c)) + '  ' + qte;
+  texte.textContent = identifie ? cands[0].libelle + (p.probable ? ' (probable)' : '') : _obResume(c);
   texte.title = c.verdict + (c.qlu ? `  — quantité lue « ${c.qlu} »` : '');
+  const qte = _obChampQte(c);
   if(identifie){
     el.classList.add('identifie');
     if(c.reste === 0) el.classList.add('epuise');
-    el.append(_obVignette(c, cands[0]), texte);
+    el.append(_obVignette(c, cands[0]), texte, qte);
     // Pion pris dans la palette : on peut en changer.
     if(p && p.choisi && p.choisi.slot){
       const b = document.createElement('button');
@@ -460,7 +461,7 @@ function _obRendreCase(c){
       b.onclick = () => { c.pion = Object.assign({}, p, {choisi: Object.assign({}, k, {nom: k.libelle}), ambigu: false, candidats: null}); _obRendreCase(c); };
       choix.appendChild(b);
     }
-    el.append(_obDecoupe(c), texte, choix);
+    el.append(_obDecoupe(c), texte, qte, choix);
   } else {
     el.classList.add('illisible');
     const b = document.createElement('button');
@@ -469,9 +470,33 @@ function _obRendreCase(c){
     b.title = 'Ouvrir la palette, recherche pré-remplie avec ce qui a été lu';
     b.onclick = () => _obChoisirDansPalette(c);
     if(_obChoix === c){ el.classList.add('enChoix'); b.textContent = 'Choix en cours…'; }
-    el.append(_obDecoupe(c), texte, b);
+    el.append(_obDecoupe(c), texte, qte, b);
   }
   if(c.gr) _obReplier(c.gr);
+}
+// Nombre de pions restant à poser, saisi ou corrigé à la main quand la
+// lecture du PDF s'est trompée ou n'a rien donné (vide : quantité inconnue,
+// la lecture douteuse est rappelée en grisé).
+function _obChampQte(c){
+  const lab = document.createElement('label');
+  lab.className = 'obQte';
+  const nb = document.createElement('input');
+  nb.type = 'number'; nb.min = '0'; nb.max = '99'; nb.step = '1';
+  nb.inputMode = 'numeric';
+  nb.value = typeof c.reste === 'number' ? String(c.reste) : '';
+  nb.placeholder = c.qlu ? c.qlu + ' ?' : '?';
+  nb.title = 'Nombre de pions restant à poser' + (c.qlu ? ` (lu « ${c.qlu} »)` : '') + ' — à corriger si besoin';
+  nb.setAttribute('aria-label', 'Nombre de pions');
+  if(typeof c.reste !== 'number') lab.classList.add('douteux');
+  nb.addEventListener('pointerdown', e => e.stopPropagation());
+  nb.onchange = () => {
+    const v = nb.value.trim() === '' ? NaN : Math.max(0, Math.min(99, Math.round(Number(nb.value))));
+    if(Number.isNaN(v)){ c.reste = c.q = null; }
+    else { c.reste = c.q = v; }
+    _obRendreCase(c);
+  };
+  lab.append('×', nb);
+  return lab;
 }
 // Pion VASL retenu pour une case, ou null (non lu, ambigu, illisible).
 function _obRetenu(c){
