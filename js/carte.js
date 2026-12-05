@@ -1640,11 +1640,22 @@ function _lasso(e){
 // Les pointeurs posés sur la carte, pions compris : un pincement qui
 // commence sur un pion zoome, et abandonne le glissé du pion.
 const _pointeursCarte = new Map();
+let _fantomeSignale = false;
 function _setupPanZoom(){
   const wrap = document.getElementById('mapWrap');
   const pts = _pointeursCarte;
-  let pinch = null;
+  let pinch = null, pince = false;
   wrap.addEventListener('pointerdown', e => {
+    // Premier doigt posé (isPrimary : aucun autre n'est sur l'écran) : les
+    // pointeurs encore notés sont des fantômes. Safari iOS 16 perd le
+    // pointerup d'un doigt dont l'élément touché quitte la page : resté
+    // dans pts, il faisait de chaque appui suivant un pincement (plus de
+    // sélection au premier appui, éventail impossible à fermer, zoom faux).
+    if(e.isPrimary && pts.size){
+      pts.clear(); pinch = null; pince = false;
+      wrap.classList.remove('pan');
+      if(!_fantomeSignale){ _fantomeSignale = true; chatLog('⚠️ Doigt fantôme retiré de la carte (geste perdu par Safari)'); }
+    }
     // Un appui sur la carte ferme le panneau posé par-dessus (liste de la
     // pile, palette), sauf pendant une pose en deux appuis ; le geste continue.
     if(coteRecouvre() && !_modeCarte && !_filArme) fermerCote();
@@ -1681,7 +1692,6 @@ function _setupPanZoom(){
       if(pinch.d > 0) setZoom(pinch.z * d / pinch.d, (a.x+b.x)/2, (a.y+b.y)/2);
     }
   });
-  let pince = false;
   const fin = e => {
     const p = pts.get(e.pointerId);
     if(pts.size > 1) pince = true;
