@@ -701,7 +701,8 @@ function cropBoard(b, row1, row2, coord1, coord2, nearestFullRow){
     if(r.w > 0 && Math.abs(r.x + r.w - g.w) > dx / 4) r.w += Math.trunc(dx / 2);
     if(r.x !== 0){
       r.x -= Math.trunc(dx / 2);
-      r.w += Math.trunc(dx / 2);
+      // Sans borne de fin (-1 : jusqu'au bord), la largeur reste -1.
+      if(r.w > 0) r.w += Math.trunc(dx / 2);
     }
   }
   b.crop = r.x === 0 && r.y === 0 && r.w <= 0 && r.h <= 0 ? null : r;

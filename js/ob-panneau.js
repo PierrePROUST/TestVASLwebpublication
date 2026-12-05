@@ -97,8 +97,23 @@ async function _obPoserCarte(carte){
   const msgs = [], boards = [], vides = carte.vides.slice();
   for(const b of carte.boards){
     if(connus && !connus.has(b.nom)){ vides.push(b); msgs.push(`board ${b.numero} lu, absent de la liste VASL : à choisir`); continue; }
-    boards.push(Object.assign(_boardNeuf(b.nom), {col: b.col, row: b.row, reversed: b.reversed}));
+    const nb = Object.assign(_boardNeuf(b.nom), {col: b.col, row: b.row, reversed: b.reversed});
+    boards.push(nb);
     if(b.sens === 'incertain') msgs.push(`board ${b.numero} : sens incertain, à vérifier`);
+    // Zone hors jeu (aplat rouge du schéma) : le board est recadré comme
+    // par « Crop boards », à vérifier là si la lecture est approximative.
+    if(b.enJeu){
+      try {
+        const g = await chargerGeoBoard(b.nom);
+        const r = obCarte.recadrageLu(b.enJeu, g, {vertical: carte.vertical, reversed: b.reversed});
+        if(r && cropBoard(nb, r.row1, r.row2, r.coord1, r.coord2, r.plein)){
+          const de = (a, z) => (a || z) ? `${(a || '…').toUpperCase()}–${(z || '…').toUpperCase()}` : '';
+          msgs.push(`board ${b.numero} recadré : ` + [de(r.row1, r.row2) && 'hexrangées ' + de(r.row1, r.row2),
+            de(r.coord1, r.coord2) && 'coordonnées ' + de(r.coord1, r.coord2)].filter(Boolean).join(', ')
+            + ' (Crop boards pour corriger)');
+        }
+      } catch(e){ msgs.push(`board ${b.numero} : zone hors jeu non appliquée (${e.message})`); }
+    }
   }
   _bpPoserBoards(boards);
   while(_bp.nx < carte.nx) _bpAjouterColonne();
