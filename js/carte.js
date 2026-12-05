@@ -694,7 +694,12 @@ async function ajouterCarteAuCache(){
   };
   btDl.addEventListener('click', telecharger);
   champUrl.addEventListener('keydown', e => { if(e.key === 'Enter'){ e.preventDefault(); telecharger(); } });
-  btFichier.addEventListener('click', () => { choixFichier.value = ''; choixFichier.click(); });
+  btFichier.addEventListener('click', () => {
+    choixFichier.value = '';
+    // Android : droit au sélecteur de fichiers (voir doOpen, js/fichiers.js).
+    if(typeof ACCEPT_ANDROID === 'string') choixFichier.accept = ACCEPT_ANDROID;
+    choixFichier.click();
+  });
   choixFichier.addEventListener('change', () => {
     const fi = choixFichier.files && choixFichier.files[0];
     if(fi) garderDepuis('fichier:' + fi.name, () => fi.arrayBuffer());
