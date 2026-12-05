@@ -3373,9 +3373,8 @@ async function construireCarteLOS(boards, terrainsXML, archiveDe, opts = {}){
 
   // Rectangles des boards, en pixels de board.
   for(const b of boards){
-    const g = geoBoard(b);
-    b._los = {x: Math.round((b.px || 0) / z), y: Math.round((b.py || 0) / z),
-              w: (b.crop && b.crop.w > 0) ? b.crop.w : g.w, h: (b.crop && b.crop.h > 0) ? b.crop.h : g.h};
+    const cb = cadreBoard(b);
+    b._los = {x: Math.round((b.px || 0) / z), y: Math.round((b.py || 0) / z), w: cb.w, h: cb.h};
   }
   const gridW = Math.max(...boards.map(b => b._los.x + b._los.w));
   const gridH = Math.max(...boards.map(b => b._los.y + b._los.h));

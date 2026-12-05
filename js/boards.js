@@ -99,7 +99,7 @@ function nomDuLibelle(lib){
 //   x \t y \t [r]NOM \t [cropX \t cropY \t cropW \t cropH \t] VER \t v \t … [\t FH \t true]
 function _champsCrop(b){
   const c = b.crop;
-  return c && (c.w > 0 || c.h > 0) ? `${c.x}\t${c.y}\t${c.w}\t${c.h}\t` : '';
+  return c && (c.x || c.y || c.w > 0 || c.h > 0) ? `${c.x}\t${c.y}\t${c.w}\t${c.h}\t` : '';
 }
 const _champFH = b => b.fh ? '\tFH\ttrue' : '';
 function etatBoard(b){
@@ -470,7 +470,7 @@ async function _bpApercu(c){
   try {
     const g = await chargerGeoBoard(nom);
     let src = null, sx = 0, sy = 0;
-    const sw = (b.crop && b.crop.w > 0) ? b.crop.w : g.w, sh = (b.crop && b.crop.h > 0) ? b.crop.h : g.h;
+    const cb = cadreBoard(b, g), sw = cb.w, sh = cb.h;
     // L'image composée de la carte vaut tant que le recadrage n'a pas
     // changé ; sinon, l'image entière, découpée ici : composée elle aussi
     // (une fois) si le board a des SSR ou des overlays.
@@ -485,7 +485,7 @@ async function _bpApercu(c){
           src = b._compPlein = await composerBoard(Object.assign({}, b, {crop: null, _comp: null, _compPlein: null}), im);
         }
       }
-      if(b.crop){ sx = b.crop.x || 0; sy = b.crop.y || 0; }
+      sx = cb.x; sy = cb.y;
     }
     if(gen !== c.gen) return;
     const z = b.zoom || 1;
@@ -877,9 +877,9 @@ function nomHexLocal(g, p){
 
 // Taille affichée d'un board de la grille (bounds()).
 function _dimsBoard(b){
-  const g = geoBoard(b), z = b.zoom || 1;
-  b.dispW = Math.round(((b.crop && b.crop.w > 0) ? b.crop.w : g.w) * z);
-  b.dispH = Math.round(((b.crop && b.crop.h > 0) ? b.crop.h : g.h) * z);
+  const cb = cadreBoard(b), z = b.zoom || 1;
+  b.dispW = Math.round(cb.w * z);
+  b.dispH = Math.round(cb.h * z);
 }
 
 // ASLBoardSlot.checkOverlap : un overlay qui dépasse de son board est
