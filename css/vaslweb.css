@@ -10,9 +10,10 @@
 html,body{margin:0;height:100%;background:var(--fond);color:var(--texte);
   font:14px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 body{display:flex;flex-direction:column;overflow:hidden}
-/* Hors de la carte, un double appui ne zoome pas la page (Safari iOS) ;
-   le pincement reste permis. */
+/* Pas de zoom de la page (Safari iOS) : ni double appui ni pincement
+   (voir _bloquerZoomPage dans carte.js) ; la page ne défile jamais. */
 html,body{touch-action:manipulation}
+html{overflow:hidden}
 .barre{display:flex;align-items:center;gap:6px;padding:6px 10px;
   background:var(--barre);border-bottom:1px solid var(--bord);flex-wrap:wrap}
 .barre h1{font-size:15px;margin:0 10px 0 0;font-weight:600}

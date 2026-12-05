@@ -1738,5 +1738,54 @@ function _setupPanZoom(){
     if(zoomGeste !== null && !pts.size) setZoom(zoomGeste * e.scale, e.clientX, e.clientY);
   });
   wrap.addEventListener('gestureend', e => { e.preventDefault(); zoomGeste = null; });
+  _bloquerZoomPage(wrap);
+}
+
+// ── Zoom de la page par Safari (iPad, iPhone) : un double appui ou un
+// pincement grossissait toute la page, menus compris, au lieu de la carte ;
+// les menus sortaient de l'écran et la carte restait coupée. Safari iOS
+// ignore touch-action:none (il ne connaît que auto et manipulation) et
+// user-scalable=no hors de l'écran d'accueil : on bloque donc ses gestes,
+// et si la page a quand même été zoomée ou décalée, on la remet d'aplomb.
+// La carte a son propre zoom (pointeurs) ; le pavé tactile garde le sien
+// (GestureEvent sur la carte, plus haut : on n'arrête pas leur propagation).
+function _bloquerZoomPage(wrap){
+  ['gesturestart', 'gesturechange', 'gestureend'].forEach(t =>
+    document.addEventListener(t, e => e.preventDefault(), {passive:false, capture:true}));
+  // Double appui sur la carte : le second toucher ne doit pas zoomer la
+  // page. Les gestes de la carte passent par les pointeurs, déjà reçus ;
+  // les commandes (boutons, champs) gardent leur clic.
+  let dernier = 0;
+  document.addEventListener('touchend', e => {
+    const t = Date.now(), avant = dernier;
+    dernier = t;
+    if(t - avant > 400 || e.touches.length) return;
+    const c = e.target && e.target.closest;
+    if(!c || !wrap.contains(e.target)) return;
+    if(e.target.closest('button,input,select,textarea,a,label,[contenteditable]')) return;
+    if(e.cancelable) e.preventDefault();
+  }, {passive:false, capture:true});
+  // Remise d'aplomb : échelle de la page ramenée à 1, défilement à 0.
+  const meta = document.querySelector('meta[name=viewport]');
+  let attente = 0;
+  const aplomb = () => {
+    attente = 0;
+    const vv = window.visualViewport;
+    if(meta && vv && vv.scale > 1.01){
+      const c = meta.content;
+      meta.content = 'width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no';
+      setTimeout(() => { meta.content = c; }, 60);
+    }
+    if(window.scrollX || window.scrollY) window.scrollTo(0, 0);
+    const se = document.scrollingElement;
+    if(se && (se.scrollTop || se.scrollLeft)){ se.scrollTop = 0; se.scrollLeft = 0; }
+  };
+  const plusTard = () => { if(!attente) attente = setTimeout(aplomb, 250); };
+  if(window.visualViewport){
+    window.visualViewport.addEventListener('resize', plusTard);
+    window.visualViewport.addEventListener('scroll', plusTard);
+  }
+  window.addEventListener('scroll', plusTard);
+  document.addEventListener('touchend', e => { if(!e.touches.length) plusTard(); }, {passive:true});
 }
 
