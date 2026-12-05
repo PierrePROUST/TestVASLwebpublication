@@ -17,7 +17,11 @@
 // - partie en jeu : les aplats rouges qui couvrent toute la largeur ou
 //   toute la hauteur d'une case, depuis un de ses bords, sont les
 //   hexrangées ou les coordonnées hors jeu (zoneEnJeu) ; ramenées au
-//   board, elles donnent son recadrage (js/ob-panneau.js).
+//   board, elles donnent son recadrage (js/ob-panneau.js) ;
+// - sens d'après la légende (« Only hexrows A-P on board 8… », texte du
+//   PDF ou OCR sous le schéma) : le côté en jeu de la case dit où est la
+//   rangée A. Il l'emporte sur le numéro (J36 : numéros droits, au bout
+//   GG des boards ; un « 8 » se lit aussi à 180°).
 // Rien n'est choisi à la place du joueur : une case non lue reste vide et
 // signalée, la grille se corrige à la main.
 // ═══════════════════════════════════════════════════════════════
@@ -254,8 +258,81 @@ async function lireSchema(fiche, {limiteY = null} = {}){
     if(!c.board){ vides.push(place); return; }
     boards.push(Object.assign(place, {nom: nomBoard(c.board), numero: c.board, reversed: c.sens === 'retourné', sens: c.sens, angle: c.angle, conf: c.conf, mode: c.mode}));
   });
+  // Sens d'après la légende (« Only hexrows A-P on board 8… ») : plus
+  // sûr que le numéro, dont la place varie selon les fiches et qui se lit
+  // pareil à l'envers (8, 0…). Texte de la page, sinon lecture de la
+  // légende sous le schéma.
+  if(boards.some(b => b.enJeu)){
+    let plages = plagesEnJeu(fiche.texte);
+    if(!boards.some(b => plages.has(b.nom))) plages = plagesEnJeu(await legende(g, sch.map(c => c.cas)));
+    for(const b of boards){
+      const p = plages.get(b.nom), s = p && sensParPlage(b.enJeu, p, vertical);
+      if(!s) continue;
+      b.legende = `${p.texte} on board ${b.numero}`;
+      if(s !== b.sens) b.corrige = b.sens;
+      b.sens = s; b.reversed = s === 'retourné';
+    }
+  }
   const nx = Math.max(...cols) + 1, ny = Math.max(...rows) + 1;
   return {cases, boards, vides, nx, ny, vertical};
+}
+
+// Hexrangées en jeu nommées par la fiche : « hexrows A-P on board 8 »
+// (« B » lu pour 8, « O » pour 0… dans les PDF passés à l'OCR).
+// → Map(nom du board → {de, a, texte}), indices de colonnes (A = 0).
+function plagesEnJeu(texte){
+  const out = new Map();
+  if(!texte) return out;
+  const col = l => { const u = l.toUpperCase(); return (u.charCodeAt(0) - 65) + 26 * (u.length - 1); };
+  const chiffre = n => n.replace(/[Bb]/g, '8').replace(/[OoQD]/g, '0').replace(/[Il|]/g, '1').replace(/[Ss]/g, '5');
+  // « hexrows A-P on board 8 and R-GG on board 20 » : chaque plage qui
+  // suit « hexrows », jusqu'à la fin de la phrase.
+  const plage = /([A-Z])(\1?)\s*[-–—]\s*([A-Z])(\3?)\s+(?:on|of)\s+boards?\s+([0-9BOQDSIl|]{1,3})(?![0-9A-Za-z])/gi;
+  const t = String(texte).replace(/\s+/g, ' ');
+  for(const h of t.matchAll(/hex\s*-?\s*rows?\s/gi)){
+    const suite = t.slice(h.index + h[0].length, h.index + h[0].length + 160).split(/[;()]|\.\s+[A-Z][a-z]/)[0];
+    // « … are not playable », « … are NA » : les hexrangées nommées sont
+    // hors jeu.
+    const hors = /\b(?:not|NA|N\/A)\b|inaccessible|off[- ]?board/i.test(suite);
+    for(const m of suite.matchAll(plage)){
+      const n = chiffre(m[5]);
+      if(!/^\d+$/.test(n)) continue;
+      const de = col(m[1] + m[2]), a = col(m[3] + m[4]);
+      if(a <= de) continue;
+      out.set(nomBoard(n), {de, a, hors, texte: `hexrows ${(m[1] + m[2]).toUpperCase()}-${(m[3] + m[4]).toUpperCase()}`});
+    }
+  }
+  return out;
+}
+// Texte sous le schéma (la légende), lu par l'OCR.
+async function legende(g, cases){
+  const x0 = Math.min(...cases.map(c => c[0])), x1 = Math.max(...cases.map(c => c[0] + c[2]));
+  const y0 = Math.max(...cases.map(c => c[1] + c[3])), haut = y0 - Math.min(...cases.map(c => c[1]));
+  const w = x1 - x0;
+  const a = Math.max(0, Math.round(x0 - w)), z = Math.min(g.w, Math.round(x1 + w));
+  const b = Math.min(g.h, Math.round(y0 + 3)), e = Math.min(g.h, Math.round(y0 + Math.max(40, .5 * haut)));
+  if(e - b < 10 || z - a < 10) return '';
+  try {
+    const im = O.redimensionner(O.tranche(g, b, e, a, z), 2, 2, 'cubique');
+    return await obOcr.lire(im, {psm: 6});
+  } catch(err){ if(err && err.message === OB_ARRET) throw err; return ''; }
+}
+// Sens d'un board d'après le côté de sa case qui est en jeu (repère de la
+// carte) et les hexrangées nommées : A-P en jeu à droite → retourné,
+// R-GG en jeu à droite → normal. → 'normal', 'retourné' ou null.
+// Plage dite hors jeu : le côté en jeu est l'autre. La largeur en jeu doit
+// aller avec la plage (board de 33 colonnes, à un quart près).
+function sensParPlage(z, p, vertical){
+  if(!z) return null;
+  const [fx0, fx1] = vertical ? [1 - z.v1, 1 - z.v0] : [z.u0, z.u1];
+  const gauche = fx0 <= .02 && fx1 < .98, droite = fx0 > .02 && fx1 >= .98;
+  if(gauche === droite) return null;
+  const f = (p.a - p.de + 1) / 33;
+  if(Math.abs((p.hors ? 1 - f : f) - (fx1 - fx0)) > .25) return null;
+  const nommeeA = p.de === 0, nommeeFin = p.a >= 32;
+  if(nommeeA === nommeeFin) return null;
+  const coteA = p.hors ? !nommeeA : nommeeA;
+  return coteA === gauche ? 'normal' : 'retourné';
 }
 
 // Recadrage d'un board d'après sa partie en jeu sur la fiche : fractions
@@ -306,6 +383,6 @@ function numeroScenario(nomFichier, texte = ''){
 // Entrée « 19: Backs To The Sea » d'un SSRControls → « 19 »
 const idEntreeSso = nom => { const m = /^\s*([A-Za-z]*\d+[A-Za-z]?)\s*:/.exec(nom || ''); return m ? m[1] : null; };
 
-return {lireSchema, recadrageLu, numeroScenario, idEntreeSso, nomBoard, _interne: {casesSchema, numeroCase, grisSansRouge, masqueRouge, zoneEnJeu}};
+return {lireSchema, recadrageLu, numeroScenario, idEntreeSso, nomBoard, _interne: {plagesEnJeu, sensParPlage, casesSchema, numeroCase, grisSansRouge, masqueRouge, zoneEnJeu}};
 })();
 if(typeof module === 'object' && module.exports) module.exports = obCarte;

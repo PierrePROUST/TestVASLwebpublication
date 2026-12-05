@@ -99,7 +99,8 @@ async function _obPoserCarte(carte){
     if(connus && !connus.has(b.nom)){ vides.push(b); msgs.push(`board ${b.numero} lu, absent de la liste VASL : à choisir`); continue; }
     const nb = Object.assign(_boardNeuf(b.nom), {col: b.col, row: b.row, reversed: b.reversed});
     boards.push(nb);
-    if(b.sens === 'incertain') msgs.push(`board ${b.numero} : sens incertain, à vérifier`);
+    if(b.legende) msgs.push(`board ${b.numero} ${b.reversed ? 'retourné' : 'à l’endroit'} d'après la légende (${b.legende})`);
+    else if(b.sens === 'incertain') msgs.push(`board ${b.numero} : sens incertain, à vérifier`);
     // Zone hors jeu (aplat rouge du schéma) : le board est recadré comme
     // par « Crop boards », à vérifier là si la lecture est approximative.
     if(b.enJeu){
