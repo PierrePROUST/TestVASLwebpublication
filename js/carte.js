@@ -155,6 +155,16 @@ function geoBoard(b){
           w:BOARD_W, h:BOARD_H};
 }
 
+// Partie visible d'un board, en pixels de l'image non recadrée. Une
+// largeur ou une hauteur de -1 (borne laissée vide dans « Crop boards »)
+// va jusqu'au bord de l'image, à partir de x ou de y.
+function cadreBoard(b, g = geoBoard(b)){
+  const c = b && b.crop;
+  const x = c ? c.x || 0 : 0, y = c ? c.y || 0 : 0;
+  return {x, y, w: c && c.w > 0 ? c.w : Math.max(1, g.w - x),
+                h: c && c.h > 0 ? c.h : Math.max(1, g.h - y)};
+}
+
 // Fichier d'une archive, sans tenir compte de la casse.
 function _fichier(files, nom){
   if(files.has(nom)) return files.get(nom);
@@ -276,9 +286,7 @@ function _gifDuBoard(files, nom, prefere){
 function _layoutBoards(boards){
   const larg = new Map(), haut = new Map();
   for(const b of boards){
-    const g = geoBoard(b);
-    const w  = (b.crop && b.crop.w > 0) ? b.crop.w : g.w;
-    const hh = (b.crop && b.crop.h > 0) ? b.crop.h : g.h;
+    const {w, h: hh} = cadreBoard(b);
     b.dispW = Math.round(w * b.zoom);
     b.dispH = Math.round(hh * b.zoom);
     larg.set(b.col + ',' + b.row, b.dispW);
@@ -1160,9 +1168,7 @@ async function transformerOverlay(b, ov, imgBoard){
 async function composerBoard(b, img){
   const imageBoard = img;
   const gb = geoBoard(b);
-  const sx = b.crop ? b.crop.x : 0, sy = b.crop ? b.crop.y : 0;
-  const sw = (b.crop && b.crop.w > 0) ? b.crop.w : gb.w;
-  const sh = (b.crop && b.crop.h > 0) ? b.crop.h : gb.h;
+  const {x: sx, y: sy, w: sw, h: sh} = cadreBoard(b, gb);
   const cv = document.createElement('canvas');
   cv.width = sw; cv.height = sh;
   cv.getContext('2d').drawImage(img, sx, sy, sw, sh, 0, 0, sw, sh);
@@ -1350,10 +1356,7 @@ function _poserDebordsOverlays(B, boards){
   const poses = [];
   for(const b of boards){
     if(b === B || !b.ovrDebords || !b.ovrDebords.length) continue;
-    const gb = geoBoard(b);
-    const sx = b.crop ? b.crop.x : 0, sy = b.crop ? b.crop.y : 0;
-    const sw = (b.crop && b.crop.w > 0) ? b.crop.w : gb.w;
-    const sh = (b.crop && b.crop.h > 0) ? b.crop.h : gb.h;
+    const {x: sx, y: sy, w: sw, h: sh} = cadreBoard(b);
     const kx = b.dispW / sw, ky = b.dispH / sh;
     for(const d of b.ovrDebords){
       // Emprise de l'overlay sur la carte (pixels affichés, avant SC).

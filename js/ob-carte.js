@@ -13,7 +13,11 @@
 //   en tournant de 90° horaire → lu à 90° = normal, à 270° = retourné.
 //   Boards dessinés debout : toute la carte pivote de 90° horaire (nord à
 //   droite) et chaque angle perd 90°. Lu à 0° ou 180° : sens incertain.
-// - places : centres regroupés en colonnes et rangées.
+// - places : centres regroupés en colonnes et rangées ;
+// - partie en jeu : les aplats rouges qui couvrent toute la largeur ou
+//   toute la hauteur d'une case, depuis un de ses bords, sont les
+//   hexrangées ou les coordonnées hors jeu (zoneEnJeu) ; ramenées au
+//   board, elles donnent son recadrage (js/ob-panneau.js).
 // Rien n'est choisi à la place du joueur : une case non lue reste vide et
 // signalée, la grille se corrige à la main.
 // ═══════════════════════════════════════════════════════════════
@@ -24,10 +28,53 @@ const lire = (im, psm, liste) => obOcr.lire(im, {psm, liste, donnees: true});
 // Gris de la fiche, aplats rouges éclaircis : un pixel du masque rouge
 // prend sa valeur (canal le plus clair) — l'aplat devient blanc, les traits
 // noirs tracés par-dessus restent sombres.
-function grisSansRouge(rgba, g){
-  const t = O.hsv(rgba), d = g.d.slice();
-  for(let i = 0; i < d.length; i++) if((t.H[i] < 12 || t.H[i] > 165) && t.S[i] > 70) d[i] = t.V[i];
+function masqueRouge(rgba){
+  const t = O.hsv(rgba), m = new Uint8Array(rgba.w * rgba.h);
+  for(let i = 0; i < m.length; i++) if((t.H[i] < 12 || t.H[i] > 165) && t.S[i] > 70) m[i] = 1;
+  return {m, V: t.V};
+}
+function grisSansRouge(rgba, g, rouge = masqueRouge(rgba)){
+  const d = g.d.slice();
+  for(let i = 0; i < d.length; i++) if(rouge.m[i]) d[i] = rouge.V[i];
   return {w: g.w, h: g.h, d};
+}
+
+// Partie en jeu d'une case, en fractions de la case sur la page (u de
+// gauche à droite, v de haut en bas) : on retire, depuis chaque bord, les
+// colonnes (puis les lignes) presque entièrement rouges. Une bande rouge
+// qui ne part d'aucun bord (numéro, marque) ne compte pas. → null si la
+// case n'a pas d'aplat, ou si presque tout est rouge.
+function zoneEnJeu(m, W, [x, y, w, h]){
+  const b = 2;   // le trait du cadre
+  const x0 = x + b, y0 = y + b, cw = w - 2 * b, ch = h - 2 * b;
+  if(cw < 8 || ch < 8) return null;
+  const col = new Float32Array(cw), lig = new Float32Array(ch);
+  for(let j = 0; j < ch; j++){
+    const o = (y0 + j) * W + x0;
+    for(let i = 0; i < cw; i++) if(m[o + i]){ col[i]++; lig[j]++; }
+  }
+  const bornes = (p, n, total) => {
+    const plein = k => p[k] >= .6 * total;
+    let a = 0, z = n;
+    while(a < n && plein(a)) a++;
+    while(z > a && plein(z - 1)) z--;
+    // Moins d'un pixel ou deux de rouge au bord : le cadre, pas un aplat.
+    if(a <= 2) a = 0;
+    if(n - z <= 2) z = n;
+    return [a / n, z / n];
+  };
+  const [u0, u1] = bornes(col, cw, ch);
+  // Les lignes se comptent sur la partie en jeu dans l'autre sens.
+  lig.fill(0);
+  const i0 = Math.round(u0 * cw), i1 = Math.round(u1 * cw);
+  for(let j = 0; j < ch; j++){
+    const o = (y0 + j) * W + x0;
+    for(let i = i0; i < i1; i++) if(m[o + i]) lig[j]++;
+  }
+  const [v0, v1] = bornes(lig, ch, Math.max(1, i1 - i0));
+  if(u0 === 0 && u1 === 1 && v0 === 0 && v1 === 1) return null;
+  if(u1 - u0 < .1 || v1 - v0 < .1) return null;
+  return {u0, u1, v0, v1};
 }
 function casesSchema(g){
   const W = g.w, H = g.h, L = Math.floor(Math.max(W, H) / 40);
@@ -165,7 +212,7 @@ const nomBoard = n => (+n < 10 ? '0' : '') + (+n);
 //   [{nom, numero, col, row, reversed, sens, cas}], vides: [{col, row, cas}],
 //   nx, ny}
 async function lireSchema(fiche, {limiteY = null} = {}){
-  const g0 = fiche.gris, g = grisSansRouge(fiche.rgba, g0);
+  const g0 = fiche.gris, rouge = masqueRouge(fiche.rgba), g = grisSansRouge(fiche.rgba, g0, rouge);
   let cand = casesSchema(g);
   if(limiteY !== null) cand = cand.filter(c => c[1] + c[3] <= limiteY);
   const lus = await Promise.all(cand.map(c => numeroCase(g, c)));
@@ -203,12 +250,50 @@ async function lireSchema(fiche, {limiteY = null} = {}){
   const cols = rangs(pts.map(p => p[0]), med(larg) / 2), rows = rangs(pts.map(p => p[1]), med(haut) / 2);
   const boards = [], vides = [];
   sch.forEach((c, i) => {
-    const place = {col: cols[i], row: rows[i], cas: c.cas};
+    const place = {col: cols[i], row: rows[i], cas: c.cas, enJeu: zoneEnJeu(rouge.m, g.w, c.cas)};
     if(!c.board){ vides.push(place); return; }
     boards.push(Object.assign(place, {nom: nomBoard(c.board), numero: c.board, reversed: c.sens === 'retourné', sens: c.sens, angle: c.angle, conf: c.conf, mode: c.mode}));
   });
   const nx = Math.max(...cols) + 1, ny = Math.max(...rows) + 1;
   return {cases, boards, vides, nx, ny, vertical};
+}
+
+// Recadrage d'un board d'après sa partie en jeu sur la fiche : fractions
+// de la case ramenées au repère de la carte (pivotée de 90° horaire si les
+// boards sont debout), puis à l'image du board (miroir s'il est retourné),
+// puis aux hexrangées et coordonnées de « Crop boards ». Une borne tombée
+// sur un centre d'hexagone coupe au milieu de la rangée ; entre deux
+// centres, à la rangée entière (« nearest full hex row »).
+// g : géométrie du board (geoBoard). → {row1, row2, coord1, coord2, plein}
+// ou null.
+function recadrageLu(z, g, {vertical = false, reversed = false} = {}){
+  if(!z) return null;
+  let [fx0, fx1, fy0, fy1] = vertical ? [1 - z.v1, 1 - z.v0, z.u0, z.u1] : [z.u0, z.u1, z.v0, z.v1];
+  if(reversed) [fx0, fx1, fy0, fy1] = [1 - fx1, 1 - fx0, 1 - fy1, 1 - fy0];
+  const hw = g.hw, hh = g.hh, dernier = (g.cols || 33) - 1, rangs = g.rows || 10;
+  const lettre = i => hexrow(Math.max(0, Math.min(dernier, i))).toLowerCase();
+  const votes = [];
+  let row1 = '', row2 = '', coord1 = '', coord2 = '';
+  if(fx0 > .005){
+    const f = (fx0 * g.w - g.x0) / hw, milieu = Math.abs(f - Math.round(f)) <= .25;
+    const i = milieu ? Math.round(f) : Math.ceil(f);
+    if(i > 0){ row1 = lettre(i); votes.push(milieu); }
+  }
+  if(fx1 < .995){
+    const f = (fx1 * g.w - g.x0) / hw, milieu = Math.abs(f - Math.round(f)) <= .25;
+    const i = milieu ? Math.round(f) : Math.floor(f);
+    if(i < dernier){ row2 = lettre(i); votes.push(milieu); }
+  }
+  if(fy0 > .005){
+    const c = Math.round((fy0 * g.h - g.y0 + hh / 2) / hh + 1);
+    if(c > 1) coord1 = String(Math.min(rangs, c));
+  }
+  if(fy1 < .995){
+    const c = Math.round((fy1 * g.h - g.y0 - hh / 2) / hh + 1);
+    if(c < rangs) coord2 = String(Math.max(1, c));
+  }
+  if(!row1 && !row2 && !coord1 && !coord2) return null;
+  return {row1, row2, coord1, coord2, plein: votes.length > 0 && votes.every(v => !v)};
 }
 
 // Numéro du scénario : nom du fichier (« ASL019… » → « 19 »), sinon le
@@ -221,6 +306,6 @@ function numeroScenario(nomFichier, texte = ''){
 // Entrée « 19: Backs To The Sea » d'un SSRControls → « 19 »
 const idEntreeSso = nom => { const m = /^\s*([A-Za-z]*\d+[A-Za-z]?)\s*:/.exec(nom || ''); return m ? m[1] : null; };
 
-return {lireSchema, numeroScenario, idEntreeSso, nomBoard, _interne: {casesSchema, numeroCase, grisSansRouge}};
+return {lireSchema, recadrageLu, numeroScenario, idEntreeSso, nomBoard, _interne: {casesSchema, numeroCase, grisSansRouge, masqueRouge, zoneEnJeu}};
 })();
 if(typeof module === 'object' && module.exports) module.exports = obCarte;
