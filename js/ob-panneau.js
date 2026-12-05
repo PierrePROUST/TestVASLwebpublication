@@ -18,6 +18,7 @@ function obAbandonner(){
   if(!_ob) return;
   _ob.arret = true;
   obOcr.arreter();
+  _obFinChoix();
   if(_ob.fen) _ob.fen.remove();
   if(_ob.rappel) _ob.rappel.remove();
   _ob = null;
@@ -329,6 +330,8 @@ function _obCandidats(c){
     if(!gpid || vu.has(k)) return;
     vu.add(k); out.push({gpid, image, libelle});
   };
+  // Pion pris dans la palette par le joueur : c'est lui, et lui seul.
+  if(p.choisi && p.choisi.slot) return [{gpid: p.choisi.gpid, image: null, libelle: p.choisi.libelle, slot: p.choisi.slot}];
   if(['squad', 'HS', 'crew'].includes(p.genre) && p.image) aj(p.cases && p.cases[0] && p.cases[0][0], p.image, `${p.genre} ${p.valeur}`);
   if(p.genre === 'leader'){
     const l = ((OB_REF.leaders || {})[c.nat] || {})[p.valeur];
@@ -371,6 +374,16 @@ function _obRendreCase(c){
     el.classList.add('identifie');
     if(c.reste === 0) el.classList.add('epuise');
     el.append(_obVignette(c, cands[0]), texte);
+    // Pion pris dans la palette : on peut en changer.
+    if(p && p.choisi && p.choisi.slot){
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = _obChoix === c ? 'Choix en cours…' : 'Changer…';
+      b.title = 'Choisir un autre pion dans la palette pour cette ligne';
+      b.onclick = () => _obChoisirDansPalette(c);
+      if(_obChoix === c) el.classList.add('enChoix');
+      el.append(b);
+    }
   } else if(ambigu && cands.length){
     el.classList.add('ambigu');
     const choix = document.createElement('div');
@@ -393,7 +406,8 @@ function _obRendreCase(c){
     b.type = 'button';
     b.textContent = 'Palette…';
     b.title = 'Ouvrir la palette, recherche pré-remplie avec ce qui a été lu';
-    b.onclick = () => _obChercher(_obRecherche(c));
+    b.onclick = () => _obChoisirDansPalette(c);
+    if(_obChoix === c){ el.classList.add('enChoix'); b.textContent = 'Choix en cours…'; }
     el.append(_obDecoupe(c), texte, b);
   }
   if(c.gr) _obReplier(c.gr);
@@ -420,12 +434,60 @@ function _obChercher(texte){
   if(_telLike()) _obReduire();
 }
 
+// « Palette… » d'une ligne non reconnue : la palette s'ouvre en mode choix,
+// le pion cliqué (ou touché) devient celui de la ligne, avec sa vignette et
+// son compteur, comme un pion reconnu. Un bandeau en haut de la palette
+// rappelle la ligne en attente et permet d'annuler.
+let _obChoix = null;   // case de l'OB qui attend son pion
+function _obChoisirDansPalette(c){
+  const avant = _obChoix;
+  _obChoix = c;
+  if(avant && avant !== c) _obRendreCase(avant);
+  _palChoix = x => _obPrendre(c, x);
+  _obBandeau(c);
+  _obRendreCase(c);
+  _obChercher(_obRecherche(c));
+}
+function _obPrendre(c, x){
+  const ob = _ob;
+  _obFinChoix();
+  if(!ob || !c.el) return;
+  const slot = {n: x.n, g: x.g, cmd: x.cmd};
+  c.pion = Object.assign({}, c.pion, {choisi: {gpid: x.g, libelle: x.n, nom: x.n, slot}, ambigu: false, candidats: null});
+  _obRendreCase(c);
+  ouvrirPanneauOb();
+  if(_telLike()) vueMobile('carte');
+  c.el.scrollIntoView({block: 'nearest'});
+}
+function _obFinChoix(){
+  const c = _obChoix;
+  _obChoix = null;
+  _palChoix = null;
+  const b = document.getElementById('palChoixOb');
+  if(b) b.remove();
+  if(c) _obRendreCase(c);
+}
+function _obBandeau(c){
+  let b = document.getElementById('palChoixOb');
+  if(!b){
+    b = document.createElement('div');
+    b.id = 'palChoixOb';
+    b.className = 'palChoixOb';
+    const r = document.getElementById('palRech');
+    r.parentNode.insertBefore(b, r);
+  }
+  const t = Object.assign(document.createElement('span'), {textContent: 'OB du scénario : cliquer (ou toucher) le pion de la ligne « ' + _obResume(c) + ' »'});
+  const a = Object.assign(document.createElement('button'), {type: 'button', textContent: 'Annuler'});
+  a.onclick = () => { _obFinChoix(); if(_telLike()) ouvrirPanneauOb(); };
+  b.replaceChildren(_obDecoupe(c), t, a);
+}
+
 // Vignette d'un pion reconnu : glisser, cliquer, toucher-toucher, comme la
 // palette (remplirGrille) ; chaque pose fait baisser le compteur.
 function _obVignette(c, k){
   const d = document.createElement('div');
   d.className = 'vig';
-  const x0 = _obSlot(k.gpid, k.image);
+  const x0 = k.slot || _obSlot(k.gpid, k.image);
   if(!x0){
     d.textContent = '?';
     d.title = `gpid ${k.gpid} absent de la palette chargée`;
