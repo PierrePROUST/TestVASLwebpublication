@@ -244,8 +244,9 @@ async function _majPieceFond(p, d, gen, e, ech){
   p.el.querySelectorAll('.couche, .vtc, .vtn, .vtp').forEach(x => x.remove());
   e.style.position = 'absolute';
   e.style.left = e.style.top = '0';
-  // Sans cela, le tableau se tasserait à la largeur du pion qui le porte.
-  e.style.width = 'max-content';
+  // Sans cela, le tableau se tasserait à la largeur du pion qui le porte
+  // (un panneau de notes a sa largeur propre).
+  if(!e.style.width) e.style.width = 'max-content';
   e.style.transformOrigin = '0 0';
   e.style.transform = `scale(${ech})`;
   p.el.appendChild(e);

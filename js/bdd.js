@@ -387,6 +387,8 @@ function rendreWidget(n, boite){
   }
 }
 
+// Rappel posé par l'OB du scénario quand une ligne attend son pion (sinon null).
+let _palChoix = null;
 function remplirGrille(liste){
   const g = document.createElement('div');
   g.className = 'grille';
@@ -406,6 +408,9 @@ function remplirGrille(liste){
       if(c) poserDepuisPalette(x, c.x, c.y);
       else chatLog('Lâché hors de la carte : rien posé');
     }, ev => {
+      // Choix demandé par l'OB du scénario (« Palette… ») : le pion touché
+      // ou cliqué est rattaché à la ligne de l'OB, rien n'est posé.
+      if(_palChoix){ _palChoix(x); return; }
       // Au doigt : le pion est armé, l'appui suivant sur la carte le pose.
       if(ev && ev.pointerType && ev.pointerType !== 'mouse') armerPose(x);
       else _poserAuCentre(x);
