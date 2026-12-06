@@ -28,7 +28,15 @@ Avant toute lecture, la fiche est mise à l'endroit : l'image du scan est
 d'abord tournée comme la page du PDF l'affiche (`/Rotate` et matrice de la
 page), puis l'OCR vérifie que le code du scénario (ASL 163, J36, A12, AP5…)
 est en haut ; sinon la fiche est tournée d'un quart ou d'un demi-tour
-jusqu'à l'y trouver. Le message sous la vignette dit ce qui a été fait.
+jusqu'à l'y trouver (« API » se lit AP1 ; un code d'une seule lettre, qui
+naît aussi d'un texte à l'envers mal lu, ne l'emporte pas sur un sens où les
+mots se lisent). Le message sous la vignette dit ce qui a été fait.
+
+**Étape 1 : orientation.** Avant toute lecture, la fiche est montrée en grand
+dans ce sens : le joueur la tourne d'un quart ou d'un demi-tour si besoin,
+puis « À l'endroit : continuer » ; schéma, date, SSR et OB se lisent ensuite
+dans ce sens. « Arrêter la lecture » laisse la grille à remplir à la main.
+L'étape 2 est la fenêtre « Carte de la fiche à valider » ci-dessous.
 
 Les hexrangées en jeu viennent du schéma et de sa légende (« Only hexrows
 A-P on board 8… », ou « Only hexrows A-P are playable » pour tous les
