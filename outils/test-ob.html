@@ -136,6 +136,17 @@ async function traiter(fichier){
   const haut = el('div', {className: 'haut'}), droite = el('div', {className: 'defile'});
   bloc.append(haut);
   const fiche = {rgba: img.rgba, gris: img.gris};
+  if(($('vSchema').checked || $('vPions').checked) && !_arret){
+    let o = null;
+    try { o = await obOrienterFiche(fiche, {arret: () => _arret}); }
+    catch(e){ if(e.message !== OB_ARRET) throw e; }
+    img.rgba = fiche.rgba; img.gris = fiche.gris;
+    r.orientation = {pdf: img.tourne, sens: o && o.sens, code: o && o.code && o.code.code, sur: !!(o && o.sur)};
+    bloc.append(el('div', {className: o && o.sens ? 'doux' : 'erreur', textContent:
+      `Orientation : ${img.tourne ? 'image redressée comme la page (' + img.tourne + '), ' : ''}`
+      + (o && o.sens ? `${o.sens === '0' ? 'à l’endroit' : 'tournée (' + o.sens + ')'}${o.code ? ', code ' + o.code.code + (o.sur ? '' : ' (incertain)') : ', code non lu'}`
+        : 'non reconnue (code du scénario non lu en haut)')}));
+  }
   let carte = null, ob = null;
   if($('vSchema').checked && !_arret){
     const t0 = performance.now();

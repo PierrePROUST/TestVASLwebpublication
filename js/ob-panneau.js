@@ -55,19 +55,44 @@ async function obDepuisPdf(fichier){
   try { await obOcr.demarrer({surProgression: _obProgression}); }
   catch(e){ etat('⚠️ ' + e.message + ' La grille se remplit à la main.'); if(_ob === ob) _ob = null; return; }
   if(_bp !== bp || _ob !== ob) return;
+  etat('Contrôle de l’orientation de la fiche…');
+  const sensMsgs = await _obOrienter(ob);
+  if(_bp !== bp || _ob !== ob) return;
+  _obVignettePdf(bp, fiche);
   etat('Lecture du schéma des boards…');
   const g = fiche.gris, cad = obLecture.cadresOb(g, obLecture.casesPions(g));
   let carte = null;
   try { carte = await obCarte.lireSchema(fiche, {limiteY: cad.cadres.length ? cad.cadres[0][1] : null}); }
   catch(e){ if(e && e.message === OB_ARRET) return; }
   if(_bp !== bp || _ob !== ob) return;
-  const msgs = await _obPoserCarte(carte);
+  const msgs = sensMsgs.concat(await _obPoserCarte(carte));
   if(_bp !== bp || _ob !== ob) return;
   etat(msgs.concat('overlays du scénario…').join(' · '));
   msgs.push(...await _obSso(ob.num));
   if(_bp !== bp || _ob !== ob) return;
   etat(msgs.join(' · ') + ' · OB en cours de lecture, panneau après Ok.');
   ob.lecture = _obLireOb(ob);
+}
+
+// Orientation : la fiche doit se lire à l'endroit, le code du scénario
+// en haut (obOrienterFiche) ; le JPEG du PDF a déjà été remis dans le
+// sens de la page (fiche.tourne). Le code lu donne le n° du scénario
+// quand le nom du fichier ne le donne pas. → messages
+async function _obOrienter(ob){
+  const fiche = ob.fiche, msgs = [];
+  if(fiche.tourne) msgs.push(`fiche redressée comme la page du PDF (${fiche.tourne})`);
+  let o = null;
+  try { o = await obOrienterFiche(fiche, {arret: () => _ob !== ob}); }
+  catch(e){ if(e && e.message === OB_ARRET) return msgs; }
+  const NOMS = {'180': 'demi-tour', horaire: 'quart de tour horaire', antihoraire: 'quart de tour antihoraire'};
+  if(!o || !o.sens) msgs.push('⚠️ orientation non vérifiée : code du scénario non lu en haut de la fiche');
+  else {
+    if(o.sens !== '0') msgs.push(`fiche tournée (${NOMS[o.sens]}) pour la lire à l’endroit`);
+    if(o.code) msgs.push(`scénario ${o.code.code} en haut de la fiche`);
+    else msgs.push('⚠️ code du scénario non lu en haut de la fiche : orientation d’après le texte, à vérifier');
+  }
+  if(o && o.code && !ob.num) ob.num = o.code.prefixe === 'ASL' ? o.code.numero : o.code.prefixe + o.code.numero;
+  return msgs;
 }
 
 // Vignette de la page à côté de la grille (agrandie d'un clic).
