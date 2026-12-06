@@ -24,10 +24,16 @@ camp, chaque pion reconnu et sa quantité, à glisser sur la carte comme depuis
 la palette. Rien n'est posé tout seul ; un pion douteux n'est jamais nommé :
 il garde ses candidats, ou reste illisible avec sa découpe.
 
+Avant toute lecture, la fiche est mise à l'endroit : l'image du scan est
+d'abord tournée comme la page du PDF l'affiche (`/Rotate` et matrice de la
+page), puis l'OCR vérifie que le code du scénario (ASL 163, J36, A12, AP5…)
+est en haut ; sinon la fiche est tournée d'un quart ou d'un demi-tour
+jusqu'à l'y trouver. Le message sous la vignette dit ce qui a été fait.
+
 | Fichier | Rôle |
 |---|---|
 | `js/ob-image.js` | Traitements d'image du prototype Python (OpenCV), sans dépendance, au pixel près |
-| `js/ob-pdf.js` | Image de la fiche (JPEG pris tel quel dans le PDF, sinon rendu pdf.js) ; bibliothèques chargées à la demande |
+| `js/ob-pdf.js` | Image de la fiche (JPEG du PDF remis dans le sens de la page, sinon rendu pdf.js), mise à l'endroit (code du scénario en haut) ; bibliothèques chargées à la demande |
 | `js/ob-ocr.js` | Pool de workers tesseract.js (données eng tessdata_fast 4.1.0, comme le prototype) |
 | `js/ob-lecture.js` | Lecture de l'OB : cases, cadres, nations, squads, leaders, SW, canons, véhicules, quantités |
 | `js/ob-carte.js` | Schéma des boards : cases, numéros, sens, grille |

@@ -8,6 +8,12 @@
 // la page 1 est rendue par pdf.js à la taille de son image, au moins
 // 1700 px de large, et son texte est relevé.
 // Les adresses des bibliothèques sont dans OB_BIBLIO ; versions fixées.
+// Orientation : le JPEG pris tel quel est souvent couché (scan rangé de
+// travers, redressé par la page) ; il est remis dans le sens où la page
+// l'affiche (/Rotate et matrice « cm » du flux de la page). Puis, OCR
+// démarré, obOrienterFiche vérifie que la fiche se lit à l'endroit : le
+// code du scénario (ASL 163, J36, A12, AP5…) doit être en haut ; sinon
+// la fiche est tournée d'un quart ou d'un demi-tour jusqu'à l'y trouver.
 // ═══════════════════════════════════════════════════════════════
 const OB_BIBLIO = {
   pdfjs: 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs',
@@ -60,6 +66,7 @@ function obExtraireJpeg(octets){
   while((m = re.exec(txt))){
     const debutObj = txt.lastIndexOf(' obj', m.index);
     if(debutObj < 0) continue;
+    const num = (/(\d+)\s+\d+$/.exec(txt.substring(Math.max(0, debutObj - 24), debutObj)) || [])[1];
     const dico = txt.substring(debutObj, m.index);
     if(!/\/Subtype\s*\/Image\b/.test(dico)) continue;
     const filtre = dico.match(/\/Filter\s*(\[[^\]]*\]|\/\w+)/);
@@ -82,25 +89,135 @@ function obExtraireJpeg(octets){
     }
     const jpeg = octets.subarray(debut, fin);
     if(jpeg[0] !== 0xFF || jpeg[1] !== 0xD8) continue;
-    images.push({jpeg, largeur: larg, hauteur: haut});
+    images.push({jpeg, largeur: larg, hauteur: haut, objet: num ? +num : null});
   }
   if(!images.length) return null;
   images.sort((a, b) => b.largeur * b.hauteur - a.largeur * a.hauteur);
   return Object.assign(images[0], {nbImages: images.length});
 }
 
+// ── Sens de l'image dans la page ────────────────────────────────
+// Où vont, à l'écran, les axes de l'image : ex (sens des x croissants)
+// et ey (des y croissants, vers le bas), chacun [±1, 0] ou [0, ±1].
+// Lu dans la page : /Rotate et matrice courante (q, Q, cm) au « Do » qui
+// peint l'image (son nom renvoie à son objet ; sinon le plus grand Do).
+// null si rien n'est lu (flux illisible…) : l'image reste telle quelle.
+async function obSensImage(octets, objet){
+  const txt = new TextDecoder('latin1').decode(octets);
+  const page = /\/Type\s*\/Page\b(?!s)/.exec(txt);
+  if(!page) return null;
+  const debut = txt.lastIndexOf('obj', page.index), fin = txt.indexOf('endobj', page.index);
+  const dicoPage = txt.substring(debut, fin < 0 ? undefined : fin);
+  const rot = ((+(/\/Rotate\s+(-?\d+)/.exec(dicoPage) || [])[1] || 0) % 360 + 360) % 360;
+  // flux du contenu (un objet, ou un tableau d'objets)
+  const c = /\/Contents\s*(\[[^\]]*\]|\d+\s+\d+\s+R)/.exec(dicoPage);
+  if(!c) return null;
+  let flux = '';
+  for(const r of c[1].matchAll(/(\d+)\s+(\d+)\s+R/g)){
+    const f = await _obFlux(txt, octets, +r[1], +r[2]);
+    if(f === null) return null;
+    flux += f + '\n';
+  }
+  // nom de l'image dans les ressources : « /Nom n g R »
+  let nomImage = null;
+  if(objet !== null && objet !== undefined){
+    const n = new RegExp(`\\/([^\\s/<>\\[\\]()]+)\\s+${objet}\\s+\\d+\\s+R\\b`).exec(txt);
+    if(n) nomImage = n[1];
+  }
+  const dos = _obDos(flux);
+  if(!dos.length) return null;
+  const aire = m => Math.abs(m[0] * m[3] - m[1] * m[2]);
+  const d = dos.find(x => x.nom === nomImage) || dos.slice().sort((a, b) => aire(b.m) - aire(a.m))[0];
+  const [a, b, cc, dd] = d.m;
+  // pixel x → u = x/W, pixel y → v = 1 − y/H ; page : X = a u + c v + e,
+  // Y = b u + d v + f (Y vers le haut) ; écran : (X, −Y) puis /Rotate.
+  const ecran = ([x, y]) => {
+    let v = [x, -y];
+    for(let k = 0; k < rot / 90; k++) v = [-v[1], v[0]];       // quart de tour horaire
+    return Math.abs(v[0]) >= Math.abs(v[1]) ? [Math.sign(v[0]), 0] : [0, Math.sign(v[1])];
+  };
+  const ex = ecran([a, b]), ey = ecran([-cc, -dd]);
+  if(!(ex[0] || ex[1]) || !(ey[0] || ey[1]) || (ex[0] && ey[0]) || (ex[1] && ey[1])) return null;
+  return {ex, ey, rotate: rot};
+}
+// Flux d'un objet, décompressé (/FlateDecode seul) ; null sinon.
+async function _obFlux(txt, octets, n, g){
+  const o = new RegExp(`(?:^|[\\r\\n\\s])${n}\\s+${g}\\s+obj\\b`).exec(txt);
+  if(!o) return null;
+  const s = /\bstream(\r\n|\n|\r)/g;
+  s.lastIndex = o.index;
+  const m = s.exec(txt);
+  if(!m) return null;
+  const dico = txt.substring(o.index, m.index);
+  if(/endobj/.test(dico)) return null;
+  const debut = m.index + m[0].length;
+  let long = +(/\/Length\s+(\d+)(?!\s+\d+\s+R)/.exec(dico) || [])[1];
+  if(!(long > 0) || !/^\s*endstream/.test(txt.substr(debut + long, 30))){
+    long = txt.indexOf('endstream', debut) - debut;
+    if(long < 0) return null;
+  }
+  const brut = octets.subarray(debut, debut + long);
+  const filtre = (/\/Filter\s*(\[[^\]]*\]|\/\w+)/.exec(dico) || [])[1];
+  if(!filtre) return txt.substr(debut, long);
+  if(filtre.replace(/[\[\]\s]/g, '') !== '/FlateDecode' || typeof DecompressionStream === 'undefined') return null;
+  try {
+    const flux = new Blob([brut]).stream().pipeThrough(new DecompressionStream('deflate'));
+    return new TextDecoder('latin1').decode(await new Response(flux).arrayBuffer());
+  } catch(e){
+    return null;
+  }
+}
+// Les « /Nom Do » d'un flux de contenu, avec la matrice courante.
+function _obDos(flux){
+  const mul = (m, n) => [m[0] * n[0] + m[1] * n[2], m[0] * n[1] + m[1] * n[3],
+    m[2] * n[0] + m[3] * n[2], m[2] * n[1] + m[3] * n[3],
+    m[4] * n[0] + m[5] * n[2] + n[4], m[4] * n[1] + m[5] * n[3] + n[5]];
+  let ctm = [1, 0, 0, 1, 0, 0];
+  const pile = [], ops = [], dos = [];
+  const re = /\s+|%[^\r\n]*|\((?:\\[\s\S]|[^\\()]|\((?:\\[\s\S]|[^\\()])*\))*\)|<<|>>|<[0-9A-Fa-f\s]*>|\[|\]|\/[^\s\/\[\]()<>{}%]*|[+-]?(?:\d+\.?\d*|\.\d+)|[A-Za-z'"*0-9]+|./g;
+  let t;
+  while((t = re.exec(flux))){
+    const x = t[0];
+    if(/^\s|^%/.test(x)) continue;
+    if(/^[+-]?(?:\d|\.\d)/.test(x)){ ops.push(+x); continue; }
+    if(x[0] === '/'){ ops.push(x); continue; }
+    if(/^[A-Za-z'"*]/.test(x)){
+      if(x === 'q') pile.push(ctm);
+      else if(x === 'Q') ctm = pile.pop() || [1, 0, 0, 1, 0, 0];
+      else if(x === 'cm' && ops.length >= 6 && ops.slice(-6).every(v => typeof v === 'number')) ctm = mul(ops.slice(-6), ctm);
+      else if(x === 'Do' && typeof ops[ops.length - 1] === 'string') dos.push({nom: ops[ops.length - 1].slice(1), m: ctm});
+      else if(x === 'BI'){                   // image en ligne : sautée jusqu'à EI
+        const ei = flux.indexOf('EI', re.lastIndex);
+        if(ei < 0) break;
+        re.lastIndex = ei + 2;
+      }
+      ops.length = 0;
+      continue;
+    }
+    ops.push(null);                          // chaîne, tableau, dictionnaire
+  }
+  return dos;
+}
+
 // JPEG → pixels RVBA, décodés par le navigateur sans conversion de couleur
-// (comme cv2.imdecode).
-async function obDecoderJpeg(jpeg){
+// (comme cv2.imdecode) ; sens (obSensImage) : remis dans le sens de la page.
+async function obDecoderJpeg(jpeg, sens = null){
   const bmp = await createImageBitmap(new Blob([jpeg], {type: 'image/jpeg'}),
     {colorSpaceConversion: 'none', premultiplyAlpha: 'none'});
-  return _obPixels(bmp, bmp.width, bmp.height);
+  return _obPixels(bmp, bmp.width, bmp.height, sens);
 }
-function _obPixels(source, w, h){
+function _obPixels(source, w0, h0, sens = null){
+  const [ex, ey] = sens ? [sens.ex, sens.ey] : [[1, 0], [0, 1]];
+  const couche = ex[0] === 0;                    // quart de tour : largeur et hauteur échangées
+  const w = couche ? h0 : w0, h = couche ? w0 : h0;
   const cv = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(w, h)
     : Object.assign(document.createElement('canvas'), {width: w, height: h});
   const cx = cv.getContext('2d', {willReadFrequently: true});
+  cx.imageSmoothingEnabled = false;
+  cx.setTransform(ex[0], ex[1], ey[0], ey[1],
+    -(Math.min(0, ex[0] * w0) + Math.min(0, ey[0] * h0)), -(Math.min(0, ex[1] * w0) + Math.min(0, ey[1] * h0)));
   cx.drawImage(source, 0, 0);
+  cx.setTransform(1, 0, 0, 1, 0, 0);
   const id = cx.getImageData(0, 0, w, h);
   if(source.close) source.close();
   return {w, h, d: id.data};
@@ -148,15 +265,94 @@ async function obImageDuPdf(fichier){
     : new Uint8Array(fichier instanceof ArrayBuffer ? fichier : await fichier.arrayBuffer());
   if(new TextDecoder('latin1').decode(octets.subarray(0, 1024)).indexOf('%PDF') < 0)
     throw new Error('Ce fichier n’est pas un PDF');
-  let rgba = null, source = '', nbImages = 0, texte = '';
+  let rgba = null, source = '', nbImages = 0, texte = '', tourne = null;
   const j = obExtraireJpeg(octets);
   if(j){
-    try { rgba = await obDecoderJpeg(j.jpeg); source = 'jpeg'; nbImages = j.nbImages; }
+    let sens = null;
+    try { sens = await obSensImage(octets, j.objet); } catch(e){}
+    try {
+      rgba = await obDecoderJpeg(j.jpeg, sens); source = 'jpeg'; nbImages = j.nbImages;
+      tourne = _obNomSens(sens);
+    }
     catch(e){ rgba = null; }
   }
   if(!rgba){
     const r = await obRendrePdf(octets);
     rgba = r.pixels; source = 'pdf.js'; texte = r.texte;
   }
-  return {rgba, gris: obImage.gris(rgba), source, nbImages, texte, ms: Math.round(performance.now() - t0)};
+  return {rgba, gris: obImage.gris(rgba), source, nbImages, texte, tourne, ms: Math.round(performance.now() - t0)};
+}
+// Sens → libellé (null : image prise telle quelle)
+function _obNomSens(sens){
+  if(!sens) return null;
+  const k = sens.ex.join() + ';' + sens.ey.join();
+  const noms = {'1,0;0,1': null, '0,1;-1,0': 'quart de tour horaire', '0,-1;1,0': 'quart de tour antihoraire',
+    '-1,0;0,-1': 'demi-tour'};
+  return k in noms ? noms[k] : 'image retournée en miroir';
+}
+
+// ── Orientation de la fiche : le code du scénario en haut ───────
+// Code : ASL, J, A, AP… suivi d'un nombre (« ASL SCENARIO 163 », « J36 »,
+// « AP 12 ») ; préfixes ci-dessous (les plus longs d'abord), ou tout
+// « SCENARIO » suivi d'un code.
+const OB_PREFIXES = ['ASL', 'AP', 'J', 'A'];
+const OB_BANDE_HAUT = .14;            // part de la hauteur lue en haut de la fiche
+function obCodeScenario(texte){
+  const t = String(texte || '').toUpperCase().replace(/[‐-―]/g, '-');
+  const p = OB_PREFIXES.join('|');
+  const m = new RegExp(`\\b(${p})\\s*(?:SCENARIO\\s*)?[-#:]?\\s*0*(\\d{1,3})\\b`).exec(t)
+    || /\bSCENARIO\s*[-#:]?\s*([A-Z]{1,3})?\s*-?\s*0*(\d{1,3})\b/.exec(t);
+  if(!m) return null;
+  const prefixe = m[1] || 'ASL';
+  // sûr : « ASL », « SCENARIO » ou préfixe de plusieurs lettres ; une
+  // lettre seule suivie d'un nombre peut naître d'un texte mal lu
+  const sur = /SCENARIO/.test(m[0]) || prefixe.length > 1;
+  return {prefixe, numero: m[2], code: prefixe + ' ' + m[2], sur};
+}
+// Image RVBA tournée ('horaire', 'antihoraire', '180'), comme obImage.pivoter.
+function _obPivoterRgba(im, sens){
+  // un pixel = 4 octets, lus d'un coup sur 32 bits
+  const s = new Uint32Array(im.d.buffer, im.d.byteOffset, im.w * im.h);
+  const {w, h} = im, d = new Uint32Array(w * h);
+  if(sens === '180'){
+    for(let i = 0, n = w * h; i < n; i++) d[i] = s[n - 1 - i];
+    return {w, h, d: new Uint8ClampedArray(d.buffer)};
+  }
+  for(let y = 0; y < w; y++) for(let x = 0; x < h; x++)
+    d[y * h + x] = sens === 'horaire' ? s[(h - 1 - x) * w + y] : s[x * w + (w - 1 - y)];
+  return {w: h, h: w, d: new Uint8ClampedArray(d.buffer)};
+}
+// Lit le haut de la fiche dans les quatre sens (OCR, obOcr démarré) et la
+// tourne dans celui où le code du scénario est en haut. Un code sûr à
+// l'endroit suffit ; sinon les quatre sens sont lus : code sûr, puis code
+// d'une lettre, puis haut qui se lit le mieux (mots sûrs) s'il se détache
+// nettement. Modifie fiche (rgba, gris) ; → {sens, code, sur}
+// sens : '0' (déjà à l'endroit), 'horaire', 'antihoraire', '180' ou null
+// (orientation non reconnue, fiche laissée telle quelle) ; code :
+// obCodeScenario ou null ; sur : vrai si un code sûr a été lu.
+async function obOrienterFiche(fiche, {arret = () => false} = {}){
+  const SENS = ['0', '180', 'horaire', 'antihoraire'];
+  const lire = async sens => {
+    const g = sens === '0' ? fiche.gris : obImage.pivoter(fiche.gris, sens);
+    let b = obImage.tranche(g, 0, Math.round(g.h * OB_BANDE_HAUT), 0, g.w);
+    if(b.w > 2000) b = obImage.redimensionner(b, 2000 / b.w, 2000 / b.w, 'aire');
+    const r = await obOcr.lire(b, {psm: 11, donnees: true});
+    const mots = obOcr.mots(r.tsv).filter(m => m.conf >= 80 && /[A-Za-z]{3,}/.test(m.texte)).length;
+    const code = obCodeScenario(r.texte);
+    return {sens, code, mots, note: (code ? (code.sur ? 1000 : 100) : 0) + mots};
+  };
+  const lus = [await lire('0')];
+  if(!(lus[0].code && lus[0].code.sur)){
+    if(arret()) throw new Error(OB_ARRET);
+    lus.push(...await Promise.all(SENS.slice(1).map(lire)));
+  }
+  const t = lus.slice().sort((a, b) => b.note - a.note);
+  let choix = t[0];
+  if(!choix.code && !(choix.mots >= 3 && choix.mots >= 2 * ((t[1] && t[1].mots) || 0))) choix = null;
+  if(!choix) return {sens: null, code: null, sur: false};
+  if(choix.sens !== '0'){
+    fiche.rgba = _obPivoterRgba(fiche.rgba, choix.sens);
+    fiche.gris = obImage.pivoter(fiche.gris, choix.sens);
+  }
+  return {sens: choix.sens, code: choix.code, sur: !!(choix.code && choix.code.sur)};
 }
