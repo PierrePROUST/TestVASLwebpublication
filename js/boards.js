@@ -521,6 +521,9 @@ async function validerChoixBoards(){
     if(c && c.board) boards.push(Object.assign(_copieBoard(c.board), {col: i, row: j}));
   }
   if(!boards.length){ _bpEtat('No boards selected'); return; }
+  // Carte lue sur la fiche d'un scénario, pas encore validée (js/ob-panneau.js).
+  if(typeof obCarteEnAttente === 'function' && obCarteEnAttente()
+     && !confirm('Les modifications de la carte lues sur la fiche (date, SSR, overlays) n’ont pas été appliquées. Continuer sans elles ?')) return;
   const manque = _bp.nx * _bp.ny !== boards.length, releve = _bp.releve, nouvelle = _bp.nouvelle;
   _bp.valide = true;
   fermerChoixBoards();

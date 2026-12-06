@@ -59,9 +59,21 @@ schéma) :
   3Y6; OG2 on 22B2-B1 ») sont posés sur leur board ; un overlay mal lu ou
   à cheval sur deux boards est signalé, à poser avec Add overlays.
 
-Sous la vignette, chaque effet est rapporté avec sa SSR ; une SSR qui parle
-de terrain sans avoir été comprise (pions Rubble, Blaze…) est citée « à
-vérifier à la main ». Tout se corrige dans Terrain SSR et Add overlays.
+Rien de cela n'est appliqué d'office : la fenêtre **« Carte de la fiche : à
+valider »** s'ouvre (et se rouvre par le bouton sous la vignette). Le mois
+lu s'y corrige, chaque modification de terrain se décoche (la SSR d'où elle
+vient s'affiche au survol), les overlays du scénario et ceux des SSR aussi ;
+le nom, le board et les hexagones d'un overlay se corrigent, « + Overlay »
+en ajoute un que la lecture a manqué. Les SSR « à vérifier à la main »
+(pions Rubble, Blaze…) et le texte lu des SSR y sont rappelés. « Appliquer
+à la carte » pose le tout, « Ne rien appliquer » l'écarte ; Ok demande
+confirmation si la carte attend encore. Ensuite, tout se corrige dans
+Terrain SSR et Add overlays.
+
+Dans le panneau « OB du scénario », chaque ligne a son bouton : « Changer… »
+pour un pion reconnu, « Autre… » pour un pion ambigu, « Palette… » pour un
+pion illisible. La palette s'ouvre en mode choix et le pion cliqué remplace
+celui lu, le compteur restant le même.
 
 | Fichier | Rôle |
 |---|---|

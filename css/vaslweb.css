@@ -919,3 +919,23 @@ body:not([data-terminal=pc]) .fenOb{left:0;right:0;top:0;width:100%;height:100%;
 .obSgTitre{flex:1;min-width:0;font-weight:700;background:#2a2a2a;color:var(--menu-texte);border:1px solid var(--menu-bord);border-radius:4px;padding:3px 5px}
 .obSgConsigne{font-size:12px;color:var(--menu-doux);min-height:1em;outline:none}
 .obSgConsigne:focus{color:var(--menu-texte);box-shadow:0 0 0 1px var(--menu-bord)}
+
+/* Carte de la fiche d'un scénario : modifications à valider (js/ob-panneau.js) */
+.fenetre.fenObCarte{width:min(96vw,560px);max-height:90vh;display:flex;flex-direction:column}
+.fenObCarte .fc{overflow:auto}
+.fenObCarte .ocSection{margin:0 0 10px;padding:6px 8px;border:1px solid var(--menu-bord);border-radius:4px}
+.fenObCarte h4{margin:0 0 6px;font-size:13px;color:var(--menu-texte)}
+.fenObCarte .ocLigne{display:flex;flex-direction:row;justify-content:flex-start;align-items:center;gap:6px;margin:2px 0;font-size:13px;color:var(--menu-texte);text-align:left}
+.fenObCarte .ocLigne select{flex:1;width:auto}
+.fenObCarte .ocDoux{font-size:12px;color:var(--menu-doux)}
+.fenObCarte .ocAlerte{font-size:12px;color:#d9822b}
+.fenObCarte .ocOvr{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin:3px 0}
+.fenObCarte .ocOvr input:not([type=checkbox]){min-width:0;box-sizing:border-box}
+.fenObCarte .ocOvr.ocIllisible{border-left:3px solid #d9822b;padding-left:4px}
+.fenObCarte .ocTexte{font-size:12px;color:var(--menu-doux);margin-bottom:8px}
+.fenObCarte .ocTexte p{margin:4px 0}
+.fenObCarte .ocEtat{font-size:12px;color:var(--menu-texte);margin:4px 0 8px}
+.bpPdf .bpPdfCarte{display:block;width:100%;margin:6px 0}
+body:not([data-terminal=pc]) .fenObCarte .ocOvr input,
+body:not([data-terminal=pc]) .fenObCarte .ocOvr select,
+body:not([data-terminal=pc]) .fenObCarte .ocLigne select{min-height:44px;font-size:16px}
