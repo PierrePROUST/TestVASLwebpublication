@@ -131,7 +131,16 @@ async function _obPoserCarte(carte){
     if(b.enJeu){
       try {
         const g = await chargerGeoBoard(b.nom);
-        const r = obCarte.recadrageLu(b.enJeu, g, {vertical: carte.vertical, reversed: b.reversed});
+        let r = obCarte.recadrageLu(b.enJeu, g, {vertical: carte.vertical, reversed: b.reversed});
+        // Hexrangées nommées par la légende (« Only hexrows A-P… ») : elles
+        // priment sur la mesure de l'aplat, et sont entières.
+        if(b.plage){
+          const dernier = (g.cols || 33) - 1;
+          r = Object.assign({coord1: '', coord2: ''}, r || {}, {
+            row1: b.plage.de > 0 ? hexrow(b.plage.de).toLowerCase() : '',
+            row2: b.plage.a !== null && b.plage.a < dernier ? hexrow(b.plage.a).toLowerCase() : '',
+            plein: true});
+        }
         if(r && cropBoard(nb, r.row1, r.row2, r.coord1, r.coord2, r.plein)){
           const de = (a, z) => (a || z) ? `${(a || '…').toUpperCase()}–${(z || '…').toUpperCase()}` : '';
           msgs.push(`board ${b.numero} recadré : ` + [de(r.row1, r.row2) && 'hexrangées ' + de(r.row1, r.row2),
@@ -141,6 +150,7 @@ async function _obPoserCarte(carte){
       } catch(e){ msgs.push(`board ${b.numero} : zone hors jeu non appliquée (${e.message})`); }
     }
   }
+  if(carte.rougeEnJeu) msgs.push('aplats rouges du schéma lus comme la partie en jeu (d’après la légende et le sens des numéros)');
   _bpPoserBoards(boards);
   while(_bp.nx < carte.nx) _bpAjouterColonne();
   while(_bp.ny < carte.ny) _bpAjouterLigne();
