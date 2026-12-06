@@ -37,6 +37,32 @@ hexrangées entières. Les aplats rouges marquent d'ordinaire la partie hors
 jeu ; quand le sens des numéros ne s'accorde avec la légende que si le
 rouge est la partie jouable (ASL 137), ils sont lus ainsi.
 
+La date et les SSR de la fiche règlent ensuite le terrain, comme le ferait
+le joueur dans « Terrain SSR » puis « Add overlays » (le texte vient de la
+couche texte du PDF, sinon d'un OCR de toute la page, lu pendant le
+schéma) :
+
+- **la date** (« NEAR ORSHA, RUSSIA, 12 July 1944 », « Late Spring 1945 »)
+  pose le mois, qui règle seul, comme dans VASL, les vergers (hors saison
+  de novembre à mars) et les céréales (en saison de juin à septembre,
+  champs labourés en avril-mai, absentes d'octobre à mars) ;
+- **les SSR**, règle par règle : neige au sol ou profonde, boue,
+  bâtiments en bois ou en pierre, escaliers, rowhouses, routes (pavées,
+  en terre, absentes, woods-roads, brush-roads), ponts (absents, gués),
+  routes encaissées, ruisseaux et rivières (à sec, en crue, fordables),
+  mares, rizières, murs et haies (haies, murs, bocage, cactus, terrain
+  nu), collines (niveau maximum, absentes), falaises, vallées, PTO
+  (jungle claire ou dense), DTO, OSC (vergers / shellholes / crags /
+  oliviers / palmiers), transformations « All woods are brush », et
+  vergers ou céréales nommés par une SSR — elle prime sur la date ;
+- **les overlays** que placent les SSR (« Place overlays as follows: X6 on
+  3Y6; OG2 on 22B2-B1 ») sont posés sur leur board ; un overlay mal lu ou
+  à cheval sur deux boards est signalé, à poser avec Add overlays.
+
+Sous la vignette, chaque effet est rapporté avec sa SSR ; une SSR qui parle
+de terrain sans avoir été comprise (pions Rubble, Blaze…) est citée « à
+vérifier à la main ». Tout se corrige dans Terrain SSR et Add overlays.
+
 | Fichier | Rôle |
 |---|---|
 | `js/ob-image.js` | Traitements d'image du prototype Python (OpenCV), sans dépendance, au pixel près |
@@ -44,6 +70,7 @@ rouge est la partie jouable (ASL 137), ils sont lus ainsi.
 | `js/ob-ocr.js` | Pool de workers tesseract.js (données eng tessdata_fast 4.1.0, comme le prototype) |
 | `js/ob-lecture.js` | Lecture de l'OB : cases, cadres, nations, squads, leaders, SW, canons, véhicules, quantités |
 | `js/ob-carte.js` | Schéma des boards : cases, numéros, sens, grille |
+| `js/ob-ssr.js` | Date et SSR de la fiche : texte lu, règles de terrain et overlays reconnus |
 | `js/ob-panneau.js` | Le bouton du dialogue des boards et le panneau « OB du scénario » |
 | `js/donnees/ob-reference.js` | Données de référence (produites par `outils/ob-donnees.py`) |
 | `outils/ob-donnees.py`, `outils/ob/` | Générateur des données (scripts du prototype, National Capabilities Chart) |

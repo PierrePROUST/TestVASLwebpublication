@@ -2,7 +2,9 @@
 // OB DU SCÉNARIO — préparer une partie d'après le PDF de sa fiche
 // « Depuis un PDF… » (dialogue des boards) : la page de la fiche est lue,
 // la grille des boards pré-remplie (schéma, sens, overlays propres au
-// scénario), puis l'OB est lu en tâche de fond. Après Ok, le panneau
+// scénario), le terrain réglé d'après la date et les SSR de la fiche
+// (js/ob-ssr.js : mois, neige, routes, murs, overlays des SSR…), puis
+// l'OB est lu en tâche de fond. Après Ok, le panneau
 // « OB du scénario » montre, camp par camp, chaque pion reconnu avec sa
 // quantité, à glisser sur la carte comme depuis la palette.
 // Rien n'est posé tout seul ; rien ne va au log tant que rien n'est posé.
@@ -12,7 +14,7 @@
 // en-tête : nation, titre, consigne ; « Poser en boîtes » la pose sur la
 // carte dans un panneau de notes VASL Tools à son nom.
 // Chargé à la demande (chargerModulesOb, js/boards.js), avec ob-image.js,
-// ob-pdf.js, ob-ocr.js, ob-lecture.js, ob-carte.js et ob-reference.js.
+// ob-pdf.js, ob-ocr.js, ob-lecture.js, ob-carte.js, ob-ssr.js et ob-reference.js.
 // ═══════════════════════════════════════════════════════════════
 let _ob = null;   // scénario en cours : {nom, fiche, num, sep, cases, arret, fen, lecture}
 
@@ -59,6 +61,8 @@ async function obDepuisPdf(fichier){
   const sensMsgs = await _obOrienter(ob);
   if(_bp !== bp || _ob !== ob) return;
   _obVignettePdf(bp, fiche);
+  // Texte de toute la fiche (date, SSR), lu pendant le schéma.
+  const texteFiche = obSsr.lireTexte(fiche).catch(() => '');
   etat('Lecture du schéma des boards…');
   const g = fiche.gris, cad = obLecture.cadresOb(g, obLecture.casesPions(g));
   let carte = null;
@@ -67,8 +71,12 @@ async function obDepuisPdf(fichier){
   if(_bp !== bp || _ob !== ob) return;
   const msgs = sensMsgs.concat(await _obPoserCarte(carte));
   if(_bp !== bp || _ob !== ob) return;
-  etat(msgs.concat('overlays du scénario…').join(' · '));
-  msgs.push(...await _obSso(ob.num));
+  etat(msgs.concat('date et SSR du scénario…').join(' · '));
+  const texte = await texteFiche;
+  if(_bp !== bp || _ob !== ob) return;
+  ob.ssr = obSsr.analyser(texte);
+  if(!ob.num) ob.num = obCarte.numeroScenario('', texte);
+  msgs.push(...await _obTerrain(ob));
   if(_bp !== bp || _ob !== ob) return;
   etat(msgs.join(' · ') + ' · OB en cours de lecture, panneau après Ok.');
   ob.lecture = _obLireOb(ob);
@@ -160,16 +168,120 @@ async function _obPoserCarte(carte){
   return msgs;
 }
 
-// Overlays propres au scénario : l'entrée « NN: Nom » des SSRControls d'un
-// board posé, cochée et appliquée à ce board comme dans Terrain SSR.
-async function _obSso(num){
-  if(!num) return ['n° de scénario non lu : overlays du scénario non cherchés'];
+// Terrain du scénario, dans l'éditeur de Terrain SSR, comme un joueur qui
+// règle le dialogue puis Apply (js/ob-ssr.js) :
+// 1. date et SSR : le mois (options de base : il règle vergers et
+//    céréales), puis les options que nomment les SSR, appliqués à tous
+//    les boards ;
+// 2. overlays propres au scénario (SSRControls des boards) ;
+// 3. overlays que les SSR placent (« X6 on 3Y6-Y7 »), comme Add overlays.
+async function _obTerrain(ob){
   const boards = _bpBoardsControles();
   if(!boards.length) return [];
   let ed;
-  try { ({ed} = await _teEditeur(boards)); } catch(e){ return ['overlays du scénario : ' + e.message]; }
+  try { ({ed} = await _teEditeur(boards)); } catch(e){ return ['terrain du scénario : ' + e.message]; }
   if(!_bp) return [];
   _teReset(ed, true);
+  const msgs = _obDateSsr(ed, ob.ssr, boards.length);
+  msgs.push(..._obSso(ed, ob.num));
+  if(!_bp) return msgs;
+  msgs.push(...await _obOverlaysSsr(ob.ssr));
+  return msgs;
+}
+
+// Libellé d'un effet, avec les mots du dialogue Terrain SSR.
+const _obLibEffet = e => e.regle ? e.regle
+  : e.val === true ? e.opt : e.val === false ? `${e.opt} non` : `${e.opt.replace(/:$/, '')} ${e.val}`;
+// L'option nommée de SSRControls (celle du module d'abord) qui offre l'entrée.
+function _obOptionSsr(ed, e){
+  const ok = o => o.nom === e.opt && (o.type === 'Checkbox' || (o.entrees || []).includes(e.val));
+  const tout = [...ed.base, ...ed.groupe];
+  return tout.find(o => ok(o) && o.rangBoard === undefined) || tout.find(ok) || null;
+}
+const _obRegleConnue = r => !!((typeof LOS_SSR !== 'undefined' && LOS_SSR[r])
+  || (typeof SSR_LOS_SEULES !== 'undefined' && SSR_LOS_SEULES[r]));
+
+function _obDateSsr(ed, a, nb){
+  if(!a) return ['texte de la fiche non lu : date et SSR non appliquées'];
+  const msgs = [], parSsr = new Map(), rates = [], regles = [];
+  const note = (e, t) => {
+    const k = e.ssr == null ? 'SSR' : 'SSR ' + e.ssr;
+    if(!parSsr.has(k)) parSsr.set(k, []);
+    parSsr.get(k).push(t);
+  };
+  if(a.date){
+    const m = obSsr.MOIS_NOMS[a.date.mois - 1];
+    msgs.push(`date ${a.date.texte}${a.date.approx ? ` (saison : ${m} retenu)` : ''} → ${obSsr.effetsDuMois(a.date.mois).join(', ')}`);
+  } else msgs.push('⚠️ date du scénario non lue : mois laissé à June (céréales en saison, vergers en saison), à régler dans Terrain SSR');
+  if(!a.section) msgs.push('⚠️ SSR non trouvées sur la fiche : à appliquer à la main (Terrain SSR, Add overlays)');
+  for(const e of a.effets){
+    if(e.overlay || e.date && !e.opt) continue;
+    if(e.regle){
+      if(_obRegleConnue(e.regle)){ regles.push(e.regle); note(e, e.regle); }
+      else rates.push(`${e.ssr ? 'SSR ' + e.ssr + ' : ' : ''}${e.regle} inconnue de VASL`);
+      continue;
+    }
+    const o = _obOptionSsr(ed, e);
+    if(!o){ rates.push(`${e.ssr ? 'SSR ' + e.ssr + ' : ' : ''}${_obLibEffet(e)} absent de Terrain SSR`); continue; }
+    if(o.type === 'Checkbox') o.activer(o.texteCase, !!e.val);
+    else o.activer(e.val, true);
+    if(!e.date) note(e, _obLibEffet(e));
+  }
+  const base = ed.base.map(o => o.regle()).join('');
+  const groupe = _teReglesOptions(ed) + regles.map(r => r + '\t').join('');
+  if(base || groupe){
+    try {
+      const cases = Array.from({length: nb}, (_, t) => _bpCaseDuRang(t));
+      for(const c of cases){
+        c.terrain = c.terrain + '\t' + groupe;
+        if(c.board) _bpTerrain(c, base + c.terrain);
+      }
+      const lu = [...parSsr].map(([k, v]) => `${k} → ${v.join(', ')}`);
+      if(lu.length) msgs.push('appliqué à tous les boards : ' + lu.join(' ; '));
+    } catch(err){ msgs.push('⚠️ terrain du scénario non appliqué : grille incomplète (case vide avant un board)'); }
+  }
+  _teReset(ed, false);
+  msgs.push(...rates.map(r => '⚠️ ' + r));
+  for(const r of a.aVerifier){
+    const t = r.texte.length > 90 ? r.texte.slice(0, 90) + '…' : r.texte;
+    msgs.push(`⚠️ ${r.n ? 'SSR ' + r.n : 'SSR'} à vérifier à la main : « ${t} »`);
+  }
+  return msgs;
+}
+
+// Overlays placés par les SSR : board nommé (« 3Y6 »), sinon le seul
+// board de la grille. Un hexagone mal lu fait échouer l'overlay, signalé.
+async function _obOverlaysSsr(a){
+  if(!a || !a.overlays.length) return [];
+  const msgs = [], poses = [];
+  const cases = _bp.cases.filter(c => c && c.board);
+  for(const o of a.overlays){
+    const lib = `${o.nom} (${o.board || ''}${o.hex1}${o.hex2 !== o.hex1 ? '-' + o.hex2 : ''})`;
+    const c = o.board ? cases.find(x => x.board.name === obCarte.nomBoard(o.board))
+      : cases.length === 1 ? cases[0] : null;
+    if(!c){ msgs.push(`⚠️ overlay ${lib} : ${o.board ? 'board ' + o.board + ' absent de la grille' : 'board non précisé'}, à poser avec Add overlays`); continue; }
+    if(o.board2 && o.board2 !== o.board){ msgs.push(`⚠️ overlay ${lib} : à cheval sur deux boards, à poser avec Add overlays`); continue; }
+    // Les deux hexagones donnent le sens de l'overlay : la fiche peut les
+    // citer dans l'autre ordre que VASL, d'où un second essai inversé.
+    const essai = async (h1, h2) => { try { return await ajouterOverlay(c, o.nom.toLowerCase(), h1.toLowerCase(), h2.toLowerCase()); } catch(e){ return e.message; } };
+    let r = await essai(o.hex1, o.hex2);
+    if(!/^Added Overlay/.test(r) && o.hex2 !== o.hex1 && _bp){
+      // overlay d'un seul hexagone : le premier cité
+      const r2 = /single hex/.test(r) ? await essai(o.hex1, o.hex1) : await essai(o.hex2, o.hex1);
+      if(/^Added Overlay/.test(r2)) r = r2;
+    }
+    if(!_bp) return msgs;
+    if(/^Added Overlay/.test(r)) poses.push(lib);
+    else msgs.push(`⚠️ overlay ${lib} non posé (${r}) : Add overlays pour corriger`);
+  }
+  if(poses.length) msgs.unshift('overlays des SSR posés : ' + poses.join(', '));
+  return msgs;
+}
+
+// Overlays propres au scénario : l'entrée « NN: Nom » des SSRControls d'un
+// board posé, cochée et appliquée à ce board comme dans Terrain SSR.
+function _obSso(ed, num){
+  if(!num) return ['n° de scénario non lu : overlays du scénario non cherchés'];
   const faits = [];
   for(const o of ed.groupe){
     if(o.type !== 'Checkbox' || o.rangBoard === undefined) continue;
