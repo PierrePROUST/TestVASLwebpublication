@@ -30,6 +30,13 @@ page), puis l'OCR vérifie que le code du scénario (ASL 163, J36, A12, AP5…)
 est en haut ; sinon la fiche est tournée d'un quart ou d'un demi-tour
 jusqu'à l'y trouver. Le message sous la vignette dit ce qui a été fait.
 
+Les hexrangées en jeu viennent du schéma et de sa légende (« Only hexrows
+A-P on board 8… », ou « Only hexrows A-P are playable » pour tous les
+boards) : la légende fixe le sens des boards et leur recadrage, en
+hexrangées entières. Les aplats rouges marquent d'ordinaire la partie hors
+jeu ; quand le sens des numéros ne s'accorde avec la légende que si le
+rouge est la partie jouable (ASL 137), ils sont lus ainsi.
+
 | Fichier | Rôle |
 |---|---|
 | `js/ob-image.js` | Traitements d'image du prototype Python (OpenCV), sans dépendance, au pixel près |
