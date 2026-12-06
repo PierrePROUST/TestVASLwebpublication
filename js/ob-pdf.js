@@ -4,6 +4,8 @@
 // Fiche scannée (une image JPEG par page) : l'image est prise telle
 // quelle dans le PDF, sans bibliothèque, comme le fait le prototype
 // (pymupdf, extract_image) ; elle est ensuite décodée par le navigateur.
+// Mais si du texte est peint sur la page (fiche « hybride » : dessins en
+// JPEG, texte du PDF par-dessus), le JPEG seul le perdrait : pdf.js.
 // Autre PDF (image d'un autre format, PDF chiffré, page à vrai texte) :
 // la page 1 est rendue par pdf.js à la taille de son image, au moins
 // 1700 px de large, et son texte est relevé.
@@ -104,20 +106,9 @@ function obExtraireJpeg(octets){
 // null si rien n'est lu (flux illisible…) : l'image reste telle quelle.
 async function obSensImage(octets, objet){
   const txt = new TextDecoder('latin1').decode(octets);
-  const page = /\/Type\s*\/Page\b(?!s)/.exec(txt);
-  if(!page) return null;
-  const debut = txt.lastIndexOf('obj', page.index), fin = txt.indexOf('endobj', page.index);
-  const dicoPage = txt.substring(debut, fin < 0 ? undefined : fin);
-  const rot = ((+(/\/Rotate\s+(-?\d+)/.exec(dicoPage) || [])[1] || 0) % 360 + 360) % 360;
-  // flux du contenu (un objet, ou un tableau d'objets)
-  const c = /\/Contents\s*(\[[^\]]*\]|\d+\s+\d+\s+R)/.exec(dicoPage);
-  if(!c) return null;
-  let flux = '';
-  for(const r of c[1].matchAll(/(\d+)\s+(\d+)\s+R/g)){
-    const f = await _obFlux(txt, octets, +r[1], +r[2]);
-    if(f === null) return null;
-    flux += f + '\n';
-  }
+  const contenu = await _obContenuPage(txt, octets);
+  if(!contenu) return null;
+  const {rot, flux} = contenu;
   // nom de l'image dans les ressources : « /Nom n g R »
   let nomImage = null;
   if(objet !== null && objet !== undefined){
@@ -140,6 +131,63 @@ async function obSensImage(octets, objet){
   if(!(ex[0] || ex[1]) || !(ey[0] || ey[1]) || (ex[0] && ey[0]) || (ex[1] && ey[1])) return null;
   return {ex, ey, rotate: rot};
 }
+// Page 1 : /Rotate et flux du contenu (un objet, ou un tableau d'objets)
+// mis bout à bout ; null si la page ou un de ses flux est illisible.
+async function _obContenuPage(txt, octets){
+  const page = /\/Type\s*\/Page\b(?!s)/.exec(txt);
+  if(!page) return null;
+  const debut = txt.lastIndexOf('obj', page.index), fin = txt.indexOf('endobj', page.index);
+  const dicoPage = txt.substring(debut, fin < 0 ? undefined : fin);
+  const rot = ((+(/\/Rotate\s+(-?\d+)/.exec(dicoPage) || [])[1] || 0) % 360 + 360) % 360;
+  const c = /\/Contents\s*(\[[^\]]*\]|\d+\s+\d+\s+R)/.exec(dicoPage);
+  if(!c) return null;
+  let flux = '';
+  for(const r of c[1].matchAll(/(\d+)\s+(\d+)\s+R/g)){
+    const f = await _obFlux(txt, octets, +r[1], +r[2]);
+    if(f === null) return null;
+    flux += f + '\n';
+  }
+  return {rot, flux};
+}
+
+// ── Texte visible sur la page ? ─────────────────────────────────
+// Fiche « hybride » : une image JPEG de la page porte les dessins (photo,
+// pions, cadres) et le texte est écrit par-dessus en vrai texte du PDF
+// (ex. ASL 137, Italian Brothers). Le JPEG pris seul perd tout ce texte :
+// une telle page doit être rendue par pdf.js.
+// true : du texte est peint (mode Tr autre que 3 ou 7, invisibles) dans le
+// contenu de la page ou dans un formulaire (Form XObject) qu'elle appelle.
+// false : aucun texte, ou seulement la couche invisible d'un OCR (scan
+// rendu « cherchable ») : le JPEG est alors toute la fiche.
+// Flux illisible : true dès que le fichier déclare une police.
+async function obTexteVisible(octets){
+  const txt = new TextDecoder('latin1').decode(octets);
+  const polices = /\/(?:Type\s*\/Font|FontFile[23]?)\b/.test(txt);
+  if(!polices) return false;
+  const contenu = await _obContenuPage(txt, octets);
+  if(!contenu) return true;
+  const vus = new Set();
+  const examiner = async (flux, profondeur) => {
+    const dos = _obDos(flux);
+    if(dos.texteVisible) return true;
+    if(profondeur >= 4) return false;
+    for(const {nom} of dos){
+      if(vus.has(nom)) continue;
+      vus.add(nom);
+      const ref = new RegExp(`\\/${nom.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s+(\\d+)\\s+(\\d+)\\s+R\\b`).exec(txt);
+      if(!ref) continue;
+      const o = new RegExp(`(?:^|[\\r\\n\\s])${ref[1]}\\s+${ref[2]}\\s+obj\\b`).exec(txt);
+      if(!o) continue;
+      const finDico = txt.indexOf('stream', o.index);
+      if(finDico < 0 || !/\/Subtype\s*\/Form\b/.test(txt.substring(o.index, finDico))) continue;
+      const f = await _obFlux(txt, octets, +ref[1], +ref[2]);
+      if(f === null || await examiner(f, profondeur + 1)) return true;
+    }
+    return false;
+  };
+  return examiner(contenu.flux, 0);
+}
+
 // Flux d'un objet, décompressé (/FlateDecode seul) ; null sinon.
 async function _obFlux(txt, octets, n, g){
   const o = new RegExp(`(?:^|[\\r\\n\\s])${n}\\s+${g}\\s+obj\\b`).exec(txt);
@@ -167,13 +215,15 @@ async function _obFlux(txt, octets, n, g){
     return null;
   }
 }
-// Les « /Nom Do » d'un flux de contenu, avec la matrice courante.
+// Les « /Nom Do » d'un flux de contenu, avec la matrice courante ;
+// .texteVisible : du texte y est peint (mode de rendu Tr ni 3 ni 7).
 function _obDos(flux){
   const mul = (m, n) => [m[0] * n[0] + m[1] * n[2], m[0] * n[1] + m[1] * n[3],
     m[2] * n[0] + m[3] * n[2], m[2] * n[1] + m[3] * n[3],
     m[4] * n[0] + m[5] * n[2] + n[4], m[4] * n[1] + m[5] * n[3] + n[5]];
-  let ctm = [1, 0, 0, 1, 0, 0];
+  let ctm = [1, 0, 0, 1, 0, 0], tr = 0;
   const pile = [], ops = [], dos = [];
+  dos.texteVisible = false;
   const re = /\s+|%[^\r\n]*|\((?:\\[\s\S]|[^\\()]|\((?:\\[\s\S]|[^\\()])*\))*\)|<<|>>|<[0-9A-Fa-f\s]*>|\[|\]|\/[^\s\/\[\]()<>{}%]*|[+-]?(?:\d+\.?\d*|\.\d+)|[A-Za-z'"*0-9]+|./g;
   let t;
   while((t = re.exec(flux))){
@@ -182,8 +232,10 @@ function _obDos(flux){
     if(/^[+-]?(?:\d|\.\d)/.test(x)){ ops.push(+x); continue; }
     if(x[0] === '/'){ ops.push(x); continue; }
     if(/^[A-Za-z'"*]/.test(x)){
-      if(x === 'q') pile.push(ctm);
-      else if(x === 'Q') ctm = pile.pop() || [1, 0, 0, 1, 0, 0];
+      if(x === 'q') pile.push([ctm, tr]);
+      else if(x === 'Q') [ctm, tr] = pile.pop() || [[1, 0, 0, 1, 0, 0], 0];
+      else if(x === 'Tr' && typeof ops[ops.length - 1] === 'number') tr = ops[ops.length - 1];
+      else if((x === 'Tj' || x === 'TJ' || x === "'" || x === '"') && tr !== 3 && tr !== 7) dos.texteVisible = true;
       else if(x === 'cm' && ops.length >= 6 && ops.slice(-6).every(v => typeof v === 'number')) ctm = mul(ops.slice(-6), ctm);
       else if(x === 'Do' && typeof ops[ops.length - 1] === 'string') dos.push({nom: ops[ops.length - 1].slice(1), m: ctm});
       else if(x === 'BI'){                   // image en ligne : sautée jusqu'à EI
@@ -237,9 +289,15 @@ async function obRendrePdf(octets){
     const ops = await page.getOperatorList();
     for(let i = 0; i < ops.fnArray.length; i++){
       if(ops.fnArray[i] !== pdfjs.OPS.paintImageXObject) continue;
-      const nom = ops.argsArray[i][0];
-      const img = page.objs.has(nom) ? page.objs.get(nom) : (page.commonObjs.has(nom) ? page.commonObjs.get(nom) : null);
-      if(img && img.width > largeurImage) largeurImage = img.width;
+      // pdf.js 4 : [nom, largeur, hauteur] ; l'objet image, lui, n'est
+      // chargé qu'au rendu (objs.has faux ici)
+      const [nom, larg] = ops.argsArray[i];
+      let l = typeof larg === 'number' ? larg : 0;
+      if(!l){
+        const img = page.objs.has(nom) ? page.objs.get(nom) : (page.commonObjs.has(nom) ? page.commonObjs.get(nom) : null);
+        l = img && img.width || 0;
+      }
+      if(l > largeurImage) largeurImage = l;
     }
   } catch(e){}
   const echelle = Math.max(largeurImage, OB_LARGEUR_MIN) / v1.width;
@@ -266,7 +324,13 @@ async function obImageDuPdf(fichier){
   if(new TextDecoder('latin1').decode(octets.subarray(0, 1024)).indexOf('%PDF') < 0)
     throw new Error('Ce fichier n’est pas un PDF');
   let rgba = null, source = '', nbImages = 0, texte = '', tourne = null;
-  const j = obExtraireJpeg(octets);
+  // JPEG pris seul : seulement si la page n'a pas de texte peint par-dessus
+  let j = obExtraireJpeg(octets);
+  if(j){
+    let texteVisible = true;
+    try { texteVisible = await obTexteVisible(octets); } catch(e){}
+    if(texteVisible) j = null;
+  }
   if(j){
     let sens = null;
     try { sens = await obSensImage(octets, j.objet); } catch(e){}
