@@ -338,6 +338,78 @@ function _obSso(ed, sso, boards){
   return faits.length ? ['overlays du scénario cochés : ' + faits.join(', ')] : [];
 }
 
+// ── Miniature de la carte : première étape de la validation ─────
+// Les boards de la grille à leur place, image entière (composée avec
+// ses SSR et overlays si l'aperçu l'a déjà faite), retournés s'ils le
+// sont ; la partie hors jeu d'un board recadré (Crop boards) est voilée de
+// rouge à 30 %. Une case vide reste grise. → canvas
+const OB_ROUGE_CROP = 'rgba(255, 0, 0, 0.3)';
+async function _obMiniatureCarte(largeur){
+  const nx = _bp.nx, ny = _bp.ny, cases = _bp.cases.slice(0, nx * ny);
+  const infos = await Promise.all(cases.map(async c => {
+    const b = c && c.board;
+    if(!b) return null;
+    const g = await chargerGeoBoard(b.name);
+    let src = b._compPlein || null;
+    if(!src){
+      try {
+        src = new Image();
+        const u = await _fetchBoardImage(b.name);
+        await new Promise((ok, ko) => { src.onload = ok; src.onerror = ko; src.src = u; });
+        // SSR ou overlays : l'image composée, gardée pour l'aperçu.
+        if((b.ssrList || []).length || (b.overlays || []).length)
+          src = b._compPlein = await composerBoard(Object.assign({}, b, {crop: null, _comp: null, _compPlein: null}), src);
+      } catch(e){ src = src && src.complete && src.naturalWidth ? src : null; }
+    }
+    return {b, g, src, cb: cadreBoard(b, g)};
+  }));
+  // Colonnes et rangées à la taille du plus grand board qu'elles portent.
+  const W = Array(nx).fill(0), H = Array(ny).fill(0);
+  infos.forEach((x, i) => { if(!x) return; const col = i % nx, row = Math.floor(i / nx);
+    W[col] = Math.max(W[col], x.g.w); H[row] = Math.max(H[row], x.g.h); });
+  for(let i = 0; i < nx; i++) if(!W[i]) W[i] = BOARD_W;
+  for(let j = 0; j < ny; j++) if(!H[j]) H[j] = BOARD_H;
+  const totW = W.reduce((a, v) => a + v, 0), totH = H.reduce((a, v) => a + v, 0);
+  const k = largeur / totW, dpr = window.devicePixelRatio || 1;
+  const cv = document.createElement('canvas');
+  cv.width = Math.round(totW * k * dpr); cv.height = Math.round(totH * k * dpr);
+  cv.style.width = Math.round(totW * k) + 'px'; cv.style.height = Math.round(totH * k) + 'px';
+  const ctx = cv.getContext('2d');
+  ctx.scale(k * dpr, k * dpr);
+  ctx.imageSmoothingQuality = 'high';
+  infos.forEach((x, i) => {
+    const col = i % nx, row = Math.floor(i / nx);
+    const X = W.slice(0, col).reduce((a, v) => a + v, 0), Y = H.slice(0, row).reduce((a, v) => a + v, 0);
+    if(!x){ ctx.fillStyle = '#888'; ctx.fillRect(X, Y, W[col], H[row]); return; }
+    const {b, g, src, cb} = x;
+    ctx.save();
+    ctx.translate(X, Y);
+    if(b.reversed){ ctx.translate(g.w, g.h); ctx.scale(-1, -1); }
+    if(src) ctx.drawImage(src, 0, 0, g.w, g.h);
+    else { ctx.fillStyle = '#cfc9a8'; ctx.fillRect(0, 0, g.w, g.h); }
+    // Hors jeu : tout ce qui sort du cadre gardé, dans le repère du board
+    // (retourné avec lui).
+    ctx.fillStyle = OB_ROUGE_CROP;
+    const {x: cx, y: cy, w: cw, h: ch} = cb;
+    if(cy > 0) ctx.fillRect(0, 0, g.w, cy);
+    if(cy + ch < g.h) ctx.fillRect(0, cy + ch, g.w, g.h - cy - ch);
+    if(cx > 0) ctx.fillRect(0, cy, cx, ch);
+    if(cx + cw < g.w) ctx.fillRect(cx + cw, cy, g.w - cx - cw, ch);
+    ctx.restore();
+    // Bord et numéro du board
+    ctx.strokeStyle = '#000'; ctx.lineWidth = 2 / k;
+    ctx.strokeRect(X, Y, g.w, g.h);
+    const t = b.name + (b.reversed ? ' (retourné)' : '');
+    ctx.font = `bold ${Math.round(14 / k)}px system-ui, sans-serif`;
+    const m = ctx.measureText(t), pad = 3 / k;
+    ctx.fillStyle = 'rgba(255,255,255,.85)';
+    ctx.fillRect(X + pad, Y + pad, m.width + 2 * pad, 18 / k);
+    ctx.fillStyle = '#000'; ctx.textBaseline = 'top';
+    ctx.fillText(t, X + 2 * pad, Y + 2 * pad);
+  });
+  return cv;
+}
+
 // ── La fenêtre « Carte de la fiche » ────────────────────────────
 // Mois (lu, modifiable), modifications des SSR (à cocher), overlays du
 // scénario, overlays des SSR (nom, board, hexagones modifiables, ajout
@@ -361,7 +433,7 @@ function _obOuvrirCarteFiche(){
   w.setAttribute('aria-modal', 'true');
   w.setAttribute('aria-label', 'Carte de la fiche');
   w.innerHTML = `<div class="ft">Carte de la fiche : à valider</div><div class="fc">
-      <p class="fnote">Modifications de la carte lues sur la fiche (date, SSR, overlays). Corriger ce que l’OCR a mal lu, décocher ce qui ne s’applique pas, puis « Appliquer ».</p>
+      <p class="fnote">Carte lue sur la fiche : boards, date, SSR, overlays. Vérifier la miniature, corriger ce que l’OCR a mal lu, décocher ce qui ne s’applique pas, puis « Appliquer ».</p>
       <div class="ocSections"></div>
       <div class="ocEtat" aria-live="polite"></div>
       <div class="fb"><button type="button" class="prim" data-oc="appliquer">Appliquer à la carte</button><button type="button" data-oc="ignorer">Ne rien appliquer</button><button type="button" data-oc="plus-tard">Plus tard</button></div>
@@ -384,6 +456,22 @@ function _obOuvrirCarteFiche(){
     return el('label', {className: 'coche ocLigne', title: titre}, c, el('span', {textContent: texte}));
   };
 
+  // 1. Boards : miniature de la carte, à comparer au schéma de la fiche
+  const mini = el('div', {className: 'ocMini', textContent: 'Miniature de la carte…'});
+  const actualiser = el('button', {type: 'button', textContent: 'Actualiser', title: 'Redessiner après une correction de la grille (boards, flip, Crop boards)'});
+  const dessinerMini = async () => {
+    mini.textContent = 'Miniature de la carte…';
+    try {
+      const cv = await _obMiniatureCarte(Math.max(200, Math.min(520, (w.clientWidth || 540) - 40)));
+      if(_obFc && _obFc.w === w) mini.replaceChildren(cv);
+    } catch(e){ mini.textContent = '⚠️ miniature impossible : ' + e.message; }
+  };
+  actualiser.onclick = dessinerMini;
+  section('1. Boards et zone en jeu', mini,
+    el('div', {className: 'ocDoux', textContent: 'À comparer au schéma de la fiche : numéros, place, sens des boards. En rouge transparent : la partie hors jeu (Crop boards). À corriger dans la grille, puis « Actualiser ».'}),
+    actualiser);
+  w._dessinerMini = dessinerMini;
+
   // Date
   const mois = el('select', {disabled: fige()});
   mois.setAttribute('aria-label', 'Mois du scénario');
@@ -393,20 +481,20 @@ function _obOuvrirCarteFiche(){
   const majMois = () => { effMois.textContent = p.mois ? '→ ' + obSsr.effetsDuMois(p.mois).join(', ') : '→ céréales en saison, vergers en saison'; };
   mois.onchange = () => { p.mois = mois.value ? +mois.value : null; majMois(); };
   majMois();
-  section('Date du scénario',
+  section('2. Date du scénario',
     el('div', {className: p.date ? 'ocDoux' : 'ocAlerte', textContent: p.date ? `Lue : ${p.date.texte}${p.date.approx ? ' (saison)' : ''}` : (p.lu ? 'Date non lue sur la fiche' : 'Texte de la fiche non lu')}),
     el('label', {className: 'ocLigne'}, el('span', {textContent: 'Mois '}), mois), effMois);
 
   // Modifications de terrain des SSR
-  if(p.effets.length) section('Terrain (SSR)', ...p.effets.map(x => {
+  if(p.effets.length) section('3. Terrain (SSR)', ...p.effets.map(x => {
     const r = p.ssr.find(s => s.n === x.e.ssr);
     return coche(x, `${x.e.ssr ? 'SSR ' + x.e.ssr + ' : ' : ''}${_obLibEffet(x.e)}`, r ? r.texte : '');
   }));
-  else section('Terrain (SSR)', el('div', {className: p.section ? 'ocDoux' : 'ocAlerte',
+  else section('3. Terrain (SSR)', el('div', {className: p.section ? 'ocDoux' : 'ocAlerte',
     textContent: p.section ? 'Aucune modification de terrain reconnue dans les SSR.' : 'Section des SSR non trouvée sur la fiche : à régler dans Terrain SSR.'}));
 
   // Overlays du scénario (SSRControls des boards)
-  if(p.sso.length) section('Overlays du scénario (VASL)', ...p.sso.map(x => coche(x, `${x.regle} (${x.entree}) sur le board ${x.board}`)));
+  if(p.sso.length) section('4. Overlays du scénario (VASL)', ...p.sso.map(x => coche(x, `${x.regle} (${x.entree}) sur le board ${x.board}`)));
 
   // Overlays des SSR
   const liste = el('div', {className: 'ocOverlays'});
@@ -430,7 +518,7 @@ function _obOuvrirCarteFiche(){
   liste.append(...p.overlays.map(ligneOvr));
   const ajout = el('button', {type: 'button', textContent: '+ Overlay', disabled: fige(), title: 'Ajouter un overlay que la lecture a manqué'});
   ajout.onclick = () => { const o = {coche: true, nom: '', board: noms.length === 1 ? noms[0] : '', hex1: '', hex2: ''}; p.overlays.push(o); liste.append(ligneOvr(o)); };
-  section('Overlays des SSR', ...(p.overlays.length ? [] : [el('div', {className: 'ocDoux', textContent: 'Aucun overlay cité par les SSR.'})]), liste, ajout);
+  section('5. Overlays des SSR', ...(p.overlays.length ? [] : [el('div', {className: 'ocDoux', textContent: 'Aucun overlay cité par les SSR.'})]), liste, ajout);
 
   // À vérifier, texte lu
   if(p.aVerifier.length) section('À vérifier à la main', ...p.aVerifier.map(r =>
@@ -449,6 +537,7 @@ function _obOuvrirCarteFiche(){
     const msgs = await _obAppliquerCarte(ob);
     if(_obFc && _obFc.w === w){
       etat(msgs.join(' · ') || 'Rien à appliquer.');
+      dessinerMini();
       for(const x of w.querySelectorAll('input, select')) x.disabled = true;
       ajout.disabled = true;
       q('plus-tard').textContent = 'Fermer';
@@ -456,7 +545,7 @@ function _obOuvrirCarteFiche(){
     _obMajBoutonCarte();
     _obNotePdf(msgs.length ? msgs : ['carte de la fiche : rien à appliquer']);
   };
-  setTimeout(() => { if(_profil === 'pc') q('appliquer').focus(); }, 0);
+  setTimeout(() => { if(_profil === 'pc') q('appliquer').focus(); dessinerMini(); }, 0);
 }
 // Messages ajoutés sous la vignette de la fiche.
 function _obNotePdf(msgs){

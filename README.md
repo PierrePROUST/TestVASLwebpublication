@@ -60,7 +60,12 @@ schéma) :
   à cheval sur deux boards est signalé, à poser avec Add overlays.
 
 Rien de cela n'est appliqué d'office : la fenêtre **« Carte de la fiche : à
-valider »** s'ouvre (et se rouvre par le bouton sous la vignette). Le mois
+valider »** s'ouvre (et se rouvre par le bouton sous la vignette). Sa
+première étape est une **miniature de la carte** : les boards de la grille à
+leur place, image entière, retournés s'ils le sont, la partie hors jeu d'un
+board recadré (Crop boards) voilée de rouge à 30 %, à comparer au schéma de
+la fiche ; « Actualiser » la redessine après une correction de la grille, et
+elle se redessine après « Appliquer » (SSR et overlays compris). Le mois
 lu s'y corrige, chaque modification de terrain se décoche (la SSR d'où elle
 vient s'affiche au survol), les overlays du scénario et ceux des SSR aussi ;
 le nom, le board et les hexagones d'un overlay se corrigent, « + Overlay »
