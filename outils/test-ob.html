@@ -63,6 +63,7 @@ code{font-size:12px}
 <div class="barre">
   <input type="file" id="pdf" accept="application/pdf,.pdf" multiple>
   <label><input type="checkbox" id="vSchema" checked> carte (schéma des boards)</label>
+  <label><input type="checkbox" id="vSsr" checked> date et SSR</label>
   <label><input type="checkbox" id="vPions" checked> OB (pions)</label>
   <label>workers <select id="nw"></select></label>
   <button id="arreter" disabled>Arrêter</button>
@@ -77,6 +78,7 @@ code{font-size:12px}
 <script src="../js/donnees/ob-reference.js"></script>
 <script src="../js/ob-lecture.js"></script>
 <script src="../js/ob-carte.js"></script>
+<script src="../js/ob-ssr.js"></script>
 <script>
 'use strict';
 const O = obImage;
@@ -135,8 +137,8 @@ async function traiter(fichier){
     + ` · scénario n° ${obCarte.numeroScenario(fichier.name, img.texte) || '?'}`}));
   const haut = el('div', {className: 'haut'}), droite = el('div', {className: 'defile'});
   bloc.append(haut);
-  const fiche = {rgba: img.rgba, gris: img.gris};
-  if(($('vSchema').checked || $('vPions').checked) && !_arret){
+  const fiche = {rgba: img.rgba, gris: img.gris, texte: img.texte};
+  if(($('vSchema').checked || $('vPions').checked || $('vSsr').checked) && !_arret){
     let o = null;
     try { o = await obOrienterFiche(fiche, {arret: () => _arret}); }
     catch(e){ if(e.message !== OB_ARRET) throw e; }
@@ -161,6 +163,25 @@ async function traiter(fichier){
       droite.append(el('h3', {textContent: `Carte (${carte.vertical ? 'boards debout, carte pivotée' : 'boards couchés'}), ${r.carte.ms} ms`}),
         el('table', {}, ...g.map(l => el('tr', {}, ...l.map(x => el('td', {textContent: x}))))));
     }
+  }
+  if($('vSsr').checked && !_arret){
+    const t0 = performance.now();
+    let texte = '';
+    try { texte = await obSsr.lireTexte(fiche); }
+    catch(e){ if(e.message !== OB_ARRET) throw e; }
+    const a = obSsr.analyser(texte);
+    const lib = e => e.overlay ? `overlay ${e.overlay.nom} ${e.overlay.board || ''}${e.overlay.hex1}-${e.overlay.hex2}`
+      : e.regle ? e.regle : `${e.opt} = ${e.val}`;
+    r.ssr = {date: a.date, section: a.section, effets: a.effets.map(lib),
+             ssr: a.ssr.map(x => ({n: x.n, libs: x.libs, verifier: x.verifier, texte: x.texte})), ms: Math.round(performance.now() - t0)};
+    droite.append(el('h3', {textContent: `Date et SSR, ${r.ssr.ms} ms`}),
+      el('div', {className: a.date ? 'doux' : 'erreur', textContent: a.date
+        ? `Date : ${a.date.texte} → ${obSsr.effetsDuMois(a.date.mois).join(', ')}` : 'Date non lue'}),
+      el('div', {className: a.section ? 'doux' : 'erreur', textContent: a.section ? 'Section SSR trouvée' : 'Section SSR non trouvée'}),
+      el('table', {}, ...a.ssr.map(x => el('tr', {},
+        el('td', {textContent: x.n ?? '?'}), el('td', {textContent: x.texte}),
+        el('td', {className: x.verifier ? 'erreur' : '', textContent: x.effets.map(lib).join(' ; ') || (x.verifier ? 'à vérifier' : '—')})))),
+      el('details', {}, el('summary', {textContent: 'Texte lu'}), el('pre', {textContent: texte, style: 'white-space:pre-wrap;font-size:12px'})));
   }
   if($('vPions').checked && !_arret){
     const t0 = performance.now();
@@ -191,7 +212,7 @@ $('pdf').onchange = async () => {
   obOcr.remettreCompteurs();
   const t0 = performance.now();
   try {
-    if($('vSchema').checked || $('vPions').checked){
+    if($('vSchema').checked || $('vPions').checked || $('vSsr').checked){
       etat('Chargement du moteur d’OCR…');
       await obOcr.demarrer({n: +$('nw').value, surProgression: progression});
     }
