@@ -255,19 +255,56 @@ const REGLES = [
 // Overlays : « Place overlays as follows: X6 on 3Y6-Y7; OG1 on 22N6-N7 »,
 // « Overlay Wd2 is placed on 4P2/P3 ». Seulement dans une SSR qui parle
 // d'overlay. Hexagone : rangée A-GG (lettre doublée possible), coordonnée.
-const RE_OVR = /\b([A-Za-z]{1,4}\d{1,2}[a-z]?)\b\s*(?:is |are )?(?:placed |positioned )?(?:on|at)\s+(?:board\s*)?(\d{1,2})?\s*([A-Za-z]{1,2}\d{1,2})(?:\s*(?:-|\/|and)\s*(?:(\d{1,2})(?=[A-Za-z]))?\s*([A-Za-z]{1,2}\d{1,2}))?\b/g;
-function overlays(texte){
+const RE_OVR = /\b([A-Za-z]{1,4}\d{1,2}[a-z]?)\s*(?:is |are )?(?:placed |positioned )?(?:on|at)\s+(?:board\s*)?([0-9A-Za-z|]{2,7})\b(?:\s*[-\/]\s*([0-9A-Za-z|]{1,7})\b)?/g;
+// Coordonnée d'un board géomorphique : 0 à 10.
+const _coordOk = c => c !== '' && +c <= 10 && !(c.length > 1 && c[0] === '0');
+// Un hexagone de la fiche, board éventuel devant : « 3Y6 », « 22N6 »,
+// « I8 ». L'OCR lit souvent le I majuscule de la police des fiches comme
+// un 1 (« 52I7-I8 » → « 5217-18 ») : une suite de chiffres se lit alors
+// board + I + coordonnée, la coordonnée devant aller de 0 à 10 ; entre
+// deux lectures possibles (« 3110 » : 31 I0 ou 3 I10), un board de la
+// grille l'emporte. → {board, hex} ou null
+function lireHex(brut, {boards = null, avecBoard = true} = {}){
+  const r = String(brut || '');
+  let m = /^(\d{1,2})?([A-Za-z])(\2?)(\d{1,2})$/.exec(r);
+  if(m && (avecBoard || !m[1]) && _coordOk(m[4])){
+    // « l7 » : l minuscule pour I
+    const lettre = m[2] === 'l' ? 'I' : m[2].toUpperCase();
+    return {board: m[1] ? String(+m[1]) : null, hex: lettre + (m[3] ? lettre : '') + m[4]};
+  }
+  const d = r.replace(/[|lI]/g, '1');
+  if(!/^\d+$/.test(d)) return null;
+  const cands = [];
+  for(const p of avecBoard ? [2, 1, 0] : [0]){
+    const b = d.slice(0, p), reste = d.slice(p);
+    if(p && (b[0] === '0' || +b === 0)) continue;
+    const x = /^1(\d{1,2})$/.exec(reste);
+    if(x && _coordOk(x[1])) cands.push({board: p ? String(+b) : null, hex: 'I' + x[1]});
+  }
+  if(!cands.length) return null;
+  if(boards) for(const c of cands) if(c.board && boards.includes(c.board)) return c;
+  return cands[0];
+}
+// → [{nom, board, board2, hex1, hex2, texte}] ; un overlay nommé dont les
+// hexagones ne se lisent pas : {nom, illisible: true, texte}.
+function overlays(texte, {boards = null} = {}){
   const t = normaliser(texte).replace(/\n/g, ' ');
   if(!/overlay/i.test(t)) return [];
   const out = [];
   for(const m of t.matchAll(RE_OVR)){
-    const [, nom, board, h1, board2, h2] = m;
-    if(/^(?:SSR|EC|CC|LOS|MG|MMG|HMG|LMG|PRC|TEM|DRM|E\d|A\d|B\d|C\d|D\d|G\d)$/i.test(nom) && !/^[A-Za-z]{1,3}\d/.test(nom)) continue;
-    if(/^[A-Z]\d{1,2}$/.test(nom) && /^(?:[A-G])\d{1,2}\.\d/.test(m[0])) continue;   // renvoi de règle « B23.4 »
-    const hex = h => h && (/^([a-z])\1?\d{1,2}$/i.test(h) ? h.toUpperCase() : null);
-    const x1 = hex(h1), x2 = hex(h2);
-    if(!x1) continue;
-    out.push({nom, board: board ? String(+board) : null, board2: board2 ? String(+board2) : null, hex1: x1, hex2: x2 || x1, texte: m[0].trim()});
+    const [, nom, b1, b2] = m;
+    if(/^(?:SSR|EC|CC|LOS|MG|MMG|HMG|LMG|PRC|TEM|DRM)$/i.test(nom)) continue;
+    if(/^[A-H]\d{1,2}$/.test(nom) && new RegExp(nom + '\\.\\d').test(t)) continue;   // renvoi de règle « B23.4 »
+    const h1 = lireHex(b1, {boards});
+    if(!h1){
+      // « X6 on board 3 » ou un nombre : rien à lire, sauf s'il y a de quoi
+      if(/\d/.test(b1) && b1.length >= 2) out.push({nom, illisible: true, texte: m[0].trim()});
+      continue;
+    }
+    let h2 = b2 ? lireHex(b2, {boards}) : null;
+    if(b2 && !h2) h2 = lireHex(b2, {boards, avecBoard: false});
+    if(b2 && !h2){ out.push({nom, illisible: true, texte: m[0].trim()}); continue; }
+    out.push({nom, board: h1.board, board2: h2 && h2.board, hex1: h1.hex, hex2: h2 ? h2.hex : h1.hex, texte: m[0].trim()});
   }
   return out;
 }
@@ -280,7 +317,7 @@ const RE_SANS_CARTE = /\b(?:kindling|bore ?sighting|dr(?:m)?s?\b|sniper|eliminat
 
 // → {date, section (trouvée ?), ssr: [{n, texte, effets, libs, verifier}],
 //    effets (à plat, triés), overlays, aVerifier}
-function analyser(texte){
+function analyser(texte, {boards = null} = {}){
   const date = lireDate(texte);
   const sec = sectionSsr(texte);
   const ssr = decouper(sec.texte).map(r => {
@@ -297,7 +334,7 @@ function analyser(texte){
       }
       if(vu) libs.push(R.lib);
     }
-    const ovr = overlays(r.texte);
+    const ovr = overlays(r.texte, {boards});
     for(const o of ovr) effets.push({overlay: o, ssr: r.n});
     if(ovr.length) libs.push('overlays');
     const terrain = RE_TERRAIN.test(s);
@@ -336,6 +373,6 @@ async function lireTexte(fiche){
   return await obOcr.lire(g, {psm: 3});
 }
 
-return {analyser, lireDate, sectionSsr, decouper, overlays, effetsDuMois, lireTexte, moisDuMot, plat, MOIS_NOMS};
+return {analyser, lireDate, sectionSsr, decouper, overlays, lireHex, effetsDuMois, lireTexte, moisDuMot, plat, MOIS_NOMS};
 })();
 if(typeof module === 'object' && module.exports) module.exports = obSsr;

@@ -74,7 +74,8 @@ async function obDepuisPdf(fichier){
   etat(msgs.concat('date et SSR du scénario…').join(' · '));
   const texte = await texteFiche;
   if(_bp !== bp || _ob !== ob) return;
-  ob.ssr = obSsr.analyser(texte);
+  // Boards de la grille : ils départagent les hexagones mal lus (« 5217 »).
+  ob.ssr = obSsr.analyser(texte, {boards: _bpBoardsControles().map(b => /^\d+$/.test(b.name) ? String(+b.name) : b.name)});
   if(!ob.num) ob.num = obCarte.numeroScenario('', texte);
   msgs.push(...await _obTerrain(ob));
   if(_bp !== bp || _ob !== ob) return;
@@ -256,6 +257,7 @@ async function _obOverlaysSsr(a){
   const msgs = [], poses = [];
   const cases = _bp.cases.filter(c => c && c.board);
   for(const o of a.overlays){
+    if(o.illisible){ msgs.push(`⚠️ overlay ${o.nom} : hexagones illisibles (« ${o.texte} »), à poser avec Add overlays`); continue; }
     const lib = `${o.nom} (${o.board || ''}${o.hex1}${o.hex2 !== o.hex1 ? '-' + o.hex2 : ''})`;
     const c = o.board ? cases.find(x => x.board.name === obCarte.nomBoard(o.board))
       : cases.length === 1 ? cases[0] : null;
