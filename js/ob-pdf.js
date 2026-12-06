@@ -300,9 +300,12 @@ const OB_BANDE_HAUT = .14;            // part de la hauteur lue en haut de la fi
 function obCodeScenario(texte){
   const t = String(texte || '').toUpperCase().replace(/[‐-―]/g, '-');
   const p = OB_PREFIXES.join('|');
-  const m = new RegExp(`\\b(${p})\\s*(?:SCENARIO\\s*)?[-#:]?\\s*0*(\\d{1,3})\\b`).exec(t)
+  // Chiffres du code : le 1 est souvent lu I ou | (« AP1 » → « API »),
+  // le 0 lu O ; il faut au moins un vrai chiffre ou un préfixe long.
+  const m = new RegExp(`\\b(${p})\\s*(?:SCENARIO\\s*)?[-#:]?\\s*0*(\\d{1,3}|(?<=(?:AP|ASL)\\s*)[I|]\\d{0,2}|(?<=(?:AP|ASL)\\s*)\\d[IO|]\\d?)\\b`).exec(t)
     || /\bSCENARIO\s*[-#:]?\s*([A-Z]{1,3})?\s*-?\s*0*(\d{1,3})\b/.exec(t);
   if(!m) return null;
+  m[2] = m[2].replace(/[I|]/g, '1').replace(/O/g, '0');
   const prefixe = m[1] || 'ASL';
   // sûr : « ASL », « SCENARIO » ou préfixe de plusieurs lettres ; une
   // lettre seule suivie d'un nombre peut naître d'un texte mal lu
@@ -339,7 +342,9 @@ async function obOrienterFiche(fiche, {arret = () => false} = {}){
     const r = await obOcr.lire(b, {psm: 11, donnees: true});
     const mots = obOcr.mots(r.tsv).filter(m => m.conf >= 80 && /[A-Za-z]{3,}/.test(m.texte)).length;
     const code = obCodeScenario(r.texte);
-    return {sens, code, mots, note: (code ? (code.sur ? 1000 : 100) : 0) + mots};
+    // Un code d'une lettre (« A 4 ») naît aussi d'un texte à l'envers mal
+    // lu : il ne fait que départager des lectures de mots proches.
+    return {sens, code, mots, note: (code ? (code.sur ? 1000 : 5) : 0) + mots};
   };
   const lus = [await lire('0')];
   if(!(lus[0].code && lus[0].code.sur)){

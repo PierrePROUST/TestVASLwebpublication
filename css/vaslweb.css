@@ -941,3 +941,11 @@ body:not([data-terminal=pc]) .fenObCarte .ocOvr select,
 body:not([data-terminal=pc]) .fenObCarte .ocLigne select{min-height:44px;font-size:16px}
 .fenObCarte .ocMini{margin:2px 0 6px;font-size:12px;color:var(--menu-doux)}
 .fenObCarte .ocMini canvas{display:block;max-width:100%;height:auto;border:1px solid var(--menu-bord)}
+
+/* Étape 1 : orientation de la fiche d'un scénario (js/ob-panneau.js) */
+.fenetre.fenObSens{width:min(96vw,560px);max-height:94vh;display:flex;flex-direction:column}
+.fenObSens .fc{overflow:auto}
+.fenObSens .osImage{display:flex;justify-content:center;margin:4px 0 8px}
+.fenObSens .osImage canvas{display:block;max-width:100%;max-height:60vh;width:auto;height:auto;border:1px solid var(--menu-bord);background:#fff}
+.fenObSens .osTours{display:flex;justify-content:center;gap:8px;margin-bottom:8px}
+body:not([data-terminal=pc]) .fenObSens .osTours button{min-height:44px;font-size:16px}

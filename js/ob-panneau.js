@@ -25,6 +25,7 @@ function obAbandonner(){
   obOcr.arreter();
   _obFinChoix();
   obFermerCarteFiche();
+  if(_ob.finSens) _ob.finSens(null);
   if(_ob.fen) _ob.fen.remove();
   if(_ob.rappel) _ob.rappel.remove();
   _ob = null;
@@ -61,6 +62,13 @@ async function obDepuisPdf(fichier){
   etat('Contrôle de l’orientation de la fiche…');
   const sensMsgs = await _obOrienter(ob);
   if(_bp !== bp || _ob !== ob) return;
+  // Étape 1 : le joueur confirme (ou corrige) le sens de la fiche avant
+  // toute lecture.
+  etat(sensMsgs.concat('orientation de la fiche à valider…').join(' · '));
+  const sensJoueur = await _obValiderOrientation(ob);
+  if(_bp !== bp || _ob !== ob || sensJoueur === null) return;
+  if(sensJoueur) sensMsgs.push(`fiche tournée à la main (${sensJoueur})`);
+  sensMsgs.push('orientation validée');
   _obVignettePdf(bp, fiche);
   // Texte de toute la fiche (date, SSR), lu pendant le schéma.
   const texteFiche = obSsr.lireTexte(fiche).catch(() => '');
@@ -107,6 +115,70 @@ async function _obOrienter(ob){
   }
   if(o && o.code && !ob.num) ob.num = o.code.prefixe === 'ASL' ? o.code.numero : o.code.prefixe + o.code.numero;
   return msgs;
+}
+
+// ── Étape 1 : orientation de la fiche ──────────────────────────
+// La fiche, telle que la lecture l'a mise, montrée en grand : le joueur la
+// tourne d'un quart ou d'un demi-tour si elle n'est pas à l'endroit (titre
+// et code du scénario en haut), puis valide. Tout le reste (schéma, date,
+// SSR, OB) se lit ensuite dans ce sens. → Promise : libellé de la rotation
+// faite à la main ('' : aucune), null si la lecture est abandonnée.
+const OB_NOMS_TOURS = ['', 'quart de tour horaire', 'demi-tour', 'quart de tour antihoraire'];
+function _obValiderOrientation(ob){
+  return new Promise(fin => {
+    const fiche = ob.fiche;
+    let tours = 0;                           // quarts de tour horaires
+    const voile = document.createElement('div');
+    voile.className = 'voile voileRognage';
+    const w = document.createElement('div');
+    w.className = 'fenetre fenRognage fenObSens';
+    w.setAttribute('role', 'dialog');
+    w.setAttribute('aria-modal', 'true');
+    w.setAttribute('aria-label', 'Orientation de la fiche');
+    w.innerHTML = `<div class="ft">Étape 1 : orientation de la fiche</div><div class="fc">
+        <p class="fnote">La fiche doit se lire à l’endroit : titre et code du scénario en haut. Sinon, la tourner, puis valider.</p>
+        <div class="osImage"></div>
+        <div class="osTours">
+          <button type="button" data-os="anti" title="Tourner d’un quart de tour vers la gauche">↺ ¼ tour</button>
+          <button type="button" data-os="demi" title="Tourner d’un demi-tour">⟲ ½ tour</button>
+          <button type="button" data-os="hor" title="Tourner d’un quart de tour vers la droite">↻ ¼ tour</button>
+        </div>
+        <div class="fb"><button type="button" class="prim" data-os="ok">À l’endroit : continuer</button><button type="button" data-os="annuler">Arrêter la lecture</button></div>
+      </div>`;
+    document.body.append(voile, w);
+    const q = x => w.querySelector(`[data-os="${x}"]`);
+    const fermer = r => { w.remove(); voile.remove(); ob.finSens = null; fin(r); };
+    ob.finSens = r => { w.remove(); voile.remove(); ob.finSens = null; fin(r); };
+    w.addEventListener('keydown', e => { e.stopPropagation(); if(e.key === 'Escape'){ e.preventDefault(); fermer(null); obAbandonner(); } });
+    w.addEventListener('pointerdown', e => e.stopPropagation());
+    voile.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); });
+    _deplacableParTitre(w);
+    const dessiner = () => {
+      const im = fiche.rgba, k = Math.min(1, 440 / Math.max(im.w, im.h) * 1.4);
+      const src = document.createElement('canvas');
+      src.width = im.w; src.height = im.h;
+      src.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(im.d), im.w, im.h), 0, 0);
+      const cv = document.createElement('canvas');
+      cv.width = Math.round(im.w * k); cv.height = Math.round(im.h * k);
+      const cx = cv.getContext('2d');
+      cx.imageSmoothingQuality = 'high';
+      cx.drawImage(src, 0, 0, cv.width, cv.height);
+      w.querySelector('.osImage').replaceChildren(cv);
+    };
+    const tourner = (sens, n) => {
+      fiche.rgba = _obPivoterRgba(fiche.rgba, sens);
+      fiche.gris = obImage.pivoter(fiche.gris, sens);
+      tours = (tours + n) % 4;
+      dessiner();
+    };
+    q('hor').onclick = () => tourner('horaire', 1);
+    q('anti').onclick = () => tourner('antihoraire', 3);
+    q('demi').onclick = () => tourner('180', 2);
+    q('ok').onclick = () => fermer(OB_NOMS_TOURS[tours]);
+    q('annuler').onclick = () => { fermer(null); obAbandonner(); if(_bp) _bpEtat('Lecture du PDF arrêtée : la grille se remplit à la main.'); };
+    dessiner();
+    setTimeout(() => { if(_profil === 'pc') q('ok').focus(); }, 0);
+  });
 }
 
 // Vignette de la page à côté de la grille (agrandie d'un clic).
@@ -432,7 +504,7 @@ function _obOuvrirCarteFiche(){
   w.setAttribute('role', 'dialog');
   w.setAttribute('aria-modal', 'true');
   w.setAttribute('aria-label', 'Carte de la fiche');
-  w.innerHTML = `<div class="ft">Carte de la fiche : à valider</div><div class="fc">
+  w.innerHTML = `<div class="ft">Étape 2 : carte de la fiche à valider</div><div class="fc">
       <p class="fnote">Carte lue sur la fiche : boards, date, SSR, overlays. Vérifier la miniature, corriger ce que l’OCR a mal lu, décocher ce qui ne s’applique pas, puis « Appliquer ».</p>
       <div class="ocSections"></div>
       <div class="ocEtat" aria-live="polite"></div>
