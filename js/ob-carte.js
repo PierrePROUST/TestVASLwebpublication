@@ -8,7 +8,8 @@
 // - doublons (bord d'une case et de son trou) écartés ;
 // - seul le schéma est gardé : au-dessus des cadres d'OB, le groupe de
 //   cases jointives qui porte le plus de numéros lus ;
-// - numéro non lu : on isole la tache d'encre et on la relit ;
+// - numéro non lu : on isole les taches d'encre (chaque amas à part :
+//   numéro, nom d'overlay…) et on les relit ;
 // - sens : le numéro est au bout gauche d'un board non retourné et se lit
 //   en tournant de 90° horaire → lu à 90° = normal, à 270° = retourné.
 //   Boards dessinés debout : toute la carte pivote de 90° horaire (nord à
@@ -180,15 +181,39 @@ async function numeroCase(g, [x, y, w, h]){
   if(!k.length) return {mode: 'tache', candidats: [], w: crop.w, h: crop.h};
   const grand = Math.max(...k.map(i => Math.max(cc.st[i][2], cc.st[i][3])));
   const garde = k.filter(i => Math.max(cc.st[i][2], cc.st[i][3]) >= .5 * grand);
-  const x0 = Math.min(...garde.map(i => cc.st[i][0])), y0 = Math.min(...garde.map(i => cc.st[i][1]));
-  const x1 = Math.max(...garde.map(i => cc.st[i][0] + cc.st[i][2])), y1 = Math.max(...garde.map(i => cc.st[i][1] + cc.st[i][3]));
-  if((x1 - x0) > .5 * crop.w && (y1 - y0) > .5 * crop.h) return {mode: 'tache', candidats: [], w: crop.w, h: crop.h};
-  const tx = Math.max(0, x0 - 3), ty = Math.max(0, y0 - 3);
-  const z = O.bordure(O.tranche(crop, ty, y1 + 3, tx, x1 + 3), 10, 10, 10, 10);
-  const kz = Math.max(1, Math.min(4, 60 / Math.max(1, Math.min(x1 - x0, y1 - y0))));
-  c = await lectures(de(z, kz, tx - 10, ty - 10, 8), 8, 70);
-  if(!c.length) c = await lectures(de(z, kz, tx - 10, ty - 10, 10), 10, 70);
+  // Amas : taches proches (les chiffres d'un nombre). Un numéro et une
+  // autre marque de la case (nom d'overlay « OG1 » au bout opposé…) sont
+  // deux amas, relus chacun à part ; un amas qui couvre la case ne l'est pas.
+  c = [];
+  for(const a of _amas(garde.map(i => cc.st[i]))){
+    const [x0, y0, x1, y1] = a;
+    if((x1 - x0) > .5 * crop.w && (y1 - y0) > .5 * crop.h) continue;
+    const tx = Math.max(0, x0 - 3), ty = Math.max(0, y0 - 3);
+    const z = O.bordure(O.tranche(crop, ty, y1 + 3, tx, x1 + 3), 10, 10, 10, 10);
+    const kz = Math.max(1, Math.min(4, 60 / Math.max(1, Math.min(x1 - x0, y1 - y0))));
+    let l = await lectures(de(z, kz, tx - 10, ty - 10, 8), 8, 70);
+    if(!l.length) l = await lectures(de(z, kz, tx - 10, ty - 10, 10), 10, 70);
+    c.push(...l);
+  }
   return {mode: 'tache', candidats: c, w: crop.w, h: crop.h};
+}
+// Amas de taches [x, y, w, h] : deux taches vont ensemble si l'écart
+// entre leurs boîtes est au plus 0,8 fois la plus grande. → [[x0, y0, x1, y1]]
+function _amas(st){
+  const n = st.length, grp = st.map((_, i) => i);
+  const racine = i => grp[i] === i ? i : (grp[i] = racine(grp[i]));
+  for(let i = 0; i < n; i++) for(let j = i + 1; j < n; j++){
+    const [ax, ay, aw, ah] = st[i], [bx, by, bw, bh] = st[j];
+    const tol = .8 * Math.max(aw, ah, bw, bh);
+    const dx = Math.max(0, bx - (ax + aw), ax - (bx + bw)), dy = Math.max(0, by - (ay + ah), ay - (by + bh));
+    if(dx <= tol && dy <= tol) grp[racine(i)] = racine(j);
+  }
+  const m = new Map();
+  st.forEach(([x, y, w, h], i) => {
+    const r = racine(i), b = m.get(r);
+    m.set(r, b ? [Math.min(b[0], x), Math.min(b[1], y), Math.max(b[2], x + w), Math.max(b[3], y + h)] : [x, y, x + w, y + h]);
+  });
+  return [...m.values()];
 }
 
 // Groupes de cases jointives (boîtes qui se touchent, à 1 % de la page près).
