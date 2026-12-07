@@ -216,6 +216,7 @@ function ouvrirChoixBoards({nouvelle = false} = {}){
           <button type="button" data-bp="colonne">Add column</button>
           <button type="button" data-bp="vider">Clear</button>
           <button type="button" data-bp="pdf" title="Pré-remplir la grille et l’OB d’après le PDF de la fiche du scénario">Depuis un PDF…</button>
+          <button type="button" data-bp="horscarte" hidden>Hors carte</button>
           <button type="button" data-bp="overlays">Add overlays</button>
           <button type="button" data-bp="rogner">Crop boards</button>
           <button type="button" data-bp="terrain">Terrain SSR</button>
@@ -257,6 +258,7 @@ function ouvrirChoixBoards({nouvelle = false} = {}){
     };
     i.click();
   };
+  q('horscarte').onclick = () => { if(typeof obBasculerHorsCarte === 'function') obBasculerHorsCarte(); };
   q('terrain').onclick = () => ouvrirTerrain();
   q('annuler').onclick = () => fermerChoixBoards();
   q('ok').onclick = () => validerChoixBoards();
@@ -1233,7 +1235,7 @@ function _teAppliquerAuBoard(ed, rang){
 // ── Lecture du PDF d'un scénario (js/ob-*.js) : chargée à la demande, au
 // premier clic sur « Depuis un PDF… », avec la version de l'application.
 const OB_MODULES = ['js/ob-image.js', 'js/ob-pdf.js', 'js/ob-ocr.js', 'js/donnees/ob-reference.js',
-  'js/ob-lecture.js', 'js/ob-carte.js', 'js/ob-ssr.js', 'js/ob-panneau.js'];
+  'js/ob-lecture.js', 'js/ob-carte.js', 'js/ob-ssr.js', 'js/ob-horscarte.js', 'js/ob-panneau.js'];
 let _obModules = null;
 function chargerModulesOb(){
   if(!_obModules){
