@@ -463,8 +463,14 @@ function numeroScenario(nomFichier, texte = ''){
     || /ASL\s+SCENARIO\s+0*(\d{1,3})\b/i.exec(texte || '');
   return m ? m[1] : null;
 }
-// Entrée « 19: Backs To The Sea » d'un SSRControls → « 19 »
-const idEntreeSso = nom => { const m = /^\s*([A-Za-z]*\d+[A-Za-z]?)\s*:/.exec(nom || ''); return m ? m[1] : null; };
+// Entrée d'un SSRControls → n° du scénario : « 19: Backs To The Sea »,
+// « 137 - Italian Brothers », « Scenario 137 - Italian Brothers »,
+// « Scenario 245 (J90) - … » (bd17 et bd06 de VASL nomment ainsi l'overlay
+// de vignes d'Italian Brothers). Zéros de tête ôtés, comme numeroScenario.
+const idEntreeSso = nom => {
+  const m = /^\s*(?:Scenario\s+)?([A-Za-z]*\d+[A-Za-z]?)\s*(?::|-|\()/i.exec(nom || '');
+  return m ? m[1].replace(/^0+(?=\d)/, '') : null;
+};
 
 return {lireSchema, recadrageLu, rangeesGardees, numeroScenario, idEntreeSso, nomBoard, _interne: {plagesEnJeu, sensParPlage, inverserZone, rangeesGardees, casesSchema, numeroCase, grisSansRouge, masqueRouge, zoneEnJeu}};
 })();

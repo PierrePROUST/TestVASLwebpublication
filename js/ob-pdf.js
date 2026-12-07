@@ -308,12 +308,67 @@ async function obRendrePdf(octets){
   cx.fillStyle = '#fff'; cx.fillRect(0, 0, w, h);
   await page.render({canvasContext: cx, viewport: vp}).promise;
   let texte = '';
-  try { texte = (await page.getTextContent()).items.map(t => t.str).join(' ').trim(); } catch(e){}
+  try { texte = obOrdreLecture((await page.getTextContent()).items); } catch(e){}
   const pixels = {w, h, d: cx.getImageData(0, 0, w, h).data};
   doc.destroy();
   return {pixels, texte, largeurImage};
 }
 
+// ── Texte d'une page pdf.js dans l'ordre de lecture ─────────────
+// pdf.js rend les morceaux de texte dans l'ordre du flux du PDF, qui
+// n'est pas celui de la lecture : sur une fiche à deux colonnes (ex.
+// ASL 137), les SSR 3 à 5 venaient après l'AFTERMATH de la colonne de
+// droite, et la lecture des SSR s'arrêtait à l'AFTERMATH. Découpe XY :
+// la page est coupée récursivement le long du plus grand couloir vide,
+// vertical d'abord (colonnes), sinon horizontal (bandes). Dans un bloc
+// sans couloir, ordre du flux, avec un retour à la ligne quand la ligne
+// change. items : getTextContent().items. Fonction pure.
+function obOrdreLecture(items){
+  const bx = [];
+  (items || []).forEach((t, i) => {
+    const s = String(t && t.str || '');
+    if(!s.trim() || !t.transform) return;
+    const [a, b, c, d, e, f] = t.transform;
+    const h = Math.abs(t.height) || Math.hypot(c, d) || Math.hypot(a, b) || 1;
+    const w = Math.abs(t.width) || 0;
+    bx.push({s, i, x0: e, x1: e + w, y0: f - 0.2 * h, y1: f + 0.8 * h, h, eol: !!t.hasEOL});
+  });
+  if(!bx.length) return '';
+  const hs = bx.map(b => b.h).sort((p, q) => p - q), hm = hs[hs.length >> 1];
+  const TV = 0.75 * hm, TH = 0.25 * hm;
+  // plus grand vide le long d'un axe : {coupe, ecart} ou null
+  const vide = (L, lo, hi, seuil) => {
+    const t = L.slice().sort((p, q) => lo(p) - lo(q));
+    let fin = hi(t[0]), best = null;
+    for(let k = 1; k < t.length; k++){
+      const ec = lo(t[k]) - fin;
+      if(ec >= seuil && (!best || ec > best.ecart)) best = {coupe: (fin + lo(t[k])) / 2, ecart: ec};
+      fin = Math.max(fin, hi(t[k]));
+    }
+    return best;
+  };
+  const blocs = [];
+  const couper = L => {
+    if(L.length > 1){
+      const v = vide(L, b => b.x0, b => b.x1, TV);
+      if(v){ couper(L.filter(b => b.x0 < v.coupe)); couper(L.filter(b => b.x0 >= v.coupe)); return; }
+      const h = vide(L, b => -b.y1, b => -b.y0, TH);
+      if(h){ couper(L.filter(b => -b.y1 < h.coupe)); couper(L.filter(b => -b.y1 >= h.coupe)); return; }
+    }
+    blocs.push(L.sort((p, q) => p.i - q.i));
+  };
+  couper(bx);
+  // dans un bloc : ordre du PDF, retour à la ligne quand la ligne change
+  return blocs.map(B => {
+    let s = '';
+    B.forEach((b, k) => {
+      const p = B[k - 1];
+      if(p) s += Math.abs(b.y0 - p.y0) > 0.5 * Math.min(b.h, p.h) ? '\n' : ' ';
+      s += b.s;
+    });
+    return s;
+  }).join('\n').replace(/[ \t]+/g, ' ').trim();
+}
 // ── Image de la fiche ───────────────────────────────────────────
 // fichier : File / Blob / ArrayBuffer / Uint8Array.
 // → {rgba, gris, source ('jpeg' | 'pdf.js'), nbImages, texte, ms}
