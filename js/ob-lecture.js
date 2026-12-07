@@ -126,7 +126,11 @@ const NAT_SW = {RUSSIAN: 'Russian', GERMAN: 'German', Army: 'American', AMERICAN
 const NAT_GUN = {RUSSIAN: 'Russian', GERMAN: 'German', Army: 'American', AMERICAN: 'American', FINNISH: 'Finnish',
   BRITISH: 'British', ITALIAN: 'Italian', JAPANESE: 'Japanese', FRENCH: 'French', 'AXIS MINOR': 'Axis Minor',
   'ALLIED MINOR': 'Allied Minor', CHINESE: 'Chinese'};
-const swDe = nat => OB_REF.sw[NAT_SW[nat] || ''] || [];
+const swDe = nat => OB_REF.sw[NAT_SW[natDonnees(nat)] || ''] || [];
+// Nations sans données propres : leurs pions sont ceux d'une autre nation
+// de la National Capabilities Chart (Free French et Vichy : pions français).
+const NAT_DONNEES = Object.freeze({'FREE FRENCH': 'FRENCH', 'VICHY FRENCH': 'FRENCH'});
+const natDonnees = nat => NAT_DONNEES[nat] || nat;
 
 async function lireSw(c, nat){
   const ch = c.h, cw = c.w;
@@ -213,6 +217,7 @@ async function lettres(im){
   return m ? m[0] : '';
 }
 function candidats(nat){
+  nat = natDonnees(nat);
   const ch = OB_REF.chart[nat] || {squads: [], crews: []};
   const c = [], vu = new Set();
   const aj = (v, k) => { const cle = v + '|' + k; if(!vu.has(cle)){ vu.add(cle); c.push([v, k]); } };
@@ -716,10 +721,12 @@ const ADJ = {GERMAN: 'GERMAN', BRITISH: 'BRITISH', CANADIAN: 'BRITISH', 'NEW ZEA
   ANZAC: 'BRITISH', INDIAN: 'BRITISH', COMMONWEALTH: 'BRITISH', AMERICAN: 'Army', RUSSIAN: 'RUSSIAN',
   ITALIAN: 'ITALIAN', FRENCH: 'FRENCH', FINNISH: 'FINNISH', JAPANESE: 'JAPANESE', BELGIAN: 'ALLIED MINOR',
   GREEK: 'ALLIED MINOR', DUTCH: 'ALLIED MINOR', POLISH: 'Polish', HUNGARIAN: 'Hungarian', ROMANIAN: 'AXIS MINOR',
-  PARTISAN: 'PARTISAN', CHINESE: 'CHINESE'};
-const ROUGE_BLEU = new Set(['BRITISH', 'FRENCH', 'ALLIED MINOR']);
+  PARTISAN: 'PARTISAN', CHINESE: 'CHINESE', VICHY: 'VICHY FRENCH'};
+const ROUGE_BLEU = new Set(['BRITISH', 'FRENCH', 'FREE FRENCH', 'VICHY FRENCH', 'ALLIED MINOR']);
+// « FRENCH » précédé de « VICHY » ou de « FREE » sur la piste des tours.
+const PRECEDE_FRENCH = {VICHY: 'VICHY FRENCH', FREE: 'FREE FRENCH'};
 function valeursNat(nat){
-  const v = new Set(), ch = OB_REF.chart[nat];
+  const v = new Set(), ch = OB_REF.chart[natDonnees(nat)];
   if(!ch) return v;
   for(const r of ch.squads){
     for(const k of ['squad', 'hs']) if(/^\d-\d-\d$/.test(val(r[k]))) v.add(chiffres(val(r[k])));
@@ -756,9 +763,21 @@ async function separerOb(rgba, g, cases){
   const natPiste = [];
   for(const [k, psm] of [[2, 6], [3, 6], [3, 4]]){
     const txt = (await lire(O.redimensionner(bande, k, k, 'cubique'), psm)).toUpperCase();
-    for(const mot of txt.match(/[A-Z]{5,}/g) || [])
-      for(const a of Object.keys(ADJ))
-        if(!a.includes(' ') && lev(mot, a) <= (a.length <= 6 ? 1 : 2) && !natPiste.includes(ADJ[a])) natPiste.push(ADJ[a]);
+    const mots = txt.match(/[A-Z]{4,}/g) || [];
+    mots.forEach((mot, i) => {
+      if(mot.length < 5) return;
+      const avant = i ? mots[i - 1] : '';
+      for(const a of Object.keys(ADJ)){
+        if(a.includes(' ') || lev(mot, a) > (a.length <= 6 ? 1 : 2)) continue;
+        // « VICHY FRENCH » : « FRENCH » donne la même nation que « VICHY ».
+        let n = ADJ[a];
+        if(n === 'FRENCH'){
+          const p = Object.keys(PRECEDE_FRENCH).find(q => lev(avant, q) <= 1);
+          if(p) n = PRECEDE_FRENCH[p];
+        }
+        if(!natPiste.includes(n)) natPiste.push(n);
+      }
+    });
     if(natPiste.length >= 2) break;
   }
   // valeurs lues dans chaque cadre
@@ -805,6 +824,7 @@ async function separerOb(rgba, g, cases){
 // ═══ ob.py : une case ═══════════════════════════════════════════
 const GENRE = {S: 'squad', H: 'HS', C: 'crew'};
 async function lireCase(fiche, [x, y, w, h], nat){
+  nat = natDonnees(nat);
   const {g, rgba} = fiche, W = g.w;
   const c = O.tranche(g, y + 3, y + h - 3, x + 3, x + w - 3), ch = c.h, cw = c.w;
   const bas = O.tranche(c, ent(ch * 0.62));
@@ -1027,8 +1047,8 @@ const NATIONS_TEXTE = [
   [/^slovak/i, 'AXIS MINOR', 'slovakia'], [/^italian/i, 'ITALIAN', 'italian'], [/^finn/i, 'FINNISH', 'finland'],
   [/^japanese/i, 'JAPANESE', 'japanese'], [/^(russian|soviet)/i, 'RUSSIAN', 'russian'], [/^american/i, 'AMERICAN', 'americans'],
   [/^british/i, 'BRITISH', 'british'], [/^canadian/i, 'BRITISH', 'canadians'], [/^australian/i, 'BRITISH', 'australians'],
-  [/^new zealand/i, 'BRITISH', 'newzealand'], [/^indian/i, 'BRITISH', 'india'], [/^free french/i, 'FRENCH', 'free-french'],
-  [/^french/i, 'FRENCH', 'french'], [/^polish/i, 'Polish', 'poland'], [/^chinese/i, 'CHINESE', 'chinagmd'],
+  [/^new zealand/i, 'BRITISH', 'newzealand'], [/^indian/i, 'BRITISH', 'india'], [/^free french/i, 'FREE FRENCH', 'free-french'],
+  [/^vichy/i, 'VICHY FRENCH', 'french-vichy'], [/^french/i, 'FRENCH', 'french'], [/^polish/i, 'Polish', 'poland'], [/^chinese/i, 'CHINESE', 'chinagmd'],
   [/^belgian/i, 'ALLIED MINOR', 'belgium'], [/^dutch/i, 'ALLIED MINOR', 'netherlands'], [/^greek/i, 'ALLIED MINOR', 'greece'],
   [/^norwegian/i, 'ALLIED MINOR', 'norway'], [/^yugoslav/i, 'ALLIED MINOR', 'yugoslavia'], [/^partisan/i, 'PARTISAN', 'partisans'],
 ];
@@ -1059,7 +1079,7 @@ function ligneRes(r){
 }
 
 return {casesPions, cadresOb, separerOb, lireFiche, lireCase, ligneRes, lev, Compteur, cle,
-  sousGroupes, lireTitres, titreDe, nationsDesTitres, NATIONS_TEXTE,
+  sousGroupes, lireTitres, titreDe, nationsDesTitres, NATIONS_TEXTE, natDonnees,
   _interne: {lireSw, lireLeader, rougeQuantite, lireCanon, lireVehicule, parCaracteres, lecturesBas}};
 })();
 if(typeof module === 'object' && module.exports) module.exports = obLecture;
