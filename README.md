@@ -34,7 +34,7 @@ mots se lisent). Le message sous la vignette dit ce qui a été fait.
 
 **Étape 1 : orientation.** Avant toute lecture, la fiche est montrée en grand
 dans ce sens : le joueur la tourne d'un quart ou d'un demi-tour si besoin,
-puis « À l'endroit : continuer » ; schéma, date, SSR et OB se lisent ensuite
+puis « Valider » ; schéma, date, SSR et OB se lisent ensuite
 dans ce sens. « Arrêter la lecture » laisse la grille à remplir à la main.
 L'étape 2 est la fenêtre « Carte de la fiche à valider » ci-dessous.
 
@@ -73,15 +73,19 @@ première étape est une **miniature de la carte** : les boards de la grille à
 leur place, image entière, retournés s'ils le sont, la partie hors jeu d'un
 board recadré (Crop boards) voilée de rouge à 30 %, à comparer au schéma de
 la fiche ; « Actualiser » la redessine après une correction de la grille, et
-elle se redessine après « Appliquer » (SSR et overlays compris). Le mois
+elle se redessine après « Valider » (SSR et overlays compris). Le mois
 lu s'y corrige, chaque modification de terrain se décoche (la SSR d'où elle
 vient s'affiche au survol), les overlays du scénario et ceux des SSR aussi ;
 le nom, le board et les hexagones d'un overlay se corrigent, « + Overlay »
 en ajoute un que la lecture a manqué. Les SSR « à vérifier à la main »
-(pions Rubble, Blaze…) et le texte lu des SSR y sont rappelés. « Appliquer
-à la carte » pose le tout, « Ne rien appliquer » l'écarte ; Ok demande
+(pions Rubble, Blaze…) et le texte lu des SSR y sont rappelés. « Valider »
+pose le tout sur la carte, « Ne rien appliquer » l'écarte ; Ok demande
 confirmation si la carte attend encore. Ensuite, tout se corrige dans
 Terrain SSR et Add overlays.
+
+**Étape 3 : OB du scénario.** Une fois l'OB lu, « Valider » termine : le
+panneau se ferme, les pions posés restent sur la carte (confirmation s'il
+en reste à poser).
 
 Dans le panneau « OB du scénario », chaque ligne a son bouton : « Changer… »
 pour un pion reconnu, « Autre… » pour un pion ambigu, « Palette… » pour un
