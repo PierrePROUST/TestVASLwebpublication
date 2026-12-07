@@ -681,8 +681,8 @@ async function _obSousGroupes(ob, cases, cadres){
 const OB_VT = Object.freeze({GERMAN: 'germans', ITALIAN: 'italian', Eritrean: 'eritrean', FINNISH: 'finland',
   'AXIS MINOR': 'axminor', Hungarian: 'hungary', JAPANESE: 'japanese', 'ALLIED MINOR': 'alminor', Ethiopian: 'ethiopians',
   Polish: 'poland', RUSSIAN: 'russian', AMERICAN: 'americans', Army: 'americans', 'Early (P.A.)': 'philippines',
-  'U.S.M.C.': 'usmc', BRITISH: 'british', FRENCH: 'french', CHINESE: 'chinagmd', 'G.M.D.': 'chinagmd', Red: 'commchina',
-  PARTISAN: 'partisans'});
+  'U.S.M.C.': 'usmc', BRITISH: 'british', FRENCH: 'french', 'FREE FRENCH': 'free-french', 'VICHY FRENCH': 'french-vichy',
+  CHINESE: 'chinagmd', 'G.M.D.': 'chinagmd', Red: 'commchina', PARTISAN: 'partisans'});
 const _obVt = nat => OB_VT[nat] || '';
 
 // Boards : Ok ouvre le panneau, Cancel abandonne la lecture.
@@ -780,8 +780,41 @@ function _obMajEtat(){
   ob.fen.querySelector('[data-ob="valider"]').hidden = !fini;
 }
 
-const OB_NOMS_NAT = Object.freeze({Army: 'AMERICAN (Army)', 'U.S.M.C.': 'AMERICAN (U.S.M.C.)'});
+const OB_NOMS_NAT = Object.freeze({Army: 'AMERICAN (Army)', 'U.S.M.C.': 'AMERICAN (U.S.M.C.)',
+  'Early (P.A.)': 'AMERICAN (Early P.A.)', 'G.M.D.': 'CHINESE (G.M.D.)', Red: 'CHINESE (Red)',
+  Eritrean: 'ITALIAN (Eritrean)', Hungarian: 'AXIS MINOR (Hungarian)', Polish: 'ALLIED MINOR (Polish)',
+  Ethiopian: 'ALLIED MINOR (Ethiopian)', 'FREE FRENCH': 'FREE FRENCH (pions French)',
+  'VICHY FRENCH': 'VICHY FRENCH (pions French)'});
 const _obNomNat = n => n === '?' ? '? (à choisir)' : (OB_NOMS_NAT[n] || n);
+
+// Nations proposées, par camp. Free French et Vichy n'ont pas d'entrée dans
+// la National Capabilities Chart : ils se lisent avec les pions French
+// (obLecture.natDonnees) mais gardent leur nom et leur boîte VASL Tools.
+// Une nation des données absente des deux camps va dans « Autres ».
+const OB_CAMPS = Object.freeze([
+  ['Axe', ['GERMAN', 'ITALIAN', 'Eritrean', 'JAPANESE', 'FINNISH', 'AXIS MINOR', 'Hungarian', 'VICHY FRENCH']],
+  ['Alliés', ['AMERICAN', 'Army', 'Early (P.A.)', 'U.S.M.C.', 'BRITISH', 'RUSSIAN', 'FRENCH', 'FREE FRENCH',
+    'CHINESE', 'G.M.D.', 'Red', 'ALLIED MINOR', 'Polish', 'Ethiopian', 'PARTISAN']],
+]);
+function obNationsParCamp(){
+  const connues = n => !!OB_REF.chart[obLecture.natDonnees(n)];
+  const camps = OB_CAMPS.map(([camp, ns]) => [camp, ns.filter(connues)]);
+  const rangees = new Set(camps.flatMap(([, ns]) => ns));
+  const autres = Object.keys(OB_REF.chart).filter(n => !rangees.has(n));
+  if(autres.length) camps.push(['Autres', autres]);
+  return camps;
+}
+const obCampDe = nat => (obNationsParCamp().find(([, ns]) => ns.includes(nat)) || [null])[0];
+// Liste déroulante des nations : « ? », puis un groupe par camp.
+function _obOptionsNation(sel, courant){
+  sel.add(new Option(_obNomNat('?'), '?', false, courant === '?' || !courant));
+  for(const [camp, ns] of obNationsParCamp()){
+    const g = document.createElement('optgroup');
+    g.label = camp;
+    for(const n of ns) g.appendChild(new Option(_obNomNat(n), n, false, n === courant));
+    sel.appendChild(g);
+  }
+}
 
 // Groupes : un par cadre d'OB (nation lue, ou à choisir), dans l'ordre.
 function _obRendre(){
@@ -807,9 +840,13 @@ function _obRendre(){
     titre.className = 'obTitre';
     const sel = document.createElement('select');
     sel.setAttribute('aria-label', 'Nation de cet OB');
-    for(const n of ['?', ...Object.keys(OB_REF.chart)]) sel.add(new Option(_obNomNat(n), n, false, n === gr.nat));
-    sel.onchange = () => _obChangerNation(gr, sel.value);
-    titre.append(sel);
+    _obOptionsNation(sel, gr.nat);
+    const camp = document.createElement('span');
+    camp.className = 'obCamp';
+    const majCamp = () => { const k = obCampDe(sel.value); camp.textContent = k || ''; camp.dataset.camp = {Axe: 'axe', 'Alliés': 'allies'}[k] || (k ? 'autres' : ''); };
+    majCamp();
+    sel.onchange = () => { majCamp(); _obChangerNation(gr, sel.value); };
+    titre.append(sel, camp);
     const liste = document.createElement('div');
     liste.className = 'obListe';
     boite.append(titre, liste);
@@ -901,7 +938,7 @@ function _obCandidats(c){
   if(p.choisi && p.choisi.slot) return [{gpid: p.choisi.gpid, image: null, libelle: p.choisi.libelle, slot: p.choisi.slot}];
   if(['squad', 'HS', 'crew'].includes(p.genre) && p.image) aj(p.cases && p.cases[0] && p.cases[0][0], p.image, `${p.genre} ${p.valeur}`);
   if(p.genre === 'leader'){
-    const l = ((OB_REF.leaders || {})[c.nat] || {})[p.valeur];
+    const l = ((OB_REF.leaders || {})[obLecture.natDonnees(c.nat)] || {})[p.valeur];
     if(l){ const im = Object.keys(l)[0]; aj(l[im][0][0], im, `leader ${p.valeur}`); }
   }
   if(p.ref) aj(p.ref.gpid, p.ref.image, _obLibelle(p.genre, p.ref));
@@ -1016,7 +1053,7 @@ function _obRendreSg(x){
   if(!x.el) return;
   const nat = document.createElement('select');
   nat.setAttribute('aria-label', 'Nation de cette formation');
-  for(const n of ['?', ...Object.keys(OB_REF.chart)]) nat.add(new Option(_obNomNat(n), n, false, n === x.nat));
+  _obOptionsNation(nat, x.nat);
   nat.onchange = () => { x.nationLue = null; _obChangerNation({cases: x.cases}, nat.value); };
   const titre = document.createElement('input');
   titre.type = 'text';

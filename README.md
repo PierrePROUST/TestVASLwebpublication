@@ -87,6 +87,16 @@ Terrain SSR et Add overlays.
 panneau se ferme, les pions posés restent sur la carte (confirmation s'il
 en reste à poser).
 
+La nation de chaque OB (et de chaque formation) se choisit dans une liste
+classée par camp : **Axe** (German, Italian, Eritrean, Japanese, Finnish,
+Axis Minor, Hungarian, Vichy French) et **Alliés** (American et ses
+variantes, British, Russian, French, Free French, Chinese, Allied Minor,
+Polish, Ethiopian, Partisan) ; le camp s'affiche à côté du nom. Free French
+et Vichy French se lisent avec les pions French de VASL, mais gardent leur
+nom et leur boîte VASL Tools ; ils sont aussi reconnus dans les titres de
+formation (« (Vichy French) … ») et sur la piste des tours. Une nation des
+données qui ne serait rangée dans aucun camp apparaît sous « Autres ».
+
 Dans le panneau « OB du scénario », chaque ligne a son bouton : « Changer… »
 pour un pion reconnu, « Autre… » pour un pion ambigu, « Palette… » pour un
 pion illisible. La palette s'ouvre en mode choix et le pion cliqué remplace
