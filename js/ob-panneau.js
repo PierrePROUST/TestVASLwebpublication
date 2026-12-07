@@ -143,7 +143,7 @@ function _obValiderOrientation(ob){
           <button type="button" data-os="demi" title="Tourner d’un demi-tour">⟲ ½ tour</button>
           <button type="button" data-os="hor" title="Tourner d’un quart de tour vers la droite">↻ ¼ tour</button>
         </div>
-        <div class="fb"><button type="button" class="prim" data-os="ok">À l’endroit : continuer</button><button type="button" data-os="annuler">Arrêter la lecture</button></div>
+        <div class="fb"><button type="button" class="prim" data-os="ok" title="La fiche est à l’endroit : passer à l’étape 2">Valider</button><button type="button" data-os="annuler">Arrêter la lecture</button></div>
       </div>`;
     document.body.append(voile, w);
     const q = x => w.querySelector(`[data-os="${x}"]`);
@@ -250,7 +250,7 @@ async function _obPoserCarte(carte){
 // Date, SSR et overlays lus sur la fiche (js/ob-ssr.js) ne sont pas
 // appliqués d'office : ils forment une proposition (ob.prop), montrée dans
 // la fenêtre « Carte de la fiche », où le joueur corrige le mois, décoche
-// une modification, corrige ou ajoute un overlay, puis applique. Le tout
+// une modification, corrige ou ajoute un overlay, puis valide. Le tout
 // passe alors par l'éditeur de Terrain SSR, comme un joueur qui règle le
 // dialogue puis Apply :
 // 1. le mois (options de base : il règle vergers et céréales), puis les
@@ -485,7 +485,7 @@ async function _obMiniatureCarte(largeur){
 // ── La fenêtre « Carte de la fiche » ────────────────────────────
 // Mois (lu, modifiable), modifications des SSR (à cocher), overlays du
 // scénario, overlays des SSR (nom, board, hexagones modifiables, ajout
-// possible), SSR à vérifier, texte des SSR lu. « Appliquer » pose le tout ;
+// possible), SSR à vérifier, texte des SSR lu. « Valider » pose le tout ;
 // « Plus tard » ferme (le bouton sous la vignette la rouvre).
 let _obFc = null;
 function obFermerCarteFiche(){
@@ -505,10 +505,10 @@ function _obOuvrirCarteFiche(){
   w.setAttribute('aria-modal', 'true');
   w.setAttribute('aria-label', 'Carte de la fiche');
   w.innerHTML = `<div class="ft">Étape 2 : carte de la fiche à valider</div><div class="fc">
-      <p class="fnote">Carte lue sur la fiche : boards, date, SSR, overlays. Vérifier la miniature, corriger ce que l’OCR a mal lu, décocher ce qui ne s’applique pas, puis « Appliquer ».</p>
+      <p class="fnote">Carte lue sur la fiche : boards, date, SSR, overlays. Vérifier la miniature, corriger ce que l’OCR a mal lu, décocher ce qui ne s’applique pas, puis « Valider ».</p>
       <div class="ocSections"></div>
       <div class="ocEtat" aria-live="polite"></div>
-      <div class="fb"><button type="button" class="prim" data-oc="appliquer">Appliquer à la carte</button><button type="button" data-oc="ignorer">Ne rien appliquer</button><button type="button" data-oc="plus-tard">Plus tard</button></div>
+      <div class="fb"><button type="button" class="prim" data-oc="appliquer" title="Appliquer à la carte ce qui est coché">Valider</button><button type="button" data-oc="ignorer">Ne rien appliquer</button><button type="button" data-oc="plus-tard">Plus tard</button></div>
     </div>`;
   document.body.append(voile, w);
   _obFc = {w, voile};
@@ -703,9 +703,10 @@ async function ouvrirPanneauOb(){
   w.className = 'fenetre fenOb';
   w.setAttribute('role', 'dialog');
   w.setAttribute('aria-label', 'OB du scénario');
-  w.innerHTML = `<div class="ft">OB du scénario<span class="obBoutons"><button type="button" class="obFermer" data-ob="reduire" aria-label="Réduire" title="Réduire (le panneau se rouvre par le bouton « OB du scénario »)">–</button><button type="button" class="obFermer" data-ob="quitter" aria-label="Fermer" title="Fermer l’OB du scénario">×</button></span></div>
+  w.innerHTML = `<div class="ft">Étape 3 : OB du scénario<span class="obBoutons"><button type="button" class="obFermer" data-ob="reduire" aria-label="Réduire" title="Réduire (le panneau se rouvre par le bouton « OB du scénario »)">–</button><button type="button" class="obFermer" data-ob="quitter" aria-label="Fermer" title="Fermer l’OB du scénario">×</button></span></div>
     <div class="fc"><div class="obEtat"><progress value="0" max="1"></progress><span></span>
       <button type="button" data-ob="arreter">Arrêter</button>
+      <button type="button" class="prim" data-ob="valider" hidden title="L’OB est en place : terminer (les pions posés restent sur la carte)">Valider</button>
       <button type="button" data-ob="boites" hidden title="Poser chaque formation sur la carte, dans un panneau de notes VASL Tools à son nom et aux couleurs de sa nation">Poser en boîtes</button></div>
       <div class="obCorps"></div>
       <p class="fnote">Glisser un pion vers la carte, ou cliquer pour le poser au centre ; au doigt, toucher puis toucher la carte.
@@ -723,6 +724,7 @@ async function ouvrirPanneauOb(){
   // Échap : comme les autres fenêtres
   w.addEventListener('keydown', e => { if(e.key === 'Escape'){ e.preventDefault(); _obQuitter(); } });
   w.querySelector('[data-ob="boites"]').onclick = () => _obPoserBoites(ob.sg || []);
+  w.querySelector('[data-ob="valider"]').onclick = () => _obValider();
   w.querySelector('[data-ob="arreter"]').onclick = () => { ob.arret = true; obOcr.arreter(); _obMajEtat(); };
   try { await chargerBDD(); } catch(e){}
   if(_ob !== ob) return;
@@ -735,6 +737,15 @@ function _obQuitter(){
   const ob = _ob;
   if(!ob) return;
   if(!confirm('Fermer l’OB du scénario ? Les pions déjà posés restent sur la carte ; pour le retrouver, il faudra relire le PDF.')) return;
+  obAbandonner();
+}
+// Valider (dernière étape) : l'OB est en place, le panneau se ferme. Les
+// pions posés restent ; s'il en reste à poser, le joueur confirme.
+function _obValider(){
+  const ob = _ob;
+  if(!ob) return;
+  const reste = (ob.cases || []).reduce((t, c) => t + (typeof c.reste === 'number' && c.reste > 0 ? c.reste : 0), 0);
+  if(reste && !confirm(`Valider l’OB du scénario ? ${reste} pion(s) restent à poser ; pour les retrouver, il faudra relire le PDF.`)) return;
   obAbandonner();
 }
 // Réduit : un bouton flottant le rouvre (en tactile, la carte reste libre).
@@ -766,6 +777,7 @@ function _obMajEtat(){
     : `Lecture de l’OB… ${lues} / ${n || '?'} case(s)`;
   ob.fen.querySelector('[data-ob="arreter"]').hidden = fini;
   ob.fen.querySelector('[data-ob="boites"]').hidden = !fini || !(ob.sg && ob.sg.length);
+  ob.fen.querySelector('[data-ob="valider"]').hidden = !fini;
 }
 
 const OB_NOMS_NAT = Object.freeze({Army: 'AMERICAN (Army)', 'U.S.M.C.': 'AMERICAN (U.S.M.C.)'});
