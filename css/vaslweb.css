@@ -166,7 +166,8 @@ body[data-terminal=tactile]{--cible:44px}
 .eventail .actionsEv{touch-action:none}
 .bandeEv{position:relative;display:flex;flex-wrap:wrap;align-items:center;gap:8px;max-height:45vh;overflow:auto}
 .bandeEv .tout,.bandeEv .aucun{flex:none;align-self:stretch;min-width:44px}
-.vigEv{position:relative;flex:none;padding:2px;border:2px solid transparent;border-radius:5px;touch-action:none}
+.vigEv{position:relative;flex:none;padding:2px;border:2px solid transparent;border-radius:5px;touch-action:none;
+  user-select:none;-webkit-user-select:none;-webkit-user-drag:none}
 .vigEv.sel{border-color:var(--accent);background:rgba(217,164,65,.18)}
 .vigEv.horsCouche{opacity:.35}
 .vigEv.masque .copiePion{opacity:.6}
