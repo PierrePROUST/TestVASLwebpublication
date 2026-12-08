@@ -14,7 +14,7 @@
 // en-tête : nation, titre, consigne ; « Poser en boîtes » la pose sur la
 // carte dans un panneau de notes VASL Tools à son nom.
 // Chargé à la demande (chargerModulesOb, js/boards.js), avec ob-image.js,
-// ob-pdf.js, ob-ocr.js, ob-lecture.js, ob-carte.js, ob-ssr.js et ob-reference.js.
+// ob-pdf.js, ob-ocr.js, ob-lecture.js, ob-carte.js, ob-ssr.js, ob-horscarte.js et ob-reference.js.
 // ═══════════════════════════════════════════════════════════════
 let _ob = null;   // scénario en cours : {nom, fiche, num, sep, cases, arret, fen, lecture}
 
@@ -86,6 +86,12 @@ async function obDepuisPdf(fichier){
   // Boards de la grille : ils départagent les hexagones mal lus (« 5217 »).
   ob.ssr = obSsr.analyser(texte, {boards: _bpBoardsControles().map(b => /^\d+$/.test(b.name) ? String(+b.name) : b.name)});
   if(!ob.num) ob.num = obCarte.numeroScenario('', texte);
+  // Unités qui entrent par un bord : bouts de carte hors carte pour les y
+  // poser (board 00, 00a / 00b, ou recadrage étendu).
+  ob.texteFiche = texte;
+  ob.vertical = !!(carte && carte.vertical);
+  msgs.push(...await _obHorsCarte(ob));
+  if(_bp !== bp || _ob !== ob) return;
   // L'OB se lit pendant que le joueur valide la carte.
   ob.lecture = _obLireOb(ob);
   ob.prop = await _obProposition(ob);
@@ -246,6 +252,129 @@ async function _obPoserCarte(carte){
   return msgs;
 }
 
+// ── Bouts de carte hors carte (js/ob-horscarte.js) ─────────────
+// Les unités qui entrent par un bord de la carte s'y posent en attendant
+// leur tour : le long de ce bord, une colonne ou une rangée de board vierge
+// (00, ou 00a / 00b à côté d'un demi-board) est ajoutée à la grille,
+// recadrée pour que les hexagones continuent ceux du board voisin ; si le
+// bord est une ligne de recadrage, le recadrage est plutôt étendu de
+// quelques hexagones (hors jeu). Un board ajouté porte horsCarte ; un
+// board étendu garde son recadrage d'avant (horsCarteAvant). Le bouton
+// « Hors carte » du dialogue les retire, ou les remet.
+async function _obHorsCarte(ob){
+  if(!_bp || typeof obHorsCarte === 'undefined') return [];
+  _obRetirerHorsCarte();
+  const entrees = ob.entrees = obHorsCarte.lireEntrees(ob.texteFiche || '');
+  const nx = _bp.nx, ny = _bp.ny, places = [];
+  for(let j = 0; j < ny; j++) for(let i = 0; i < nx; i++){
+    const c = _bp.cases[i + nx * j];
+    if(c && c.board) places.push({col: i, row: j, b: c.board});
+  }
+  _obMajBoutonHorsCarte();
+  if(!places.length || (!entrees.paires.length && !entrees.bords.length)) return [];
+  const geos = new Map();
+  for(const n of new Set(places.map(x => x.b.name))){
+    try { geos.set(n, await chargerGeoBoard(n)); } catch(e){}
+  }
+  if(!_bp || _ob !== ob) return [];
+  const grille = {nx, ny, boards: places.map(x => ({col: x.col, row: x.row, name: x.b.name, reversed: !!x.b.reversed,
+                                                    crop: x.b.crop, ref: x.b}))};
+  let p;
+  try { p = obHorsCarte.planifier(grille, entrees, {vertical: ob.vertical, geo: n => geos.get(n) || null}); }
+  catch(e){ return ['⚠️ zones hors carte non calculées : ' + e.message]; }
+  if(!p.bords.length) return [];
+  // Recadrages étendus
+  for(const e of p.etendus){
+    const b = e.board.ref;
+    b.horsCarteAvant = {crop: b.crop ? Object.assign({}, b.crop) : null, fh: b.fh, cropModifie: b.cropModifie};
+    b.crop = e.crop.x === 0 && e.crop.y === 0 && e.crop.w <= 0 && e.crop.h <= 0 ? null : Object.assign({}, e.crop);
+    b.fh = false;
+    b.cropModifie = true;
+  }
+  // Boards vierges : la grille est refaite, les boards décalés.
+  const boards = places.map(x => Object.assign(x.b, {col: x.col + p.decalage.col, row: x.row + p.decalage.row}));
+  for(const a of p.ajouts){
+    const nb = Object.assign(_boardNeuf(a.name), {col: a.col, row: a.row, horsCarte: true, cropModifie: true,
+                                                  crop: a.crop.x === 0 && a.crop.y === 0 && a.crop.w <= 0 && a.crop.h <= 0 ? null : Object.assign({}, a.crop)});
+    boards.push(nb);
+  }
+  if(p.ajouts.length){
+    _bpPoserBoards(boards);
+    while(_bp.nx < p.nx) _bpAjouterColonne();
+    while(_bp.ny < p.ny) _bpAjouterLigne();
+  } else for(const e of p.etendus){
+    const c = _bp.cases.find(x => x && x.board === e.board.ref);
+    if(c) _bpApercu(c);
+  }
+  _bp.horsCarte = {decalage: p.decalage, nx, ny};
+  _bpRendre();
+  _obMajBoutonHorsCarte();
+  const NOMS = {gauche: 'à gauche', droite: 'à droite', haut: 'en haut', bas: 'en bas'};
+  const msgs = p.bords.map(x => {
+    const quoi = x.mode === 'etendre' ? 'recadrage étendu de ' + obHorsCarte.PROFONDEUR + ' hexagones (hors jeu)'
+      : 'board ' + [...new Set(p.ajouts.filter(a => _obCoteAjout(a, x.bord, p)).map(a => a.name))].join('/') + ' ajouté';
+    return `hors carte ${NOMS[x.bord]} : ${quoi} — entrée « ${x.raisons.slice(0, 2).join(' » ; « ')} »`;
+  });
+  return msgs.concat(p.avis.map(a => '⚠️ ' + a));
+}
+// L'ajout a est-il de la bande du bord s (coins compris) ?
+function _obCoteAjout(a, s, p){
+  return s === 'gauche' ? a.col === 0 && p.decalage.col === 1 : s === 'droite' ? a.col === p.nx - 1
+       : s === 'haut' ? a.row === 0 && p.decalage.row === 1 : a.row === p.ny - 1;
+}
+// Retire ce que _obHorsCarte a ajouté : boards vierges (et leurs colonnes et
+// rangées), recadrages étendus. → vrai si quelque chose est retiré.
+function _obRetirerHorsCarte(){
+  if(!_bp) return false;
+  let fait = false;
+  for(const c of _bp.cases){
+    const b = c && c.board;
+    if(b && b.horsCarteAvant){
+      Object.assign(b, {crop: b.horsCarteAvant.crop, fh: b.horsCarteAvant.fh, cropModifie: b.horsCarteAvant.cropModifie});
+      delete b.horsCarteAvant;
+      _bpApercu(c);
+      fait = true;
+    }
+  }
+  const hc = _bp.horsCarte;
+  if(_bp.cases.some(c => c && c.board && c.board.horsCarte)){
+    const nx = _bp.nx, boards = [];
+    _bp.cases.forEach((c, k) => {
+      if(!c || !c.board || c.board.horsCarte) return;
+      const col = k % nx - (hc ? hc.decalage.col : 0), row = Math.floor(k / nx) - (hc ? hc.decalage.row : 0);
+      boards.push(Object.assign(c.board, {col, row}));
+    });
+    _bpPoserBoards(boards);
+    if(hc){
+      while(_bp.nx < hc.nx) _bpAjouterColonne();
+      while(_bp.ny < hc.ny) _bpAjouterLigne();
+    }
+    fait = true;
+  }
+  _bp.horsCarte = null;
+  if(fait) _bpRendre();
+  return fait;
+}
+// Bouton « Hors carte » du dialogue des boards : visible quand la fiche
+// lue fait entrer des unités ; retire les bouts de carte, ou les remet.
+function _obMajBoutonHorsCarte(){
+  const btn = _bp && _bp.w.querySelector('[data-bp="horscarte"]');
+  if(!btn) return;
+  const e = _ob && _ob.entrees;
+  btn.hidden = !(e && (e.paires.length || e.bords.length));
+  const pose = _bp.cases.some(c => c && c.board && (c.board.horsCarte || c.board.horsCarteAvant));
+  btn.textContent = pose ? 'Retirer hors carte' : 'Hors carte';
+  btn.title = pose ? 'Retirer les bouts de carte ajoutés pour les unités qui entrent par un bord'
+                   : 'Ajouter des bouts de carte hors carte (board 00, 00a / 00b ou recadrage étendu) le long des bords où des unités entrent';
+}
+async function obBasculerHorsCarte(){
+  const ob = _ob;
+  if(!_bp || !ob) return;
+  if(_obRetirerHorsCarte()){ _obMajBoutonHorsCarte(); _bpEtat('bouts de carte hors carte retirés'); return; }
+  const msgs = await _obHorsCarte(ob);
+  if(_bp) _bpEtat(msgs.length ? msgs.join(' · ') : 'aucune entrée par un bord de la carte trouvée sur la fiche');
+}
+
 // ── Carte de la fiche : proposer, faire valider, appliquer ──────
 // Date, SSR et overlays lus sur la fiche (js/ob-ssr.js) ne sont pas
 // appliqués d'office : ils forment une proposition (ob.prop), montrée dans
@@ -265,7 +394,7 @@ const _obNomBoardLu = (n, noms) => !n ? (noms.length === 1 ? noms[0] : '') : /^\
 //    overlays: [{coche, nom, board, hex1, hex2, ssr, texte, illisible}],
 //    aVerifier, ssr, section, lu, appliquee}
 async function _obProposition(ob){
-  const a = ob.ssr, boards = _bpBoardsControles(), noms = boards.map(b => b.name);
+  const a = ob.ssr, boards = _bpBoardsControles(), noms = boards.filter(b => !b.horsCarte).map(b => b.name);
   const p = {mois: a && a.date ? a.date.mois : null, date: a ? a.date : null, effets: [], sso: [], overlays: [],
              aVerifier: a ? a.aVerifier : [], ssr: a ? a.ssr : [], section: !!(a && a.section), lu: !!a, appliquee: false};
   if(a) for(const e of a.effets){
@@ -354,6 +483,7 @@ function _obDateSsr(ed, p, nb){
     try {
       const cases = Array.from({length: nb}, (_, t) => _bpCaseDuRang(t));
       for(const c of cases){
+        if(c.board && c.board.horsCarte) continue;         // board vierge hors carte
         c.terrain = c.terrain + '\t' + groupe;
         if(c.board) _bpTerrain(c, base + c.terrain);
       }
@@ -414,8 +544,10 @@ function _obSso(ed, sso, boards){
 // Les boards de la grille à leur place, image entière (composée avec
 // ses SSR et overlays si l'aperçu l'a déjà faite), retournés s'ils le
 // sont ; la partie hors jeu d'un board recadré (Crop boards) est voilée de
-// rouge à 30 %. Une case vide reste grise. → canvas
+// rouge à 30 %, les bouts de carte hors carte (board vierge ajouté, partie
+// ajoutée d'un recadrage étendu) de gris. Une case vide reste grise. → canvas
 const OB_ROUGE_CROP = 'rgba(255, 0, 0, 0.3)';
+const OB_GRIS_HORS = 'rgba(40, 40, 40, 0.45)';      // bouts de carte hors carte
 async function _obMiniatureCarte(largeur){
   const nx = _bp.nx, ny = _bp.ny, cases = _bp.cases.slice(0, nx * ny);
   const infos = await Promise.all(cases.map(async c => {
@@ -467,6 +599,17 @@ async function _obMiniatureCarte(largeur){
     if(cy + ch < g.h) ctx.fillRect(0, cy + ch, g.w, g.h - cy - ch);
     if(cx > 0) ctx.fillRect(0, cy, cx, ch);
     if(cx + cw < g.w) ctx.fillRect(cx + cw, cy, g.w - cx - cw, ch);
+    // Hors carte : board vierge ajouté, ou partie ajoutée d'un recadrage
+    // étendu (hors du recadrage d'avant).
+    ctx.fillStyle = OB_GRIS_HORS;
+    if(b.horsCarte) ctx.fillRect(cx, cy, cw, ch);
+    else if(b.horsCarteAvant){
+      const j = cadreBoard({crop: b.horsCarteAvant.crop}, g);
+      if(j.y > cy) ctx.fillRect(cx, cy, cw, j.y - cy);
+      if(j.y + j.h < cy + ch) ctx.fillRect(cx, j.y + j.h, cw, cy + ch - j.y - j.h);
+      if(j.x > cx) ctx.fillRect(cx, j.y, j.x - cx, j.h);
+      if(j.x + j.w < cx + cw) ctx.fillRect(j.x + j.w, j.y, cx + cw - j.x - j.w, j.h);
+    }
     ctx.restore();
     // Bord et numéro du board
     ctx.strokeStyle = '#000'; ctx.lineWidth = 2 / k;
@@ -496,7 +639,7 @@ function obFermerCarteFiche(){
 function _obOuvrirCarteFiche(){
   const ob = _ob;
   if(!ob || !ob.prop || !_bp || _obFc) return;
-  const p = ob.prop, noms = _bpBoardsControles().map(b => b.name);
+  const p = ob.prop, noms = _bpBoardsControles().filter(b => !b.horsCarte).map(b => b.name);
   const voile = document.createElement('div');
   voile.className = 'voile voileRognage';
   const w = document.createElement('div');
