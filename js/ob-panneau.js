@@ -48,13 +48,14 @@ async function obDepuisPdf(fichier){
   const ligne = bp.w.querySelector('.bpEtat');
   if(ligne) ligne.classList.add('long');
   etat('Lecture du PDF…');
-  let fiche;
-  try { fiche = await obImageDuPdf(fichier); }
+  let pages;
+  try { pages = await obPagesDuPdf(fichier, {surPage: (k, n) => { if(n > 1) etat(`Lecture du PDF : page ${k} sur ${n}…`); }}); }
   catch(e){ etat('⚠️ ' + e.message + ' — la grille se remplit à la main.'); return; }
   if(_bp !== bp) return;
+  let fiche = pages[0];
   _obVignettePdf(bp, fiche);
-  etat('Fiche lue : ' + fichier.name);
-  const ob = _ob = {nom: fichier.name, fiche, num: obCarte.numeroScenario(fichier.name, fiche.texte),
+  etat('Fiche lue : ' + fichier.name + (pages.length > 1 ? ` (${pages.length} pages)` : ''));
+  const ob = _ob = {nom: fichier.name, fiche, pages, num: obCarte.numeroScenario(fichier.name, pages.map(p => p.texte).join('\n')),
                     sep: null, cases: null, arret: false, fen: null, lecture: null, valide: false};
   etat('Chargement du moteur d’OCR… (la première fois, quelques Mo à télécharger)');
   try { await obOcr.demarrer({surProgression: _obProgression}); }
@@ -68,11 +69,31 @@ async function obDepuisPdf(fichier){
   etat(sensMsgs.concat('orientation de la fiche à valider…').join(' · '));
   const sensJoueur = await _obValiderOrientation(ob);
   if(_bp !== bp || _ob !== ob || sensJoueur === null) return;
-  if(sensJoueur) sensMsgs.push(`fiche tournée à la main (${sensJoueur})`);
+  if(sensJoueur) sensMsgs.push(`${pages.length > 1 ? 'pages' : 'fiche'} tournée${pages.length > 1 ? 's' : ''} à la main (${sensJoueur})`);
   sensMsgs.push('orientation validée');
+  // Texte de chaque page (couche texte du PDF, sinon OCR de la page),
+  // puis le rôle de chaque page : schéma, texte (date, SSR), OB.
+  etat(sensMsgs.concat(pages.length > 1 ? `lecture du texte des ${pages.length} pages…` : 'lecture du texte de la fiche…').join(' · '));
+  await Promise.all(pages.map(async p => { p.texteLu = await obSsr.lireTexte(p).catch(() => ''); }));
+  if(_bp !== bp || _ob !== ob) return;
+  const ds = pages.map(p => obPages.decrire({page: p.page, texte: p.texteLu, cases: obLecture.casesPions(p.gris).length,
+    code: p.code || obCodeScenario(String(p.texteLu || '').slice(0, 300))}));
+  let roles = obPages.roles(ds);
+  if(roles.ambiguites.length){
+    etat(sensMsgs.concat('pages du PDF à choisir…').join(' · '));
+    roles = await _obChoisirPages(ob, ds, roles);
+    if(_bp !== bp || _ob !== ob || !roles) return;
+  }
+  const pageDe = n => pages.find(p => p.page === n) || pages[0];
+  ob.roles = roles;
+  fiche = ob.fiche = pageDe(roles.schema);
+  ob.pagesOb = roles.ob.map(pageDe);
+  if(pages.length > 1){
+    const pl = l => l.length ? 'p. ' + l.join(', ') : 'aucune';
+    sensMsgs.push(`pages : schéma p. ${roles.schema}, texte ${pl(roles.texte)}, OB ${pl(roles.ob)}`);
+  }
   _obVignettePdf(bp, fiche);
-  // Texte de toute la fiche (date, SSR), lu pendant le schéma.
-  const texteFiche = obSsr.lireTexte(fiche).catch(() => '');
+  const texteFiche = Promise.resolve(roles.texte.map(n => pageDe(n).texteLu || '').join('\n\n'));
   etat('Lecture du schéma des boards…');
   const g = fiche.gris, cad = obLecture.cadresOb(g, obLecture.casesPions(g));
   let carte = null;
@@ -108,84 +129,168 @@ async function obDepuisPdf(fichier){
 // en haut (obOrienterFiche) ; le JPEG du PDF a déjà été remis dans le
 // sens de la page (fiche.tourne). Le code lu donne le n° du scénario
 // quand le nom du fichier ne le donne pas. → messages
+// Chaque page du PDF l'est à son tour ; p.code garde le code lu en haut.
 async function _obOrienter(ob){
-  const fiche = ob.fiche, msgs = [];
-  if(fiche.tourne) msgs.push(`fiche redressée comme la page du PDF (${fiche.tourne})`);
-  let o = null;
-  try { o = await obOrienterFiche(fiche, {arret: () => _ob !== ob}); }
-  catch(e){ if(e && e.message === OB_ARRET) return msgs; }
+  const msgs = [], plusieurs = ob.pages.length > 1;
   const NOMS = {'180': 'demi-tour', horaire: 'quart de tour horaire', antihoraire: 'quart de tour antihoraire'};
-  if(!o || !o.sens) msgs.push('⚠️ orientation non vérifiée : code du scénario non lu en haut de la fiche');
-  else {
-    if(o.sens !== '0') msgs.push(`fiche tournée (${NOMS[o.sens]}) pour la lire à l’endroit`);
-    if(o.code) msgs.push(`scénario ${o.code.code} en haut de la fiche`);
-    else msgs.push('⚠️ code du scénario non lu en haut de la fiche : orientation d’après le texte, à vérifier');
+  for(const fiche of ob.pages){
+    const qui = plusieurs ? `page ${fiche.page} : ` : '';
+    if(fiche.tourne) msgs.push(`${qui}${plusieurs ? 'redressée' : 'fiche redressée'} comme la page du PDF (${fiche.tourne})`);
+    let o = null;
+    try { o = await obOrienterFiche(fiche, {arret: () => _ob !== ob}); }
+    catch(e){ if(e && e.message === OB_ARRET) return msgs; }
+    if(_ob !== ob) return msgs;
+    fiche.code = o && o.code || null;
+    if(!o || !o.sens) msgs.push(`⚠️ ${qui}orientation non vérifiée : code du scénario non lu en haut de la ${plusieurs ? 'page' : 'fiche'}`);
+    else {
+      if(o.sens !== '0') msgs.push(`${qui}${plusieurs ? 'tournée' : 'fiche tournée'} (${NOMS[o.sens]}) pour la lire à l’endroit`);
+      if(o.code) msgs.push(`${qui}scénario ${o.code.code} en haut de la ${plusieurs ? 'page' : 'fiche'}`);
+      else msgs.push(`⚠️ ${qui}code du scénario non lu en haut : orientation d’après le texte, à vérifier`);
+    }
+    if(o && o.code && !ob.num) ob.num = o.code.prefixe === 'ASL' ? o.code.numero : o.code.prefixe + o.code.numero;
   }
-  if(o && o.code && !ob.num) ob.num = o.code.prefixe === 'ASL' ? o.code.numero : o.code.prefixe + o.code.numero;
   return msgs;
 }
 
 // ── Étape 1 : orientation de la fiche ──────────────────────────
-// La fiche, telle que la lecture l'a mise, montrée en grand : le joueur la
-// tourne d'un quart ou d'un demi-tour si elle n'est pas à l'endroit (titre
-// et code du scénario en haut), puis valide. Tout le reste (schéma, date,
-// SSR, OB) se lit ensuite dans ce sens. → Promise : libellé de la rotation
-// faite à la main ('' : aucune), null si la lecture est abandonnée.
+// Les pages du PDF, telles que la lecture les a mises, montrées en grand :
+// le joueur tourne d'un quart ou d'un demi-tour celle qui n'est pas à
+// l'endroit (titre et code du scénario en haut), puis valide. Tout le
+// reste (pages retenues, schéma, date, SSR, OB) se lit ensuite dans ce
+// sens. → Promise : libellé des rotations faites à la main ('' : aucune),
+// null si la lecture est abandonnée.
 const OB_NOMS_TOURS = ['', 'quart de tour horaire', 'demi-tour', 'quart de tour antihoraire'];
 function _obValiderOrientation(ob){
   return new Promise(fin => {
-    const fiche = ob.fiche;
-    let tours = 0;                           // quarts de tour horaires
+    const pages = ob.pages, plusieurs = pages.length > 1;
+    const tours = new Map(pages.map(p => [p, 0]));       // quarts de tour horaires
     const voile = document.createElement('div');
     voile.className = 'voile voileRognage';
     const w = document.createElement('div');
-    w.className = 'fenetre fenRognage fenObSens';
+    w.className = 'fenetre fenRognage fenObSens' + (plusieurs ? ' osPlusieurs' : '');
     w.setAttribute('role', 'dialog');
     w.setAttribute('aria-modal', 'true');
     w.setAttribute('aria-label', 'Orientation de la fiche');
-    w.innerHTML = `<div class="ft">Étape 1 : orientation de la fiche</div><div class="fc">
-        <p class="fnote">La fiche doit se lire à l’endroit : titre et code du scénario en haut. Sinon, la tourner, puis valider.</p>
-        <div class="osImage"></div>
-        <div class="osTours">
-          <button type="button" data-os="anti" title="Tourner d’un quart de tour vers la gauche">↺ ¼ tour</button>
-          <button type="button" data-os="demi" title="Tourner d’un demi-tour">⟲ ½ tour</button>
-          <button type="button" data-os="hor" title="Tourner d’un quart de tour vers la droite">↻ ¼ tour</button>
-        </div>
-        <div class="fb"><button type="button" class="prim" data-os="ok" title="La fiche est à l’endroit : passer à l’étape 2">Valider</button><button type="button" data-os="annuler">Arrêter la lecture</button></div>
+    w.innerHTML = `<div class="ft">Étape 1 : orientation ${plusieurs ? `des ${pages.length} pages` : 'de la fiche'}</div><div class="fc">
+        <p class="fnote">${plusieurs ? 'Chaque page doit se lire à l’endroit : titre et code du scénario en haut. Sinon, la tourner, puis valider. Les pages à retenir sont proposées ensuite.'
+          : 'La fiche doit se lire à l’endroit : titre et code du scénario en haut. Sinon, la tourner, puis valider.'}</p>
+        <div class="osPages"></div>
+        <div class="fb"><button type="button" class="prim" data-os="ok" title="Les pages sont à l’endroit : passer à la suite">Valider</button><button type="button" data-os="annuler">Arrêter la lecture</button></div>
       </div>`;
     document.body.append(voile, w);
     const q = x => w.querySelector(`[data-os="${x}"]`);
+    const libelle = () => pages.filter(p => tours.get(p)).map(p => (plusieurs ? `page ${p.page} : ` : '') + OB_NOMS_TOURS[tours.get(p)]).join(', ');
     const fermer = r => { w.remove(); voile.remove(); ob.finSens = null; fin(r); };
     ob.finSens = r => { w.remove(); voile.remove(); ob.finSens = null; fin(r); };
     w.addEventListener('keydown', e => { e.stopPropagation(); if(e.key === 'Escape'){ e.preventDefault(); fermer(null); obAbandonner(); } });
     w.addEventListener('pointerdown', e => e.stopPropagation());
     voile.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); });
     _deplacableParTitre(w);
-    const dessiner = () => {
-      const im = fiche.rgba, k = Math.min(1, 440 / Math.max(im.w, im.h) * 1.4);
+    const cote = plusieurs ? 340 : 440;
+    for(const fiche of pages){
+      const bloc = document.createElement('div');
+      bloc.className = 'osPage';
+      const image = document.createElement('div');
+      image.className = 'osImage';
+      const dessiner = () => {
+        const im = fiche.rgba, k = Math.min(1, cote / Math.max(im.w, im.h) * 1.4);
+        const src = document.createElement('canvas');
+        src.width = im.w; src.height = im.h;
+        src.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(im.d), im.w, im.h), 0, 0);
+        const cv = document.createElement('canvas');
+        cv.width = Math.round(im.w * k); cv.height = Math.round(im.h * k);
+        const cx = cv.getContext('2d');
+        cx.imageSmoothingQuality = 'high';
+        cx.drawImage(src, 0, 0, cv.width, cv.height);
+        image.replaceChildren(cv);
+      };
+      const tourner = (sens, n) => {
+        fiche.rgba = _obPivoterRgba(fiche.rgba, sens);
+        fiche.gris = obImage.pivoter(fiche.gris, sens);
+        tours.set(fiche, (tours.get(fiche) + n) % 4);
+        dessiner();
+      };
+      const bouton = (texte, titre, f) => { const b = Object.assign(document.createElement('button'), {type: 'button', textContent: texte, title: titre}); b.onclick = f; return b; };
+      const ctl = document.createElement('div');
+      ctl.className = 'osTours';
+      if(plusieurs) ctl.append(Object.assign(document.createElement('span'), {className: 'osNum', textContent: `Page ${fiche.page}${fiche.code ? ' · ' + fiche.code.code : ''}`}));
+      ctl.append(bouton('↺ ¼ tour', 'Tourner d’un quart de tour vers la gauche', () => tourner('antihoraire', 3)),
+                 bouton('⟲ ½ tour', 'Tourner d’un demi-tour', () => tourner('180', 2)),
+                 bouton('↻ ¼ tour', 'Tourner d’un quart de tour vers la droite', () => tourner('horaire', 1)));
+      bloc.append(image, ctl);
+      w.querySelector('.osPages').append(bloc);
+      dessiner();
+    }
+    q('ok').onclick = () => fermer(libelle());
+    q('annuler').onclick = () => { fermer(null); obAbandonner(); if(_bp) _bpEtat('Lecture du PDF arrêtée : la grille se remplit à la main.'); };
+    setTimeout(() => { if(_profil === 'pc') q('ok').focus(); }, 0);
+  });
+}
+
+// ── Pages du PDF à retenir (ambiguïté) ─────────────────────────
+// Plusieurs scénarios dans le PDF, schéma ou section des SSR sur plusieurs
+// pages : chaque page est montrée avec ce qui y a été reconnu, et le
+// joueur choisit la page du schéma des boards, les pages du texte (date,
+// SSR, entrées) et celles de l'OB. Le choix proposé est celui de
+// obPages.roles. → Promise : rôles retenus, null si la lecture est arrêtée.
+function _obChoisirPages(ob, ds, propose){
+  return new Promise(fin => {
+    const pages = ob.pages;
+    const choix = {schema: propose.schema, texte: new Set(propose.texte), ob: new Set(propose.ob)};
+    const voile = document.createElement('div');
+    voile.className = 'voile voileRognage';
+    const w = document.createElement('div');
+    w.className = 'fenetre fenRognage fenObPages';
+    w.setAttribute('role', 'dialog');
+    w.setAttribute('aria-modal', 'true');
+    w.setAttribute('aria-label', 'Pages du PDF à retenir');
+    w.innerHTML = `<div class="ft">Pages du PDF à retenir</div><div class="fc">
+        <div class="opAmbig"></div>
+        <p class="fnote">Pour chaque page : est-elle la page du schéma des boards, fait-elle partie du texte du scénario (date, SSR, entrées), porte-t-elle un OB à lire ?</p>
+        <div class="opPages"></div>
+        <div class="opEtat ocAlerte" aria-live="polite"></div>
+        <div class="fb"><button type="button" class="prim" data-op="ok">Valider</button><button type="button" data-op="annuler">Arrêter la lecture</button></div>
+      </div>`;
+    document.body.append(voile, w);
+    const q = x => w.querySelector(`[data-op="${x}"]`);
+    const el = (tag, props = {}, ...enf) => { const e = Object.assign(document.createElement(tag), props); e.append(...enf); return e; };
+    const fermer = r => { w.remove(); voile.remove(); ob.finSens = null; fin(r); };
+    ob.finSens = r => fermer(r);
+    w.addEventListener('keydown', e => { e.stopPropagation(); if(e.key === 'Escape'){ e.preventDefault(); fermer(null); obAbandonner(); } });
+    w.addEventListener('pointerdown', e => e.stopPropagation());
+    voile.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); });
+    _deplacableParTitre(w);
+    w.querySelector('.opAmbig').append(...propose.ambiguites.map(a => el('div', {className: 'ocAlerte', textContent: '⚠️ ' + a.texte})));
+    const liste = w.querySelector('.opPages');
+    for(const fiche of pages){
+      const d = ds.find(x => x.page === fiche.page) || {};
+      const im = fiche.rgba, k = Math.min(1, 150 / Math.max(im.w, im.h) * 1.4);
       const src = document.createElement('canvas');
       src.width = im.w; src.height = im.h;
       src.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(im.d), im.w, im.h), 0, 0);
-      const cv = document.createElement('canvas');
-      cv.width = Math.round(im.w * k); cv.height = Math.round(im.h * k);
-      const cx = cv.getContext('2d');
-      cx.imageSmoothingQuality = 'high';
-      cx.drawImage(src, 0, 0, cv.width, cv.height);
-      w.querySelector('.osImage').replaceChildren(cv);
+      const cv = el('canvas', {width: Math.round(im.w * k), height: Math.round(im.h * k), className: 'opMini'});
+      cv.getContext('2d').drawImage(src, 0, 0, cv.width, cv.height);
+      const n = fiche.page;
+      const radio = el('input', {type: 'radio', name: 'opSchema', checked: choix.schema === n});
+      radio.onchange = () => { if(radio.checked) choix.schema = n; };
+      const caseTexte = el('input', {type: 'checkbox', checked: choix.texte.has(n)});
+      caseTexte.onchange = () => { if(caseTexte.checked) choix.texte.add(n); else choix.texte.delete(n); };
+      const caseOb = el('input', {type: 'checkbox', checked: choix.ob.has(n)});
+      caseOb.onchange = () => { if(caseOb.checked) choix.ob.add(n); else choix.ob.delete(n); };
+      liste.append(el('div', {className: 'opPage'}, cv,
+        el('div', {className: 'opInfo'},
+          el('div', {className: 'opTitre', textContent: `Page ${n}`}),
+          el('div', {className: 'ocDoux', textContent: obPages.resume(d)}),
+          el('label', {className: 'coche ocLigne'}, radio, el('span', {textContent: 'Schéma des boards'})),
+          el('label', {className: 'coche ocLigne'}, caseTexte, el('span', {textContent: 'Texte : date, SSR, entrées'})),
+          el('label', {className: 'coche ocLigne'}, caseOb, el('span', {textContent: 'OB à lire'})))));
+    }
+    q('ok').onclick = () => {
+      const tri = x => [...x].sort((a, b) => a - b);
+      if(!choix.texte.size){ w.querySelector('.opEtat').textContent = 'Cocher au moins une page de texte (date, SSR).'; return; }
+      fermer(Object.assign({}, propose, {schema: choix.schema, texte: tri(choix.texte), ob: tri(choix.ob), choisi: true}));
     };
-    const tourner = (sens, n) => {
-      fiche.rgba = _obPivoterRgba(fiche.rgba, sens);
-      fiche.gris = obImage.pivoter(fiche.gris, sens);
-      tours = (tours + n) % 4;
-      dessiner();
-    };
-    q('hor').onclick = () => tourner('horaire', 1);
-    q('anti').onclick = () => tourner('antihoraire', 3);
-    q('demi').onclick = () => tourner('180', 2);
-    q('ok').onclick = () => fermer(OB_NOMS_TOURS[tours]);
     q('annuler').onclick = () => { fermer(null); obAbandonner(); if(_bp) _bpEtat('Lecture du PDF arrêtée : la grille se remplit à la main.'); };
-    dessiner();
-    setTimeout(() => { if(_profil === 'pc') q('ok').focus(); }, 0);
   });
 }
 
@@ -934,14 +1039,29 @@ function _obMajBoutonCarte(){
 }
 
 // ── 2. L'OB, lu en tâche de fond ────────────────────────────────
+// Chaque page retenue pour l'OB (ob.pagesOb) l'une après l'autre ; ses
+// cases gardent leur page (c.fiche, c.page), pour la découpe et la relecture.
 async function _obLireOb(ob){
+  const pages = ob.pagesOb && ob.pagesOb.length ? ob.pagesOb : [ob.fiche];
+  ob.cases = []; ob.sg = [];
   try {
-    await obLecture.lireFiche(ob.fiche, {
-      arret: () => ob.arret,
-      surSeparation: sep => { if(_ob !== ob) return; ob.sep = sep; ob.cases = sep.cases; if(ob.fen) _obRendre(); },
-      avantLecture: (cases, cadres) => _obSousGroupes(ob, cases, cadres),
-      surCase: c => { if(_ob === ob && ob.fen) _obRendreCase(c); _obMajEtat(); },
-    });
+    for(const page of pages){
+      if(ob.arret || _ob !== ob) break;
+      // Une page autre que celle du schéma est une page de suite : son OB
+      // commence en haut, sous le titre.
+      await obLecture.lireFiche(page, {
+        arret: () => ob.arret, suite: page !== ob.fiche,
+        surSeparation: sep => {
+          if(_ob !== ob) return;
+          for(const c of sep.cases){ c.fiche = page; c.page = page.page; }
+          ob.sep = ob.sep || sep;
+          ob.cases = ob.cases.concat(sep.cases);
+          if(ob.fen) _obRendre();
+        },
+        avantLecture: (cases, cadres) => _obSousGroupes(ob, cases, cadres, page),
+        surCase: c => { if(_ob === ob && ob.fen) _obRendreCase(c); _obMajEtat(); },
+      });
+    }
   } catch(e){
     if(!(e && e.message === OB_ARRET) && _ob === ob) ob.erreur = e.message || String(e);
   }
@@ -952,16 +1072,16 @@ function _obProgression(){ _obMajEtat(); }
 // Sous-groupes (une formation : ses pions sur une rangée, son titre
 // au-dessus) : titres lus avant les pions, pour que la nation nommée dans
 // l'en-tête du cadre (« (Romanian) 14th Infantry Division ») serve à les lire.
-async function _obSousGroupes(ob, cases, cadres){
+async function _obSousGroupes(ob, cases, cadres, page = ob.fiche){
   const sg = obLecture.sousGroupes(cases);
   for(const s of sg){
     s.nat = s.cases[0].nat;
     for(const c of s.cases) c.sg = s;
   }
-  ob.sg = sg;
+  ob.sg = (ob.sg || []).concat(sg);
   if(ob.fen) _obRendre();
   try {
-    await obLecture.lireTitres(ob.fiche, sg, cadres, {arret: () => ob.arret,
+    await obLecture.lireTitres(page, sg, cadres, {arret: () => ob.arret,
       surTitre: x => { if(_ob === ob) _obRendreSg(x); }});
   } catch(e){ if(e && e.message === OB_ARRET) throw e; }
   obLecture.nationsDesTitres(sg);
@@ -1124,9 +1244,10 @@ function _obRendre(){
   if(!ob.sep){ corps.textContent = 'Séparation des OB…'; return; }
   corps.replaceChildren();
   const groupes = new Map();
-  const ordre = ob.sg ? ob.sg.flatMap(x => x.cases) : ob.cases;
+  // pages dans l'ordre ; une case pas encore rangée dans une formation suit
+  const ordre = ob.sg ? ob.sg.flatMap(x => x.cases).concat((ob.cases || []).filter(c => !c.sg)) : ob.cases;
   for(const c of ordre){
-    const k = String(c.nat) + '|' + c.groupe;
+    const k = (c.page || 0) + '|' + String(c.nat) + '|' + c.groupe;
     if(!groupes.has(k)) groupes.set(k, {nat: c.nat, groupe: c.groupe, cases: []});
     groupes.get(k).cases.push(c);
   }
@@ -1186,7 +1307,8 @@ async function _obChangerNation(gr, nat){
   try { await obOcr.demarrer({surProgression: _obProgression}); } catch(e){ return; }
   ob.arret = false; ob.fini = false;
   await Promise.all(gr.cases.map(async c => {
-    try { Object.assign(c, await obLecture.lireCase({g: ob.fiche.gris, rgba: ob.fiche.rgba}, c.cas, nat)); }
+    const f = c.fiche || ob.fiche;
+    try { Object.assign(c, await obLecture.lireCase({g: f.gris, rgba: f.rgba}, c.cas, nat)); }
     catch(e){ c.verdict = 'erreur de lecture'; c.pion = {genre: 'inconnu'}; }
     if(_ob === ob) { _obRendreCase(c); _obMajEtat(); }
   }));
@@ -1195,13 +1317,13 @@ async function _obChangerNation(gr, nat){
 
 // Découpe du scan (la case et ses chiffres rouges dessous).
 function _obDecoupe(c){
-  const f = _ob.fiche.rgba, [x, y, w, h] = c.cas;
+  const f = (c.fiche || _ob.fiche).rgba, [x, y, w, h] = c.cas;
   const z = obImage.trancheCouleur(f, y, y + Math.round(h * 1.5), x, x + w);
   const cv = document.createElement('canvas');
   cv.width = z.w; cv.height = z.h;
   cv.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(z.d), z.w, z.h), 0, 0);
   cv.className = 'obScan';
-  cv.title = 'Case lue sur la fiche';
+  cv.title = 'Case lue sur la fiche' + (c.page && _ob.pages && _ob.pages.length > 1 ? `, page ${c.page}` : '');
   return cv;
 }
 

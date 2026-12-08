@@ -1,13 +1,15 @@
 // ═══════════════════════════════════════════════════════════════
 // PDF D'UN SCÉNARIO — l'image de la fiche, et les bibliothèques
 // chargées à la demande (seulement quand un PDF est ouvert)
-// Fiche scannée (une image JPEG par page) : l'image est prise telle
-// quelle dans le PDF, sans bibliothèque, comme le fait le prototype
-// (pymupdf, extract_image) ; elle est ensuite décodée par le navigateur.
+// Toutes les pages sont lues (obPagesDuPdf) : une fiche tient souvent
+// sur deux pages (ASL 300 : SSR et second OB en page 2).
+// Page scannée (une image JPEG) : l'image est prise telle quelle dans le
+// PDF, sans bibliothèque, comme le fait le prototype (pymupdf,
+// extract_image) ; elle est ensuite décodée par le navigateur.
 // Mais si du texte est peint sur la page (fiche « hybride » : dessins en
 // JPEG, texte du PDF par-dessus), le JPEG seul le perdrait : pdf.js.
-// Autre PDF (image d'un autre format, PDF chiffré, page à vrai texte) :
-// la page 1 est rendue par pdf.js à la taille de son image, au moins
+// Autre page (image d'un autre format, PDF chiffré, page à vrai texte) :
+// elle est rendue par pdf.js à la taille de son image, au moins
 // 1700 px de large, et son texte est relevé.
 // Les adresses des bibliothèques sont dans OB_BIBLIO ; versions fixées.
 // Orientation : le JPEG pris tel quel est souvent couché (scan rangé de
@@ -55,48 +57,10 @@ function obChargerTesseract(){
   return _obTesseract;
 }
 
-// ── Image JPEG d'un PDF, sans bibliothèque ──────────────────────
-// Parcourt les objets du fichier : chaque flux d'image (/Subtype /Image)
-// au seul filtre /DCTDecode est un JPEG complet. On garde la plus grande.
-// null si aucune (ou PDF chiffré : les flux le sont aussi).
-function obExtraireJpeg(octets){
-  const txt = new TextDecoder('latin1').decode(octets);   // un caractère par octet
-  if(/\/Encrypt\s/.test(txt)) return null;
-  const images = [];
-  const re = /\bstream(\r\n|\n|\r)/g;
-  let m;
-  while((m = re.exec(txt))){
-    const debutObj = txt.lastIndexOf(' obj', m.index);
-    if(debutObj < 0) continue;
-    const num = (/(\d+)\s+\d+$/.exec(txt.substring(Math.max(0, debutObj - 24), debutObj)) || [])[1];
-    const dico = txt.substring(debutObj, m.index);
-    if(!/\/Subtype\s*\/Image\b/.test(dico)) continue;
-    const filtre = dico.match(/\/Filter\s*(\[[^\]]*\]|\/\w+)/);
-    if(!filtre || filtre[1].replace(/[\[\]\s]/g, '') !== '/DCTDecode') continue;
-    const larg = +(dico.match(/\/Width\s+(\d+)/) || [])[1], haut = +(dico.match(/\/Height\s+(\d+)/) || [])[1];
-    if(!larg || !haut) continue;
-    const debut = m.index + m[0].length;
-    let long = NaN;
-    const l = dico.match(/\/Length\s+(\d+)(?:\s+(\d+)\s+R)?/);
-    if(l && l[2] === undefined) long = +l[1];
-    else if(l){
-      const ref = txt.match(new RegExp(`(?:^|[\\r\\n\\s])${l[1]}\\s+${l[2]}\\s+obj\\s*(\\d+)`));
-      if(ref) long = +ref[1];
-    }
-    let fin = debut + long;
-    if(!(long > 0) || !/^\s*endstream/.test(txt.substr(fin, 30))){
-      fin = txt.indexOf('endstream', debut);          // longueur absente ou fausse
-      if(fin < 0) continue;
-      while(fin > debut && /[\r\n]/.test(txt[fin - 1])) fin--;
-    }
-    const jpeg = octets.subarray(debut, fin);
-    if(jpeg[0] !== 0xFF || jpeg[1] !== 0xD8) continue;
-    images.push({jpeg, largeur: larg, hauteur: haut, objet: num ? +num : null});
-  }
-  if(!images.length) return null;
-  images.sort((a, b) => b.largeur * b.hauteur - a.largeur * a.hauteur);
-  return Object.assign(images[0], {nbImages: images.length});
-}
+// ── Image JPEG d'une page, sans bibliothèque ────────────────────
+// Chaque flux d'image (/Subtype /Image) au seul filtre /DCTDecode est un
+// JPEG complet (_obJpegObjet) ; pour une page, on garde le plus grand de
+// ceux qu'elle nomme. PDF chiffré : les flux le sont aussi, pdf.js rend.
 
 // ── Sens de l'image dans la page ────────────────────────────────
 // Où vont, à l'écran, les axes de l'image : ex (sens des x croissants)
@@ -104,52 +68,7 @@ function obExtraireJpeg(octets){
 // Lu dans la page : /Rotate et matrice courante (q, Q, cm) au « Do » qui
 // peint l'image (son nom renvoie à son objet ; sinon le plus grand Do).
 // null si rien n'est lu (flux illisible…) : l'image reste telle quelle.
-async function obSensImage(octets, objet){
-  const txt = new TextDecoder('latin1').decode(octets);
-  const contenu = await _obContenuPage(txt, octets);
-  if(!contenu) return null;
-  const {rot, flux} = contenu;
-  // nom de l'image dans les ressources : « /Nom n g R »
-  let nomImage = null;
-  if(objet !== null && objet !== undefined){
-    const n = new RegExp(`\\/([^\\s/<>\\[\\]()]+)\\s+${objet}\\s+\\d+\\s+R\\b`).exec(txt);
-    if(n) nomImage = n[1];
-  }
-  const dos = _obDos(flux);
-  if(!dos.length) return null;
-  const aire = m => Math.abs(m[0] * m[3] - m[1] * m[2]);
-  const d = dos.find(x => x.nom === nomImage) || dos.slice().sort((a, b) => aire(b.m) - aire(a.m))[0];
-  const [a, b, cc, dd] = d.m;
-  // pixel x → u = x/W, pixel y → v = 1 − y/H ; page : X = a u + c v + e,
-  // Y = b u + d v + f (Y vers le haut) ; écran : (X, −Y) puis /Rotate.
-  const ecran = ([x, y]) => {
-    let v = [x, -y];
-    for(let k = 0; k < rot / 90; k++) v = [-v[1], v[0]];       // quart de tour horaire
-    return Math.abs(v[0]) >= Math.abs(v[1]) ? [Math.sign(v[0]), 0] : [0, Math.sign(v[1])];
-  };
-  const ex = ecran([a, b]), ey = ecran([-cc, -dd]);
-  if(!(ex[0] || ex[1]) || !(ey[0] || ey[1]) || (ex[0] && ey[0]) || (ex[1] && ey[1])) return null;
-  return {ex, ey, rotate: rot};
-}
-// Page 1 : /Rotate et flux du contenu (un objet, ou un tableau d'objets)
-// mis bout à bout ; null si la page ou un de ses flux est illisible.
-async function _obContenuPage(txt, octets){
-  const page = /\/Type\s*\/Page\b(?!s)/.exec(txt);
-  if(!page) return null;
-  const debut = txt.lastIndexOf('obj', page.index), fin = txt.indexOf('endobj', page.index);
-  const dicoPage = txt.substring(debut, fin < 0 ? undefined : fin);
-  const rot = ((+(/\/Rotate\s+(-?\d+)/.exec(dicoPage) || [])[1] || 0) % 360 + 360) % 360;
-  const c = /\/Contents\s*(\[[^\]]*\]|\d+\s+\d+\s+R)/.exec(dicoPage);
-  if(!c) return null;
-  let flux = '';
-  for(const r of c[1].matchAll(/(\d+)\s+(\d+)\s+R/g)){
-    const f = await _obFlux(txt, octets, +r[1], +r[2]);
-    if(f === null) return null;
-    flux += f + '\n';
-  }
-  return {rot, flux};
-}
-
+// (_obSensDe, dans « Pages du PDF ».)
 // ── Texte visible sur la page ? ─────────────────────────────────
 // Fiche « hybride » : une image JPEG de la page porte les dessins (photo,
 // pions, cadres) et le texte est écrit par-dessus en vrai texte du PDF
@@ -160,34 +79,7 @@ async function _obContenuPage(txt, octets){
 // false : aucun texte, ou seulement la couche invisible d'un OCR (scan
 // rendu « cherchable ») : le JPEG est alors toute la fiche.
 // Flux illisible : true dès que le fichier déclare une police.
-async function obTexteVisible(octets){
-  const txt = new TextDecoder('latin1').decode(octets);
-  const polices = /\/(?:Type\s*\/Font|FontFile[23]?)\b/.test(txt);
-  if(!polices) return false;
-  const contenu = await _obContenuPage(txt, octets);
-  if(!contenu) return true;
-  const vus = new Set();
-  const examiner = async (flux, profondeur) => {
-    const dos = _obDos(flux);
-    if(dos.texteVisible) return true;
-    if(profondeur >= 4) return false;
-    for(const {nom} of dos){
-      if(vus.has(nom)) continue;
-      vus.add(nom);
-      const ref = new RegExp(`\\/${nom.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s+(\\d+)\\s+(\\d+)\\s+R\\b`).exec(txt);
-      if(!ref) continue;
-      const o = new RegExp(`(?:^|[\\r\\n\\s])${ref[1]}\\s+${ref[2]}\\s+obj\\b`).exec(txt);
-      if(!o) continue;
-      const finDico = txt.indexOf('stream', o.index);
-      if(finDico < 0 || !/\/Subtype\s*\/Form\b/.test(txt.substring(o.index, finDico))) continue;
-      const f = await _obFlux(txt, octets, +ref[1], +ref[2]);
-      if(f === null || await examiner(f, profondeur + 1)) return true;
-    }
-    return false;
-  };
-  return examiner(contenu.flux, 0);
-}
-
+// (_obAnalyserPage, dans « Pages du PDF ».)
 // Flux d'un objet, décompressé (/FlateDecode seul) ; null sinon.
 async function _obFlux(txt, octets, n, g){
   const o = new RegExp(`(?:^|[\\r\\n\\s])${n}\\s+${g}\\s+obj\\b`).exec(txt);
@@ -275,45 +167,6 @@ function _obPixels(source, w0, h0, sens = null){
   return {w, h, d: id.data};
 }
 
-// ── Page 1 par pdf.js ───────────────────────────────────────────
-async function obRendrePdf(octets){
-  const pdfjs = await obChargerPdfjs();
-  let doc;
-  try { doc = await pdfjs.getDocument({data: octets.slice(), isEvalSupported: false}).promise; }
-  catch(e){ throw new Error('PDF illisible' + (e && e.message ? ` (${e.message})` : '')); }
-  const page = await doc.getPage(1);
-  const v1 = page.getViewport({scale: 1});
-  // largeur de la plus grande image de la page, si pdf.js la donne
-  let largeurImage = 0;
-  try {
-    const ops = await page.getOperatorList();
-    for(let i = 0; i < ops.fnArray.length; i++){
-      if(ops.fnArray[i] !== pdfjs.OPS.paintImageXObject) continue;
-      // pdf.js 4 : [nom, largeur, hauteur] ; l'objet image, lui, n'est
-      // chargé qu'au rendu (objs.has faux ici)
-      const [nom, larg] = ops.argsArray[i];
-      let l = typeof larg === 'number' ? larg : 0;
-      if(!l){
-        const img = page.objs.has(nom) ? page.objs.get(nom) : (page.commonObjs.has(nom) ? page.commonObjs.get(nom) : null);
-        l = img && img.width || 0;
-      }
-      if(l > largeurImage) largeurImage = l;
-    }
-  } catch(e){}
-  const echelle = Math.max(largeurImage, OB_LARGEUR_MIN) / v1.width;
-  const vp = page.getViewport({scale: echelle});
-  const w = Math.round(vp.width), h = Math.round(vp.height);
-  const cv = Object.assign(document.createElement('canvas'), {width: w, height: h});
-  const cx = cv.getContext('2d', {willReadFrequently: true});
-  cx.fillStyle = '#fff'; cx.fillRect(0, 0, w, h);
-  await page.render({canvasContext: cx, viewport: vp}).promise;
-  let texte = '';
-  try { texte = obOrdreLecture((await page.getTextContent()).items); } catch(e){}
-  const pixels = {w, h, d: cx.getImageData(0, 0, w, h).data};
-  doc.destroy();
-  return {pixels, texte, largeurImage};
-}
-
 // ── Texte d'une page pdf.js dans l'ordre de lecture ─────────────
 // pdf.js rend les morceaux de texte dans l'ordre du flux du PDF, qui
 // n'est pas celui de la lecture : sur une fiche à deux colonnes (ex.
@@ -369,37 +222,295 @@ function obOrdreLecture(items){
     return s;
   }).join('\n').replace(/[ \t]+/g, ' ').trim();
 }
-// ── Image de la fiche ───────────────────────────────────────────
-// fichier : File / Blob / ArrayBuffer / Uint8Array.
-// → {rgba, gris, source ('jpeg' | 'pdf.js'), nbImages, texte, ms}
-async function obImageDuPdf(fichier){
+// ── Pages du PDF ────────────────────────────────────────────────
+// Une fiche tient souvent sur plusieurs pages (ASL 300 : schéma, OB
+// allemand et VC en page 1 ; OB russe et SSR en page 2). Chaque page est
+// lue : son image (le JPEG qu'elle peint, sinon un rendu pdf.js), son
+// sens (/Rotate, matrice du « Do ») et son texte.
+// L'arbre des pages se lit dans le fichier, objets rangés dans des flux
+// d'objets (PDF 1.5, /ObjStm) compris : les ressources d'une page y sont
+// souvent. Sans arbre lisible, pdf.js rend chaque page.
+
+// Index des objets : n° → {gen, dico} (texte du dictionnaire, jusqu'au
+// flux ou à endobj). Une mise à jour incrémentale (même n° plus loin)
+// l'emporte ; un objet d'un flux d'objets ne remplace pas un objet du fichier.
+async function _obIndexPdf(octets){
+  const txt = new TextDecoder('latin1').decode(octets);
+  const objs = new Map();
+  const re = /(?:^|[\r\n\s])(\d+)\s+(\d+)\s+obj\b/g;
+  let m;
+  while((m = re.exec(txt))){
+    const deb = m.index + m[0].length;
+    const fin = txt.indexOf('endobj', deb), st = txt.indexOf('stream', deb);
+    const f = st >= 0 && (fin < 0 || st < fin) ? st : fin;
+    objs.set(+m[1], {gen: +m[2], dico: txt.substring(deb, f < 0 ? deb + 4000 : f)});
+  }
+  for(const [n, o] of [...objs]){
+    if(!/\/Type\s*\/ObjStm\b/.test(o.dico)) continue;
+    const f = await _obFlux(txt, octets, n, o.gen);
+    if(f === null) continue;
+    const N = +(/\/N\s+(\d+)/.exec(o.dico) || [])[1], first = +(/\/First\s+(\d+)/.exec(o.dico) || [])[1];
+    if(!(N > 0) || !(first > 0)) continue;
+    const tete = f.substring(0, first).trim().split(/\s+/).map(Number);
+    for(let k = 0; k < N; k++){
+      const num = tete[2 * k], off = tete[2 * k + 1];
+      if(!Number.isFinite(num) || !Number.isFinite(off) || objs.has(num)) continue;
+      const fin = k + 1 < N && Number.isFinite(tete[2 * k + 3]) ? tete[2 * k + 3] : f.length - first;
+      objs.set(num, {gen: 0, dico: f.substring(first + off, first + fin), interne: true});
+    }
+  }
+  return {txt, octets, objs};
+}
+// Valeur de la clé /cle d'un dictionnaire, en texte : dictionnaire « << >> »
+// (équilibré), tableau, ou objet référencé (son dictionnaire) ; null sinon.
+function _obValeur(idx, dico, cle){
+  const m = new RegExp('/' + cle + '(?![A-Za-z0-9])\\s*').exec(dico || '');
+  if(!m) return null;
+  let i = m.index + m[0].length;
+  if(dico.startsWith('<<', i)){
+    let n = 0, j = i;
+    for(; j < dico.length - 1; j++){
+      if(dico[j] === '<' && dico[j + 1] === '<'){ n++; j++; }
+      else if(dico[j] === '>' && dico[j + 1] === '>'){ n--; j++; if(!n) break; }
+    }
+    return dico.substring(i, j + 1);
+  }
+  if(dico[i] === '['){ const f = dico.indexOf(']', i); return f < 0 ? null : dico.substring(i, f + 1); }
+  const r = /^(\d+)\s+\d+\s+R/.exec(dico.substring(i, i + 30));
+  if(r){ const o = idx.objs.get(+r[1]); return o ? o.dico : null; }
+  return null;
+}
+// Pages dans l'ordre de l'arbre (/Kids), /Rotate et /Resources hérités.
+// → [{num, dico, rot, res}] ; sans catalogue, les /Type /Page du fichier.
+function _obArbrePages(idx){
+  const out = [], vus = new Set();
+  const visiter = (n, h) => {
+    if(vus.has(n) || out.length >= 500) return;
+    vus.add(n);
+    const o = idx.objs.get(n);
+    if(!o) return;
+    const d = o.dico;
+    const r = /\/Rotate\s+(-?\d+)/.exec(d);
+    const herite = {rot: r ? +r[1] : h.rot, res: _obValeur(idx, d, 'Resources') || h.res};
+    if(/\/Type\s*\/Pages\b/.test(d)){
+      const kids = _obValeur(idx, d, 'Kids') || '';
+      for(const k of kids.matchAll(/(\d+)\s+\d+\s+R/g)) visiter(+k[1], herite);
+    } else if(/\/Type\s*\/Page\b(?!s)/.test(d)){
+      out.push({num: n, dico: d, rot: ((herite.rot % 360) + 360) % 360, res: herite.res || ''});
+    }
+  };
+  const cat = [...idx.objs.values()].find(o => /\/Type\s*\/Catalog\b/.test(o.dico));
+  const racine = cat && /\/Pages\s+(\d+)\s+\d+\s+R/.exec(cat.dico);
+  if(racine) visiter(+racine[1], {rot: 0, res: ''});
+  if(!out.length)
+    for(const [n, o] of idx.objs) if(/\/Type\s*\/Page\b(?!s)/.test(o.dico)) visiter(n, {rot: 0, res: ''});
+  return out;
+}
+// Images et formulaires nommés dans les ressources : nom → n° d'objet.
+function _obXObjets(idx, res){
+  const x = _obValeur(idx, res || '', 'XObject') || '';
+  const out = new Map();
+  for(const m of x.matchAll(/\/([^\s\/<>\[\]()]+)\s+(\d+)\s+\d+\s+R/g)) out.set(m[1], +m[2]);
+  return out;
+}
+// JPEG complet d'un objet image (/DCTDecode seul) : {jpeg, largeur,
+// hauteur, objet} ou null.
+function _obJpegObjet(idx, n){
+  const {txt, octets} = idx;
+  const o = new RegExp(`(?:^|[\\r\\n\\s])${n}\\s+\\d+\\s+obj\\b`).exec(txt);
+  if(!o) return null;
+  const s = /\bstream(\r\n|\n|\r)/g;
+  s.lastIndex = o.index;
+  const m = s.exec(txt);
+  if(!m) return null;
+  const dico = txt.substring(o.index, m.index);
+  if(/endobj/.test(dico) || !/\/Subtype\s*\/Image\b/.test(dico)) return null;
+  const filtre = dico.match(/\/Filter\s*(\[[^\]]*\]|\/\w+)/);
+  if(!filtre || filtre[1].replace(/[\[\]\s]/g, '') !== '/DCTDecode') return null;
+  const larg = +(dico.match(/\/Width\s+(\d+)/) || [])[1], haut = +(dico.match(/\/Height\s+(\d+)/) || [])[1];
+  if(!larg || !haut) return null;
+  const debut = m.index + m[0].length;
+  let long = NaN;
+  const l = dico.match(/\/Length\s+(\d+)(?:\s+(\d+)\s+R)?/);
+  if(l && l[2] === undefined) long = +l[1];
+  else if(l){ const ref = idx.objs.get(+l[1]); if(ref) long = +(/^\s*(\d+)/.exec(ref.dico) || [])[1]; }
+  let fin = debut + long;
+  if(!(long > 0) || !/^\s*endstream/.test(txt.substr(fin, 30))){
+    fin = txt.indexOf('endstream', debut);
+    if(fin < 0) return null;
+    while(fin > debut && /[\r\n]/.test(txt[fin - 1])) fin--;
+  }
+  const jpeg = octets.subarray(debut, fin);
+  if(jpeg[0] !== 0xFF || jpeg[1] !== 0xD8) return null;
+  return {jpeg, largeur: larg, hauteur: haut, objet: n};
+}
+// Flux du contenu d'une page, mis bout à bout ; null si illisible.
+async function _obContenuDe(idx, page){
+  const c = /\/Contents\s*(\[[^\]]*\]|\d+\s+\d+\s+R)/.exec(page.dico);
+  if(!c) return null;
+  let flux = '';
+  for(const r of c[1].matchAll(/(\d+)\s+(\d+)\s+R/g)){
+    const o = idx.objs.get(+r[1]);
+    // un tableau de flux peut être lui-même référencé
+    if(o && /^\s*\[/.test(o.dico) && !c[1].startsWith('[')){
+      for(const r2 of o.dico.matchAll(/(\d+)\s+(\d+)\s+R/g)){
+        const f = await _obFlux(idx.txt, idx.octets, +r2[1], +r2[2]);
+        if(f === null) return null;
+        flux += f + '\n';
+      }
+      continue;
+    }
+    const f = await _obFlux(idx.txt, idx.octets, +r[1], +r[2]);
+    if(f === null) return null;
+    flux += f + '\n';
+  }
+  return flux;
+}
+// Page « scannée » : la plus grande image JPEG qu'elle peint, son sens à
+// l'écran, et s'il y a du texte visible par-dessus (fiche hybride : la page
+// est alors rendue par pdf.js). → {j, sens, texteVisible, nbImages}
+async function _obAnalyserPage(idx, page, polices){
+  const xo = _obXObjets(idx, page.res);
+  const imgs = [];
+  for(const [nom, n] of xo){ const j = _obJpegObjet(idx, n); if(j) imgs.push(Object.assign(j, {nom})); }
+  imgs.sort((a, b) => b.largeur * b.hauteur - a.largeur * a.hauteur);
+  const j = imgs[0] || null;
+  const flux = await _obContenuDe(idx, page);
+  // texte peint : dans le contenu ou un formulaire qu'il appelle
+  let texteVisible = polices && flux === null;
+  if(polices && flux !== null){
+    const vus = new Set();
+    const examiner = async (f, xobj, profondeur) => {
+      const dos = _obDos(f);
+      if(dos.texteVisible) return true;
+      if(profondeur >= 4) return false;
+      for(const {nom} of dos){
+        const n = xobj.get(nom);
+        if(n === undefined || vus.has(n)) continue;
+        vus.add(n);
+        const o = idx.objs.get(n);
+        if(!o || !/\/Subtype\s*\/Form\b/.test(o.dico)) continue;
+        const ff = await _obFlux(idx.txt, idx.octets, n, o.gen);
+        const sous = _obXObjets(idx, _obValeur(idx, o.dico, 'Resources') || '');
+        if(ff === null || await examiner(ff, sous.size ? sous : xobj, profondeur + 1)) return true;
+      }
+      return false;
+    };
+    texteVisible = await examiner(flux, xo, 0);
+  }
+  let sens = null;
+  if(j && flux !== null){
+    const dos = _obDos(flux);
+    const aire = m => Math.abs(m[0] * m[3] - m[1] * m[2]);
+    const d = dos.find(x => x.nom === j.nom) || dos.slice().sort((a, b) => aire(b.m) - aire(a.m))[0];
+    if(d) sens = _obSensDe(d.m, page.rot);
+  }
+  return {j, sens, texteVisible, nbImages: imgs.length};
+}
+// Matrice du « Do » et /Rotate → {ex, ey, rotate}.
+function _obSensDe(mat, rot){
+  const [a, b, cc, dd] = mat;
+  const ecran = ([x, y]) => {
+    let v = [x, -y];
+    for(let k = 0; k < rot / 90; k++) v = [-v[1], v[0]];
+    return Math.abs(v[0]) >= Math.abs(v[1]) ? [Math.sign(v[0]), 0] : [0, Math.sign(v[1])];
+  };
+  const ex = ecran([a, b]), ey = ecran([-cc, -dd]);
+  if(!(ex[0] || ex[1]) || !(ey[0] || ey[1]) || (ex[0] && ey[0]) || (ex[1] && ey[1])) return null;
+  return {ex, ey, rotate: rot};
+}
+// Une page rendue par pdf.js (doc ouvert) : {pixels, texte, largeurImage}.
+async function _obRendrePage(pdfjs, doc, n){
+  const page = await doc.getPage(n);
+  const v1 = page.getViewport({scale: 1});
+  let largeurImage = 0;
+  try {
+    const ops = await page.getOperatorList();
+    for(let i = 0; i < ops.fnArray.length; i++){
+      if(ops.fnArray[i] !== pdfjs.OPS.paintImageXObject) continue;
+      const [nom, larg] = ops.argsArray[i];
+      let l = typeof larg === 'number' ? larg : 0;
+      if(!l){
+        const img = page.objs.has(nom) ? page.objs.get(nom) : (page.commonObjs.has(nom) ? page.commonObjs.get(nom) : null);
+        l = img && img.width || 0;
+      }
+      if(l > largeurImage) largeurImage = l;
+    }
+  } catch(e){}
+  const echelle = Math.max(largeurImage, OB_LARGEUR_MIN) / v1.width;
+  const vp = page.getViewport({scale: echelle});
+  const w = Math.round(vp.width), h = Math.round(vp.height);
+  const cv = Object.assign(document.createElement('canvas'), {width: w, height: h});
+  const cx = cv.getContext('2d', {willReadFrequently: true});
+  cx.fillStyle = '#fff'; cx.fillRect(0, 0, w, h);
+  await page.render({canvasContext: cx, viewport: vp}).promise;
+  let texte = '';
+  try { texte = obOrdreLecture((await page.getTextContent()).items); } catch(e){}
+  const pixels = {w, h, d: cx.getImageData(0, 0, w, h).data};
+  page.cleanup();
+  return {pixels, texte, largeurImage};
+}
+// Toutes les pages du PDF, chacune une fiche : {rgba, gris, source,
+// nbImages, texte, tourne, page (1…), nbPages, ms}. fichier : File / Blob /
+// ArrayBuffer / Uint8Array. surPage(k, n) : progression.
+const OB_PAGES_MAX = 40;
+async function obPagesDuPdf(fichier, {surPage = null} = {}){
   const t0 = performance.now();
   const octets = fichier instanceof Uint8Array ? fichier
     : new Uint8Array(fichier instanceof ArrayBuffer ? fichier : await fichier.arrayBuffer());
   if(new TextDecoder('latin1').decode(octets.subarray(0, 1024)).indexOf('%PDF') < 0)
     throw new Error('Ce fichier n’est pas un PDF');
-  let rgba = null, source = '', nbImages = 0, texte = '', tourne = null;
-  // JPEG pris seul : seulement si la page n'a pas de texte peint par-dessus
-  let j = obExtraireJpeg(octets);
-  if(j){
-    let texteVisible = true;
-    try { texteVisible = await obTexteVisible(octets); } catch(e){}
-    if(texteVisible) j = null;
-  }
-  if(j){
-    let sens = null;
-    try { sens = await obSensImage(octets, j.objet); } catch(e){}
-    try {
-      rgba = await obDecoderJpeg(j.jpeg, sens); source = 'jpeg'; nbImages = j.nbImages;
-      tourne = _obNomSens(sens);
+  let idx = null, arbre = [];
+  try {
+    idx = await _obIndexPdf(octets);
+    if(!/\/Encrypt\s/.test(idx.txt)) arbre = _obArbrePages(idx);
+  } catch(e){ arbre = []; }
+  const polices = !!idx && /\/(?:Type\s*\/Font|FontFile[23]?)\b/.test(idx.txt);
+  let pdfjs = null, doc = null;
+  const ouvrir = async () => {
+    if(doc) return;
+    pdfjs = await obChargerPdfjs();
+    try { doc = await pdfjs.getDocument({data: octets.slice(), isEvalSupported: false}).promise; }
+    catch(e){ throw new Error('PDF illisible' + (e && e.message ? ` (${e.message})` : '')); }
+  };
+  let nb = arbre.length;
+  if(!nb){ await ouvrir(); nb = doc.numPages; }
+  nb = Math.min(nb, OB_PAGES_MAX);
+  const pages = [];
+  try {
+    for(let k = 0; k < nb; k++){
+      if(surPage) surPage(k + 1, nb);
+      const t1 = performance.now();
+      let rgba = null, source = '', nbImages = 0, texte = '', tourne = null;
+      const p = arbre[k];
+      if(p){
+        let a = null;
+        try { a = await _obAnalyserPage(idx, p, polices); } catch(e){}
+        if(a && a.j && !a.texteVisible){
+          try { rgba = await obDecoderJpeg(a.j.jpeg, a.sens); source = 'jpeg'; nbImages = a.nbImages; tourne = _obNomSens(a.sens); }
+          catch(e){ rgba = null; }
+        }
+      }
+      if(!rgba){
+        await ouvrir();
+        if(k + 1 > doc.numPages) break;
+        const r = await _obRendrePage(pdfjs, doc, k + 1);
+        rgba = r.pixels; source = 'pdf.js'; texte = r.texte;
+      }
+      pages.push({rgba, gris: obImage.gris(rgba), source, nbImages, texte, tourne, page: k + 1, ms: Math.round(performance.now() - t1)});
     }
-    catch(e){ rgba = null; }
-  }
-  if(!rgba){
-    const r = await obRendrePdf(octets);
-    rgba = r.pixels; source = 'pdf.js'; texte = r.texte;
-  }
-  return {rgba, gris: obImage.gris(rgba), source, nbImages, texte, tourne, ms: Math.round(performance.now() - t0)};
+  } finally { if(doc) doc.destroy(); }
+  if(!pages.length) throw new Error('aucune page lisible dans le PDF');
+  const total = arbre.length || nb;
+  for(const p of pages) p.nbPages = total;
+  pages.ms = Math.round(performance.now() - t0);
+  return pages;
+}
+// ── Image de la fiche ───────────────────────────────────────────
+// Première page (obPagesDuPdf), les autres en .pages (outils/test-ob.html).
+async function obImageDuPdf(fichier){
+  const pages = await obPagesDuPdf(fichier);
+  return Object.assign(pages[0], {pages, ms: pages.ms});
 }
 // Sens → libellé (null : image prise telle quelle)
 function _obNomSens(sens){

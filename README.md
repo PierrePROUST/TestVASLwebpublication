@@ -32,9 +32,28 @@ jusqu'à l'y trouver (« API » se lit AP1 ; un code d'une seule lettre, qui
 naît aussi d'un texte à l'envers mal lu, ne l'emporte pas sur un sens où les
 mots se lisent). Le message sous la vignette dit ce qui a été fait.
 
-**Étape 1 : orientation.** Avant toute lecture, la fiche est montrée en grand
-dans ce sens : le joueur la tourne d'un quart ou d'un demi-tour si besoin,
-puis « Valider » ; schéma, date, SSR et OB se lisent ensuite
+**Toutes les pages du PDF** sont lues (40 au plus) : chacune est extraite
+par l'arbre des pages du PDF (son propre JPEG, sa rotation), sinon rendue
+par pdf.js. Chaque page est mise à l'endroit et son texte est lu ; elle
+reçoit ensuite un ou plusieurs rôles (`js/ob-pages.js`) :
+
+- **schéma des boards** : la page qui porte « BOARD CONFIGURATION » ;
+- **texte** (date, SSR, entrées) : toutes les pages du scénario retenu ;
+- **OB** : les pages qui portent au moins 3 cases de pions (l'OB d'une page
+  de suite commence juste sous son titre).
+
+Une page sans code de scénario lisible en haut suit le scénario de la page
+précédente. Si le PDF est **ambigu** (plusieurs scénarios, schéma ou section
+« SPECIAL RULES » sur plusieurs pages), la fenêtre **« Pages du PDF à
+retenir »** montre chaque page, avec ce qui y a été reconnu. Le joueur
+choisit alors la page du schéma, les pages du texte et celles de l'OB.
+Le choix proposé est prérempli : le premier scénario, le premier schéma.
+Pour ASL 300 (deux pages), la page 1 donne le schéma et l'OB allemand, la
+page 2 les SSR et l'OB russe et bulgare, sans question au joueur.
+
+**Étape 1 : orientation.** Avant toute lecture, les pages sont montrées en
+grand dans ce sens : le joueur tourne chacune d'un quart ou d'un demi-tour si
+besoin, puis « Valider » ; schéma, date, SSR et OB se lisent ensuite
 dans ce sens. « Arrêter la lecture » laisse la grille à remplir à la main.
 L'étape 2 est la fenêtre « Carte de la fiche à valider » ci-dessous.
 
@@ -165,7 +184,8 @@ celui lu, le compteur restant le même.
 | Fichier | Rôle |
 |---|---|
 | `js/ob-image.js` | Traitements d'image du prototype Python (OpenCV), sans dépendance, au pixel près |
-| `js/ob-pdf.js` | Image de la fiche (JPEG du PDF remis dans le sens de la page, sinon rendu pdf.js), mise à l'endroit (code du scénario en haut) ; bibliothèques chargées à la demande |
+| `js/ob-pdf.js` | Pages du PDF (arbre des pages, flux d'objets ; JPEG de chaque page remis dans son sens, sinon rendu pdf.js), mise à l'endroit (code du scénario en haut) ; bibliothèques chargées à la demande |
+| `js/ob-pages.js` | Rôle de chaque page (schéma, texte, OB), scénarios du PDF et ambiguïtés à soumettre au joueur |
 | `js/ob-ocr.js` | Pool de workers tesseract.js (données eng tessdata_fast 4.1.0, comme le prototype) |
 | `js/ob-lecture.js` | Lecture de l'OB : cases, cadres, nations, squads, leaders, SW, canons, véhicules, quantités |
 | `js/ob-carte.js` | Schéma des boards : cases, numéros, sens, grille |
@@ -176,6 +196,7 @@ celui lu, le compteur restant le même.
 | `outils/ob-donnees.py`, `outils/ob/` | Générateur des données (scripts du prototype, National Capabilities Chart) |
 | `outils/test-ob.html` | Page d'essai locale : ouvre des PDF, montre carte et verdicts, exporte en JSON |
 | `outils/test-decombres.js` | Essais sous Node du Rubble Generation Check (ASL 300, exemple de la feuille TotR) |
+| `outils/test-pages.js` | Essais sous Node des rôles des pages (ASL 300 sur deux pages, PDF à plusieurs scénarios, ambiguïtés) |
 
 Ces fichiers ne sont chargés qu'au premier clic sur « Depuis un PDF… ».
 Les PDF de scénario et les images de fiches sont sous droits (MMP) :

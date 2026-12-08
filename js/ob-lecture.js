@@ -742,21 +742,23 @@ function couleurCadre(rgba, [x, y, w, h]){
   return t.S.length ? n / t.S.length : 0;
 }
 // Cadres d'OB (géométrie seule) : grands rectangles de traits longs, sous
-// les 20 % du haut ; un cadre sans pion n'est pas un OB.
-function cadresOb(g, cases){
+// les 20 % du haut ; un cadre sans pion n'est pas un OB. Sur une page de
+// suite (pas de schéma des boards en haut), l'OB commence sous le titre :
+// suite → seuil à 4 % de la hauteur.
+function cadresOb(g, cases, {suite = false} = {}){
   const W = g.w, H = g.h, L = Math.floor(W / 25);
   let cadres = [];
   for(const c of O.contours(grille(g, L, Math.floor(L / 3)), 'externe'))
-    if(c.w > .55 * W && .05 * H < c.h && c.h < .45 * H && c.y > .2 * H) cadres.push([c.x, c.y, c.w, c.h]);
+    if(c.w > .55 * W && .05 * H < c.h && c.h < .45 * H && c.y > (suite ? .04 : .2) * H) cadres.push([c.x, c.y, c.w, c.h]);
   cadres.sort((a, b) => a[1] - b[1]);
   const dans = (r, b) => b[0] <= r[0] + r[2] / 2 && r[0] + r[2] / 2 <= b[0] + b[2] && b[1] <= r[1] + r[3] / 2 && r[1] + r[3] / 2 <= b[1] + b[3];
   let parCadre = cadres.map(b => cases.filter(r => dans(r, b)));
   const garde = parCadre.map((pc, i) => pc.length ? i : -1).filter(i => i >= 0);
   return {cadres: garde.map(i => cadres[i]), parCadre: garde.map(i => parCadre[i])};
 }
-async function separerOb(rgba, g, cases){
+async function separerOb(rgba, g, cases, {suite = false} = {}){
   const W = g.w, H = g.h;
-  let {cadres, parCadre} = cadresOb(g, cases);
+  let {cadres, parCadre} = cadresOb(g, cases, {suite});
   // nations de la piste des tours : bande au-dessus du premier cadre
   const y1 = cadres.length ? cadres[0][1] : ent(H * .45);
   const bande = O.tranche(g, Math.max(0, y1 - ent(.10 * H)), y1, 0, ent(W * .40));
@@ -919,12 +921,12 @@ async function lireCase(fiche, [x, y, w, h], nat){
 // fiche : {rgba, gris} (obImageDuPdf). options : {separation} pour imposer
 // la séparation des OB ({C, nat_de} comme le prototype), surCase(r) appelé
 // à chaque case lue (ordre d'arrivée), arret() vrai pour arrêter.
-async function lireFiche(fiche, {separation = null, surCase = null, surSeparation = null, avantLecture = null, arret = () => false} = {}){
+async function lireFiche(fiche, {separation = null, surCase = null, surSeparation = null, avantLecture = null, arret = () => false, suite = false} = {}){
   const g = fiche.gris, rgba = fiche.rgba;
   let sep;
   if(separation) sep = {nations_piste: [], cadres: [], C: separation.C, nat_de: separation.nat_de};
   else {
-    sep = await separerOb(rgba, g, casesPions(g));
+    sep = await separerOb(rgba, g, casesPions(g), {suite});
     sep.nat_de = Object.fromEntries(sep.cadres.map(a => [String(a.cadre[1] + a.cadre[3]), a.nation || '?']));
   }
   // nation d'une case : premier cadre dont le bas est sous elle ; le
