@@ -678,6 +678,13 @@ function majEventail(){
   el.setAttribute('aria-label', 'Pions de la pile');
   el.addEventListener('pointerdown', e => e.stopPropagation());
   el.addEventListener('contextmenu', e => e.preventDefault());
+  // Ni sélection de texte ni glisser natif (Firefox surtout) : ils
+  // interrompaient le glissé d'une vignette à la souris (pointercancel),
+  // le pion ne changeait pas de rang. L'éventail est hors de #mapWrap,
+  // qui a déjà cette protection (js/menus.js).
+  const saisie = t => t && t.closest && t.closest('input,textarea,select,[contenteditable="true"]');
+  el.addEventListener('selectstart', e => { if(!saisie(e.target)) e.preventDefault(); });
+  el.addEventListener('dragstart', e => { if(!saisie(e.target)) e.preventDefault(); });
   el.classList.toggle('vertical', _eventailVertical);
   const bande = document.createElement('div');
   bande.className = 'bandeEv';
@@ -834,6 +841,9 @@ function _vignetteEventail(p, k, bande, marque){
   });
   v.addEventListener('pointerdown', e => {
     if(e.button > 0) return;
+    // À la souris, Firefox commence sinon une sélection ou un glisser
+    // natif qui annule le geste ; le clic (case, sélection) reste.
+    if(e.pointerType === 'mouse') e.preventDefault();
     const x0 = e.clientX, y0 = e.clientY;
     // Appui long : le menu de ce pion, en feuille du bas.
     const timer = setTimeout(() => {
