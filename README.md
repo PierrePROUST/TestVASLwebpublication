@@ -45,6 +45,17 @@ hexrangées entières. Les aplats rouges marquent d'ordinaire la partie hors
 jeu ; quand le sens des numéros ne s'accorde avec la légende que si le
 rouge est la partie jouable (ASL 137), ils sont lus ainsi.
 
+**Numéro de board illisible ou mal lu.** Un numéro posé dans l'aplat rouge
+(ASL 238 : petit « 3 » couché) est relu sur une image où l'aplat devient
+blanc. S'il reste illisible, ou si le board lu manque à la liste VASL, la
+case reste vide dans la grille ; la section 1 de la fenêtre « Carte de la
+fiche » montre alors, case par case, la découpe du schéma, ce qui a été lu
+et le board de la grille, avec les numéros proposés par l'OCR (même peu
+sûrs), un champ (liste VASL) et « retourné » (pré-coché d'après la légende
+« Only hexrows A-P are playable »). « Poser » / « Corriger » met le board
+dans la grille, recadré d'après la fiche ; les bouts de carte hors carte,
+les overlays du scénario et la miniature suivent.
+
 **Bouts de carte hors carte.** Quand la fiche fait entrer des unités par un
 bord de la carte, la grille reçoit de quoi les poser en attendant leur tour
 (`js/ob-horscarte.js`) :

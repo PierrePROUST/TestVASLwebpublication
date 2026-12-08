@@ -49,6 +49,15 @@ function grisSansRouge(rgba, g, rouge = masqueRouge(rgba)){
   for(let i = 0; i < d.length; i++) if(rouge.m[i]) d[i] = rouge.V[i];
   return {w: g.w, h: g.h, d};
 }
+// Variante pour relire un numéro posé dans l'aplat : l'aplat éclairci
+// reste plus sombre que le papier, et le seuil d'Otsu, entre papier et
+// aplat, y noie un petit numéro (ASL 238 : « 3 » couché dans le rouge).
+// Ici un pixel rouge clair devient blanc ; l'encre reste sombre.
+function grisRougeBlanc(rgba, g, rouge = masqueRouge(rgba)){
+  const d = g.d.slice();
+  for(let i = 0; i < d.length; i++) if(rouge.m[i]) d[i] = rouge.V[i] > 140 ? 255 : rouge.V[i];
+  return {w: g.w, h: g.h, d};
+}
 
 // Partie en jeu d'une case, en fractions de la case sur la page (u de
 // gauche à droite, v de haut en bas) : on retire, depuis chaque bord, les
@@ -181,7 +190,15 @@ async function lectures(images, psm, seuil = 60){
   });
   return out;
 }
-async function numeroCase(g, [x, y, w, h]){
+// g2 : la case relue sur une autre image (aplat rouge blanchi) quand
+// rien n'a été lu sur g.
+async function numeroCase(g, cas, g2 = null){
+  const r = await _numeroCase(g, cas);
+  if(r.candidats.length || !g2) return r;
+  const r2 = await _numeroCase(g2, cas);
+  return r2.candidats.length ? Object.assign(r2, {mode: r2.mode + ' (aplat blanchi)'}) : r;
+}
+async function _numeroCase(g, [x, y, w, h]){
   const crop = O.tranche(g, y + 4, y + h - 4, x + 4, x + w - 4);
   const de = (base, k, ox, oy, psm) => ROTS.map(([ang, rot]) => ({ang, rot, kx: k, bw: base.w, bh: base.h, ox, oy, psm,
     im: O.redimensionner(rot ? O.pivoter(base, rot) : base, k, k, k === 2 ? 'lineaire' : 'cubique')}));
@@ -244,6 +261,17 @@ function groupes(cases, W){
   cases.forEach((c, i) => { const r = racine(i); if(!m.has(r)) m.set(r, []); m.get(r).push(i); });
   return [...m.values()];
 }
+// Numéros proposés pour une case, toutes lectures confondues (même celles
+// que la place ou le sens contredisent), du plus sûr au moins sûr.
+// → [{board, nom, conf}]
+function propositions(candidats){
+  const m = new Map();
+  for(const x of candidats || []){
+    const k = String(+x.board);
+    if(!m.has(k) || m.get(k).conf < x.conf) m.set(k, {board: k, nom: nomBoard(k), conf: Math.round(x.conf)});
+  }
+  return [...m.values()].sort((a, b) => b.conf - a.conf);
+}
 // Valeurs regroupées : indice de groupe pour chaque valeur (écart > seuil).
 function rangs(vals, seuil){
   const ordre = vals.map((v, i) => [v, i]).sort((a, b) => a[0] - b[0]);
@@ -262,7 +290,8 @@ async function lireSchema(fiche, {limiteY = null} = {}){
   const g0 = fiche.gris, rouge = masqueRouge(fiche.rgba), g = grisSansRouge(fiche.rgba, g0, rouge);
   let cand = casesSchema(g);
   if(limiteY !== null) cand = cand.filter(c => c[1] + c[3] <= limiteY);
-  const lus = await Promise.all(cand.map(c => numeroCase(g, c)));
+  const gBlanc = grisRougeBlanc(fiche.rgba, g0, rouge);
+  const lus = await Promise.all(cand.map(c => numeroCase(g, c, gBlanc)));
   const cases = cand.map((cas, i) => ({cas, lus: lus[i]}));
   if(!cases.length) return {cases, boards: [], vides: [], nx: 0, ny: 0, vertical: false};
   const vertical = cases.filter(c => c.cas[3] > c.cas[2]).length > cases.length / 2;
@@ -297,7 +326,8 @@ async function lireSchema(fiche, {limiteY = null} = {}){
   const cols = rangs(pts.map(p => p[0]), med(larg) / 2), rows = rangs(pts.map(p => p[1]), med(haut) / 2);
   const boards = [], vides = [];
   sch.forEach((c, i) => {
-    const place = {col: cols[i], row: rows[i], cas: c.cas, enJeu: zoneEnJeu(rouge.m, g.w, c.cas)};
+    const place = {col: cols[i], row: rows[i], cas: c.cas, enJeu: zoneEnJeu(rouge.m, g.w, c.cas),
+                   propositions: propositions(c.lus.candidats)};
     if(!c.board){ vides.push(place); return; }
     boards.push(Object.assign(place, {nom: nomBoard(c.board), numero: c.board, reversed: c.sens === 'retourné', sens: c.sens, angle: c.angle, conf: c.conf, mode: c.mode}));
   });
@@ -307,7 +337,7 @@ async function lireSchema(fiche, {limiteY = null} = {}){
   // légende sous le schéma. Une légende sans board (« Only hexrows A-P
   // are playable ») vaut pour tous.
   let rougeEnJeu = false;
-  if(boards.some(b => b.enJeu)){
+  if(boards.concat(vides).some(b => b.enJeu)){
     const nomme = ps => ps.has('*') || boards.some(b => ps.has(b.nom));
     let plages = plagesEnJeu(fiche.texte);
     if(!nomme(plages)) plages = plagesEnJeu(await legende(g, sch.map(c => c.cas)));
@@ -330,6 +360,15 @@ async function lireSchema(fiche, {limiteY = null} = {}){
       if(s !== b.sens) b.corrige = b.sens;
       b.sens = s; b.reversed = s === 'retourné';
       b.plage = rangeesGardees(p);
+    }
+    // Case non lue : la légende pour tous les boards (« Only hexrows A-P
+    // are playable ») propose son sens et son recadrage, pour le board que
+    // le joueur y mettra.
+    const tous = plages.get('*');
+    if(tous) for(const v of vides){
+      const s = sensParPlage(v.enJeu, tous, vertical);
+      if(!s) continue;
+      Object.assign(v, {legende: tous.texte, sens: s, reversed: s === 'retourné', plage: rangeesGardees(tous)});
     }
   }
   const nx = Math.max(...cols) + 1, ny = Math.max(...rows) + 1;
@@ -472,6 +511,6 @@ const idEntreeSso = nom => {
   return m ? m[1].replace(/^0+(?=\d)/, '') : null;
 };
 
-return {lireSchema, recadrageLu, rangeesGardees, numeroScenario, idEntreeSso, nomBoard, _interne: {plagesEnJeu, sensParPlage, inverserZone, rangeesGardees, casesSchema, numeroCase, grisSansRouge, masqueRouge, zoneEnJeu}};
+return {lireSchema, recadrageLu, rangeesGardees, numeroScenario, idEntreeSso, nomBoard, _interne: {grisRougeBlanc, propositions, plagesEnJeu, sensParPlage, inverserZone, rangeesGardees, casesSchema, numeroCase, grisSansRouge, masqueRouge, zoneEnJeu}};
 })();
 if(typeof module === 'object' && module.exports) module.exports = obCarte;
