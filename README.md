@@ -75,6 +75,25 @@ sûrs), un champ (liste VASL) et « retourné » (pré-coché d'après la légen
 dans la grille, recadré d'après la fiche ; les bouts de carte hors carte,
 les overlays du scénario et la miniature suivent.
 
+**Place des boards.** Le schéma peut être lu dans le mauvais sens ou mal
+rangé : ASL 301 dessine les demi-boards 16a et 18a couchés, l'un au-dessus
+de l'autre, alors qu'ils sont debout dans VASL et vont côte à côte. La
+section 1 de la fenêtre « Carte de la fiche » montre la **disposition** de
+la grille en vignettes (`js/ob-disposition.js`), avec une colonne et une
+rangée libres :
+
+- cliquer un board, puis sa nouvelle place : un autre board, et les deux
+  s'échangent ; une place libre « · », et il s'y déplace ;
+- **↺ Pivoter** / **↻ Pivoter** tourne toute la disposition d'un quart de
+  tour (ce qui est en haut passe à gauche / à droite) ; le sens de chaque
+  board se règle ensuite avec « retourné » ;
+- un avis propose le quart de tour quand les boards posés sont debout dans
+  VASL (demi-boards) alors que les cases du schéma sont couchées.
+
+Chaque board garde son sens, son recadrage et ses SSR ; les cases du
+schéma suivent leur board, les bouts de carte hors carte sont refaits, et
+un bord seulement nommé (« north edge ») suit le quart de tour.
+
 **Bouts de carte hors carte.** Quand la fiche fait entrer des unités par un
 bord de la carte, la grille reçoit de quoi les poser en attendant leur tour
 (`js/ob-horscarte.js`) :
@@ -189,6 +208,7 @@ celui lu, le compteur restant le même.
 | `js/ob-ocr.js` | Pool de workers tesseract.js (données eng tessdata_fast 4.1.0, comme le prototype) |
 | `js/ob-lecture.js` | Lecture de l'OB : cases, cadres, nations, squads, leaders, SW, canons, véhicules, quantités |
 | `js/ob-carte.js` | Schéma des boards : cases, numéros, sens, grille |
+| `js/ob-disposition.js` | Place des boards les uns par rapport aux autres : échange, quart de tour, avis pour les demi-boards |
 | `js/ob-ssr.js` | Date et SSR de la fiche : texte lu, règles de terrain et overlays reconnus, renvois aux SSR de module, portée du Rubble Generation Check |
 | `js/ob-decombres.js` | Rubble Generation Check (SSR TotR4.3) : bâtiments visés sur la carte LOS, DR, chutes de décombres, pions à poser |
 | `js/ob-panneau.js` | Le bouton du dialogue des boards et le panneau « OB du scénario » |
@@ -197,6 +217,7 @@ celui lu, le compteur restant le même.
 | `outils/test-ob.html` | Page d'essai locale : ouvre des PDF, montre carte et verdicts, exporte en JSON |
 | `outils/test-decombres.js` | Essais sous Node du Rubble Generation Check (ASL 300, exemple de la feuille TotR) |
 | `outils/test-pages.js` | Essais sous Node des rôles des pages (ASL 300 sur deux pages, PDF à plusieurs scénarios, ambiguïtés) |
+| `outils/test-disposition.js` | Essais sous Node de la disposition des boards (ASL 301 : 16a et 18a empilés sur la fiche, côte à côte dans VASL) |
 
 Ces fichiers ne sont chargés qu'au premier clic sur « Depuis un PDF… ».
 Les PDF de scénario et les images de fiches sont sous droits (MMP) :
