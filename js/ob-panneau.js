@@ -79,6 +79,7 @@ async function obDepuisPdf(fichier){
   try { carte = await obCarte.lireSchema(fiche, {limiteY: cad.cadres.length ? cad.cadres[0][1] : null}); }
   catch(e){ if(e && e.message === OB_ARRET) return; }
   if(_bp !== bp || _ob !== ob) return;
+  ob.carte = carte;
   const msgs = sensMsgs.concat(await _obPoserCarte(carte));
   if(_bp !== bp || _ob !== ob) return;
   etat(msgs.concat('date et SSR du scénario…').join(' · '));
@@ -205,7 +206,8 @@ function _obVignettePdf(bp, fiche){
   box.hidden = false;
 }
 
-// Grille : boards lus posés, cases non lues laissées vides et signalées.
+// Grille : boards lus posés, cases non lues laissées vides et signalées
+// (à choisir dans « Carte de la fiche », section 1).
 async function _obPoserCarte(carte){
   if(!carte || (!carte.boards.length && !carte.vides.length))
     return ['schéma des boards non lu : la grille se remplit à la main'];
@@ -214,34 +216,12 @@ async function _obPoserCarte(carte){
   if(!_bp) return [];
   const msgs = [], boards = [], vides = carte.vides.slice();
   for(const b of carte.boards){
-    if(connus && !connus.has(b.nom)){ vides.push(b); msgs.push(`board ${b.numero} lu, absent de la liste VASL : à choisir`); continue; }
-    const nb = Object.assign(_boardNeuf(b.nom), {col: b.col, row: b.row, reversed: b.reversed});
-    boards.push(nb);
+    if(connus && !connus.has(b.nom)){ b.absent = true; vides.push(b); msgs.push(`board ${b.numero} lu, absent de la liste VASL : à choisir dans « Carte de la fiche »`); continue; }
     if(b.legende) msgs.push(`board ${b.numero} ${b.reversed ? 'retourné' : 'à l’endroit'} d'après la légende (${b.legende})`);
     else if(b.sens === 'incertain') msgs.push(`board ${b.numero} : sens incertain, à vérifier`);
-    // Zone hors jeu (aplat rouge du schéma) : le board est recadré comme
-    // par « Crop boards », à vérifier là si la lecture est approximative.
-    if(b.enJeu){
-      try {
-        const g = await chargerGeoBoard(b.nom);
-        let r = obCarte.recadrageLu(b.enJeu, g, {vertical: carte.vertical, reversed: b.reversed});
-        // Hexrangées nommées par la légende (« Only hexrows A-P… ») : elles
-        // priment sur la mesure de l'aplat, et sont entières.
-        if(b.plage){
-          const dernier = (g.cols || 33) - 1;
-          r = Object.assign({coord1: '', coord2: ''}, r || {}, {
-            row1: b.plage.de > 0 ? hexrow(b.plage.de).toLowerCase() : '',
-            row2: b.plage.a !== null && b.plage.a < dernier ? hexrow(b.plage.a).toLowerCase() : '',
-            plein: true});
-        }
-        if(r && cropBoard(nb, r.row1, r.row2, r.coord1, r.coord2, r.plein)){
-          const de = (a, z) => (a || z) ? `${(a || '…').toUpperCase()}–${(z || '…').toUpperCase()}` : '';
-          msgs.push(`board ${b.numero} recadré : ` + [de(r.row1, r.row2) && 'hexrangées ' + de(r.row1, r.row2),
-            de(r.coord1, r.coord2) && 'coordonnées ' + de(r.coord1, r.coord2)].filter(Boolean).join(', ')
-            + ' (Crop boards pour corriger)');
-        }
-      } catch(e){ msgs.push(`board ${b.numero} : zone hors jeu non appliquée (${e.message})`); }
-    }
+    const r = await _obBoardDeFiche(b.nom, b, carte);
+    boards.push(r.nb);
+    msgs.push(...r.msgs);
   }
   if(carte.rougeEnJeu) msgs.push('aplats rouges du schéma lus comme la partie en jeu (d’après la légende et le sens des numéros)');
   _bpPoserBoards(boards);
@@ -249,7 +229,85 @@ async function _obPoserCarte(carte){
   while(_bp.ny < carte.ny) _bpAjouterLigne();
   _bpRendre();
   msgs.unshift(`${boards.length} board${boards.length > 1 ? 's' : ''} lu${boards.length > 1 ? 's' : ''} sur la fiche`);
-  for(const v of vides) if(!v.numero) msgs.push(`board de la case ${v.col + 1},${v.row + 1} illisible : à choisir`);
+  for(const v of vides) if(!v.numero) msgs.push(`board de la case ${v.col + 1},${v.row + 1} illisible : à choisir dans « Carte de la fiche »`);
+  return msgs;
+}
+// Board nommé nom pour une case du schéma (place : col, row, reversed,
+// enJeu, plage) : posé à sa place, retourné ou non, recadré d'après la
+// zone en jeu de la case (aplat rouge), ou les hexrangées de la légende,
+// qui priment et sont entières. → {nb, msgs}
+async function _obBoardDeFiche(nom, place, carte){
+  const nb = Object.assign(_boardNeuf(nom), {col: place.col, row: place.row, reversed: !!place.reversed});
+  const msgs = [];
+  if(!place.enJeu && !place.plage) return {nb, msgs};
+  try {
+    const g = await chargerGeoBoard(nom);
+    let r = place.enJeu ? obCarte.recadrageLu(place.enJeu, g, {vertical: !!(carte && carte.vertical), reversed: nb.reversed}) : null;
+    if(place.plage){
+      const dernier = (g.cols || 33) - 1;
+      r = Object.assign({coord1: '', coord2: ''}, r || {}, {
+        row1: place.plage.de > 0 ? hexrow(place.plage.de).toLowerCase() : '',
+        row2: place.plage.a !== null && place.plage.a < dernier ? hexrow(place.plage.a).toLowerCase() : '',
+        plein: true});
+    }
+    if(r && cropBoard(nb, r.row1, r.row2, r.coord1, r.coord2, r.plein)){
+      const de = (a, z) => (a || z) ? `${(a || '…').toUpperCase()}–${(z || '…').toUpperCase()}` : '';
+      msgs.push(`board ${nom} recadré : ` + [de(r.row1, r.row2) && 'hexrangées ' + de(r.row1, r.row2),
+        de(r.coord1, r.coord2) && 'coordonnées ' + de(r.coord1, r.coord2)].filter(Boolean).join(', ')
+        + ' (Crop boards pour corriger)');
+    }
+  } catch(e){ msgs.push(`board ${nom} : zone hors jeu non appliquée (${e.message})`); }
+  return {nb, msgs};
+}
+
+// ── Correction d'un board de la fiche ───────────────────────────
+// Cases du schéma, dans l'ordre de la grille : boards lus et cases non
+// lues (ou d'un board absent de la liste VASL).
+function _obPlacesFiche(ob){
+  const c = ob && ob.carte;
+  if(!c) return [];
+  return c.boards.filter(b => !b.absent).concat(c.vides).sort((a, b) => a.row - b.row || a.col - b.col);
+}
+// Board choisi (ou corrigé) par le joueur pour une case du schéma : posé
+// dans la grille à la place de la case, retourné ou non, recadré d'après
+// la fiche. nom vide : la case est vidée. Les bouts de carte hors carte
+// sont refaits d'après la nouvelle grille (sauf s'ils ont été retirés), les overlays du scénario
+// (SSRControls) recherchés sur les boards posés. → messages
+async function _obCorrigerBoard(ob, place, nom, reversed){
+  if(!_bp || _ob !== ob) return [];
+  const avait = _obRetirerHorsCarte();
+  while(_bp.nx <= place.col) _bpAjouterColonne();
+  while(_bp.ny <= place.row) _bpAjouterLigne();
+  const c = _bp.cases[place.col + _bp.nx * place.row];
+  let msgs = [];
+  if(nom){
+    const r = await _obBoardDeFiche(nom, Object.assign({}, place, {reversed}), ob.carte);
+    if(!_bp || _ob !== ob) return [];
+    _bpOublierCase(c);
+    _bpPoser(c, r.nb);
+    msgs = [`case ${place.col + 1},${place.row + 1} : board ${nom}${reversed ? ' retourné' : ''} posé`, ...r.msgs];
+  } else {
+    _bpOublierCase(c);
+    _bpPoser(c, null);
+    msgs = [`case ${place.col + 1},${place.row + 1} vidée`];
+  }
+  _bpRemplirListe(c);
+  place.choix = {nom, reversed};
+  _bpRendre();
+  // Bouts de carte hors carte refaits d'après la nouvelle grille, sauf
+  // si le joueur les a retirés (bouton « Retirer hors carte »).
+  if(avait || !ob.horsCarteRetire) msgs.push(...await _obHorsCarte(ob));
+  if(!_bp || _ob !== ob) return msgs;
+  // La proposition suit la grille : overlays du scénario des boards posés,
+  // overlays des SSR sans board quand il n'y en a qu'un.
+  const p = ob.prop;
+  if(p && !p.appliquee && !p.ignoree){
+    const n = await _obProposition(ob);
+    p.sso = n.sso;
+    const noms = _bpBoardsControles().filter(b => !b.horsCarte).map(b => b.name);
+    if(noms.length === 1) for(const o of p.overlays) if(!o.board) o.board = noms[0];
+    _obMajBoutonCarte();
+  }
   return msgs;
 }
 
@@ -371,7 +429,8 @@ function _obMajBoutonHorsCarte(){
 async function obBasculerHorsCarte(){
   const ob = _ob;
   if(!_bp || !ob) return;
-  if(_obRetirerHorsCarte()){ _obMajBoutonHorsCarte(); _bpEtat('bouts de carte hors carte retirés'); return; }
+  if(_obRetirerHorsCarte()){ ob.horsCarteRetire = true; _obMajBoutonHorsCarte(); _bpEtat('bouts de carte hors carte retirés'); return; }
+  ob.horsCarteRetire = false;
   const msgs = await _obHorsCarte(ob);
   if(_bp) _bpEtat(msgs.length ? msgs.join(' · ') : 'aucune entrée par un bord de la carte trouvée sur la fiche');
 }
@@ -693,8 +752,8 @@ function _obOuvrirCarteFiche(){
   };
   actualiser.onclick = dessinerMini;
   section('1. Boards et zone en jeu', mini,
-    el('div', {className: 'ocDoux', textContent: 'À comparer au schéma de la fiche : numéros, place, sens des boards. En rouge transparent : la partie hors jeu (Crop boards). À corriger dans la grille, puis « Actualiser ».'}),
-    actualiser);
+    el('div', {className: 'ocDoux', textContent: 'À comparer au schéma de la fiche : numéros, place, sens des boards. En rouge transparent : la partie hors jeu (Crop boards). Un board mal lu ou illisible se choisit ci-dessous ; le reste se corrige dans la grille, puis « Actualiser ».'}),
+    actualiser, _obChoixBoards(ob, {el, fige, etat, rouvrir: () => { obFermerCarteFiche(); _obOuvrirCarteFiche(); }}));
   w._dessinerMini = dessinerMini;
 
   // Date
@@ -781,6 +840,78 @@ function _obOuvrirCarteFiche(){
     _obNotePdf(msgs.length ? msgs : ['carte de la fiche : rien à appliquer']);
   };
   setTimeout(() => { if(_profil === 'pc') q('appliquer').focus(); dessinerMini(); }, 0);
+}
+// Cases du schéma de la fiche, une ligne chacune : la découpe de la case,
+// ce qui y a été lu, et le board à y mettre — numéros lus proposés
+// (boutons), ou tout board de la liste VASL (champ et liste) — avec son
+// sens. Une case illisible est signalée et attend un choix ; « Poser »
+// met le board dans la grille (_obCorrigerBoard) et redessine la fenêtre.
+function _obChoixBoards(ob, {el, fige, etat, rouvrir}){
+  const places = _obPlacesFiche(ob), box = el('div', {className: 'ocBoards'});
+  if(!places.length) return box;
+  const fiche = ob.fiche;
+  const nomsVasl = (_bp && _bp.liste || []).map(nomDuLibelle);
+  const dl = el('datalist', {id: 'ocBoardsVasl'});
+  for(const n of [...new Set(nomsVasl)]) dl.append(el('option', {value: n}));
+  box.append(dl);
+  const normaliser = t => { t = String(t || '').trim(); return /^\d{1,2}$/.test(t) ? obCarte.nomBoard(t) : t; };
+  for(const pl of places){
+    // board dans la grille à la place de la case (hors carte retiré)
+    const dec = _bp && _bp.horsCarte ? _bp.horsCarte.decalage : {col: 0, row: 0};
+    const cg = _bp && _bp.cases[pl.col + dec.col + (_bp.nx) * (pl.row + dec.row)];
+    const dansGrille = cg && cg.board && !cg.board.horsCarte ? cg.board : null;
+    const illisible = !pl.numero, absent = !!pl.absent;
+    const lig = el('div', {className: 'ocBoard' + (illisible || absent ? ' ocIllisible' : '')});
+    // Découpe de la case sur la fiche
+    const [x, y, w, h] = pl.cas, k = Math.min(1, 150 / w, 60 / h) * 1.5;
+    const src = document.createElement('canvas');
+    src.width = w; src.height = h;
+    const d = new Uint8ClampedArray(w * h * 4);
+    for(let j = 0; j < h; j++) d.set(fiche.rgba.d.subarray(((y + j) * fiche.rgba.w + x) * 4, ((y + j) * fiche.rgba.w + x + w) * 4), j * w * 4);
+    src.getContext('2d').putImageData(new ImageData(d, w, h), 0, 0);
+    const cv = el('canvas', {className: 'ocDecoupe', width: Math.round(w * k), height: Math.round(h * k), title: 'Case du schéma de la fiche'});
+    cv.getContext('2d').drawImage(src, 0, 0, cv.width, cv.height);
+    // Ce qui a été lu
+    const lu = illisible ? 'numéro illisible'
+      : `lu « ${pl.numero} »${pl.conf ? ` (${Math.round(pl.conf)} %)` : ''}${absent ? ', absent de la liste VASL' : ''}`;
+    const sens = pl.legende ? `${pl.reversed ? 'retourné' : 'à l’endroit'} d’après la légende (${pl.legende})`
+      : pl.sens === 'incertain' ? 'sens incertain' : pl.sens ? (pl.reversed ? 'retourné' : 'à l’endroit') : '';
+    const info = el('div', {className: 'ocBoardInfo'},
+      el('div', {textContent: `Case ${pl.col + 1},${pl.row + 1} : ${lu}`, className: illisible || absent ? 'ocAlerte' : ''}),
+      sens ? el('div', {className: 'ocDoux', textContent: sens}) : '',
+      el('div', {className: 'ocDoux', textContent: dansGrille ? `Dans la grille : ${dansGrille.name}${dansGrille.reversed ? ' (retourné)' : ''}` : 'Dans la grille : case vide'}));
+    // Choix
+    const champ = el('input', {value: dansGrille ? dansGrille.name : (pl.propositions && pl.propositions[0] ? pl.propositions[0].nom : ''),
+      placeholder: 'board', disabled: fige(), autocomplete: 'off', spellcheck: false});
+    champ.setAttribute('list', 'ocBoardsVasl');
+    champ.setAttribute('aria-label', `Board de la case ${pl.col + 1},${pl.row + 1}`);
+    champ.style.width = '5em';
+    const ret = el('input', {type: 'checkbox', checked: dansGrille ? !!dansGrille.reversed : !!pl.reversed, disabled: fige()});
+    const poser = el('button', {type: 'button', textContent: dansGrille ? 'Corriger' : 'Poser', disabled: fige(),
+      title: 'Mettre ce board dans la grille, à la place de la case, recadré d’après la fiche'});
+    const props = (pl.propositions || []).filter(x => !dansGrille || x.nom !== dansGrille.name).map(x =>
+      el('button', {type: 'button', className: 'ocPropo', textContent: x.nom, disabled: fige(),
+        title: `Lu « ${x.board} » à ${x.conf} %`, onclick: () => { champ.value = x.nom; champ.focus(); }}));
+    poser.onclick = async () => {
+      const nom = normaliser(champ.value);
+      if(nom && nomsVasl.length && !nomsVasl.includes(nom)){ etat(`⚠️ board « ${nom} » absent de la liste VASL`); champ.focus(); return; }
+      poser.disabled = true;
+      etat(nom ? `Board ${nom} en cours de pose…` : 'Case vidée…');
+      try {
+        const msgs = await _obCorrigerBoard(ob, pl, nom, ret.checked);
+        _obNotePdf(msgs);
+        rouvrir();
+        if(_obFc) _obFc.w.querySelector('.ocEtat').replaceChildren(...msgs.map(t => el('div', {textContent: t})));
+      } catch(e){ etat('⚠️ ' + e.message); poser.disabled = false; }
+    };
+    champ.addEventListener('keydown', e => { if(e.key === 'Enter'){ e.preventDefault(); poser.click(); } });
+    const choix = el('div', {className: 'ocBoardChoix'},
+      ...(props.length ? [el('span', {className: 'ocDoux', textContent: 'Proposé : '}), ...props] : []),
+      champ, el('label', {className: 'coche'}, ret, el('span', {textContent: 'retourné'})), poser);
+    lig.append(cv, info, choix);
+    box.append(lig);
+  }
+  return box;
 }
 // Messages ajoutés sous la vignette de la fiche.
 function _obNotePdf(msgs){

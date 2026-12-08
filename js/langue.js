@@ -291,7 +291,9 @@ const EN = {
   'Fichier de log': 'Logfile', 'Oui': 'Yes', 'Non': 'No', 'Ne plus demander': 'Don\'t ask again',
   // Lancer IFT (affichage tactile)
   'Lancer IFT': 'IFT attack', 'Modificateur DR': 'DR modifier',
-  'Valider': 'Roll', 'Relancer': 'Roll again'
+  'Relancer': 'Roll again',
+  // Bouton de validation des fenêtres (le lanceur IFT a son « Roll », js/ift.js)
+  'Valider': 'OK'
 };
 
 // Libellés à trous : « {} » prend n'importe quel texte, lui-même traduit.

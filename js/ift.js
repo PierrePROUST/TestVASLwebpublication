@@ -13,6 +13,9 @@
 // l'attaque de mine A-T (orange) dans la case du DR final.
 // Au PC, et au raccourci Ctrl+Maj+I, IFT reste un simple jet.
 // ═══════════════════════════════════════════════════════════════
+// Bouton du lanceur : « Valider » en français, « Roll » en anglais (le
+// « Valider » des autres fenêtres se traduit « OK », js/langue.js).
+const _iftLibValider = () => LANGUE === 'fr' ? 'Valider' : 'Roll';
 const IFT_COLS = [
   {fp: '1', mm: '20'}, {fp: '2', mm: '30'}, {fp: '4', mm: '37'}, {fp: '6', mm: '50'},
   {fp: '8', mm: '60'}, {fp: '12', mm: '70'}, {fp: '16', mm: '80'}, {fp: '20', mm: '100'},
@@ -125,11 +128,11 @@ function ouvrirIFT(){
     + '<label><input type="checkbox" name="green"> Green</label></div>'
     + '<div class="iftRes">—</div>'
     + '<div class="iftBoutons"><button type="button" class="fermer">Fermer</button>'
-    + '<button type="button" class="valider">Valider</button></div>';
+    + `<button type="button" class="valider">${_iftLibValider()}</button></div>`;
   h.corps.appendChild(c);
   const res = c.querySelector('.iftRes'), valider = c.querySelector('.valider');
   // Changer un réglage après un jet prépare le jet suivant.
-  const pret = () => { valider.textContent = T('Valider'); };
+  const pret = () => { valider.textContent = _iftLibValider(); };
   const [bFP, bMod] = c.querySelectorAll('.iftBoite');
   const rFP = _iftRoue(IFT_COLS.map(x => `${x.fp}<small>/${x.mm}</small>`), _ift.col,
                        i => { _ift.col = i; pret(); });
