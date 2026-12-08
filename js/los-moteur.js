@@ -3401,8 +3401,15 @@ async function construireCarteLOS(boards, terrainsXML, archiveDe, opts = {}){
   // (bordure hors carte, ex. HTB : A1 à 225, 225 → A1x = 0, A1y = hh/2
   // comme le chemin géo de ASLMap.buildVASLMap).
   const mx = ((xmin % hw) + hw) % hw, my = ((ymin % hh) + hh) % hh;
-  let A1x = mx < hw/4 ? 0 : hw/2;
-  let A1y = my < hh/4 ? 0 : hh/2;
+  // Phase arrondie au plus proche, modulo le pas : un centre à y = -1
+  // (bande hors carte recadrée) est en phase 0, pas d'un demi-hexagone.
+  let A1x = mx < hw/4 || mx > hw*3/4 ? 0 : hw/2;
+  let A1y = my < hh/4 || my > hh*3/4 ? 0 : hh/2;
+  // La phase verticale mesurée est celle de la colonne de xmin ; A1y est
+  // celle des colonnes paires de la grille, les impaires ayant l'autre.
+  // Board du coin décalé d'un nombre impair de colonnes (bandes hors
+  // carte ajoutées à gauche, ex. 197 px = 3,5 colonnes) : A1y inversé.
+  if(Math.round((xmin - A1x) / hw) % 2) A1y = A1y === 0 ? hh/2 : 0;
   // Cartes HASL non standard (ASLMap.buildVASLMapforNonStandardBoards) :
   // A1 garde le décalage de BoardMetadata.xml tant que le bord gauche
   // n'est pas recadré (sinon 0 ou un demi-hexagone, comme ci-dessus).
