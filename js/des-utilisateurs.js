@@ -660,6 +660,12 @@ function _numeroSerie(){
 
 function lancerDR(cat){
   const c = _d6(), b = _d6();
+  return publierDR(cat, c, b);
+}
+// Publie un DR dont les dés sont déjà tirés (_d6) : statistiques, chat,
+// log et réseau, comme lancerDR. Sert à montrer un jet au moment voulu
+// (Rubble Generation Check : un Flare sur l'hexagone, puis son DR).
+function publierDR(cat, c, b){
   _ajouterStat('D2_Total', c + b); _ajouterStat('D2_' + cat, c + b);
   const msg = `*** (${cat} DR) ${c},${b} ***   <${joueur()}>      ${_special(c + b)}`
             + `[${_surTotal('D2_Total', c + b)}   avg   ${_moy('D2_' + cat)} (${_moy('D2_Total')})]`

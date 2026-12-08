@@ -1728,8 +1728,9 @@ function _obVignette(c, k){
 // Après Ok des boards, avant la mise en place : la carte LOS donne les
 // bâtiments visés par la SSR (cochés, à corriger) ; « Lancer les DR »
 // lance chaque DR avec les dés de l'application (au chat, au log et en
-// réseau : l'adversaire voit les mêmes jets), enchaîne les chutes de
-// décombres, puis propose les pions (Stone Rubble, Wood Rubble, Debris) ;
+// réseau : l'adversaire voit les mêmes jets), un Flare sur l'hexagone
+// testé à chaque DR, enchaîne les chutes de décombres, puis propose les
+// pions (Stone Rubble, Wood Rubble, Debris) ;
 // « Poser les pions » les pose au fond de leur hexagone.
 const _obLibPortee = r => {
   const ou = r.hexes.length ? `du bâtiment ${r.hexes.map(h => (h.board || '') + h.hex).join(', ')}`
@@ -1824,7 +1825,7 @@ async function _obOuvrirDecombres(suite){
       corps.append(el('p', {className: 'fnote', textContent: 'Un DR par hexagone coché : Final DR ≥ 9 (+1 bois) → décombres ; un hexagone à étages fait aussitôt un DR de chute (dé coloré +1 par niveau : 5-6 Debris dans les routes et vergers adjacents, ≥ 7 décombres qui tombent du côté du dé blanc, 1 = nord). Les bâtiments d’un seul hexagone sont décochés quand la fiche ne vise que les bâtiments de plusieurs hexagones.'}));
       etat(`${nbHex} hexagone(s) à contrôler, avant toute mise en place.`);
       q('lancer').hidden = false;
-      q('lancer').disabled = !nbHex;
+      q('lancer').disabled = !nbHex || !!d.enCours;
       q('poser').hidden = true;
       return;
     }
@@ -1851,23 +1852,41 @@ async function _obOuvrirDecombres(suite){
     q('suite').textContent = d.poses ? 'Continuer' : 'Plus tard';
   };
 
-  q('lancer').onclick = () => {
-    if(d.resultat) return;
+  // Les dés sont tirés d'abord (le déroulé en dépend : chutes en chaîne),
+  // puis montrés pas à pas : pour chaque DR, un Flare sur l'hexagone
+  // testé, le jet au chat, la ligne du récit, et le temps du Flare.
+  q('lancer').onclick = async () => {
+    if(d.resultat || d.enCours) return;
     const deja = _obDecombresPoses(m);
     const coches = d.groupes.flatMap(g => g.liste.filter(b => b.coche));
     if(!coches.length) return;
-    rapport(`Rubble Generation Check (${(obDecombres.MODULES[d.groupes[0].r.portee.module] || {}).regle || 'TotR4.3'}) : ${coches.reduce((t, b) => t + b.hexes.length, 0)} hexagone(s), bâtiments ${coches.map(b => b.nom).join(' ; ')}`);
+    d.enCours = true;
+    q('lancer').disabled = true;
+    for(const c of corps.querySelectorAll('input')) c.disabled = true;
     const etapes = [], poses = new Map();
     let drs = 0;
     for(const g of d.groupes){
-      const r = obDecombres.derouler(m, g.liste, cat => { const x = lancerDR(cat); return {c: x.c, b: x.b}; },
+      const r = obDecombres.derouler(m, g.liste, () => ({c: _d6(), b: _d6()}),
         {module: g.r.portee.module, dejaPose: k => (poses.get(k) || {}).type || deja.get(k) || null});
       etapes.push(...r.etapes); drs += r.drs;
       for(const p of r.poses) poses.set(p.cle, p);
     }
-    for(const e of etapes) rapport(`${'  '.repeat(e.niveau)}${e.nom} : ${e.texte}`);
+    rapport(`Rubble Generation Check (${(obDecombres.MODULES[d.groupes[0].r.portee.module] || {}).regle || 'TotR4.3'}) : ${coches.reduce((t, b) => t + b.hexes.length, 0)} hexagone(s), bâtiments ${coches.map(b => b.nom).join(' ; ')}`);
+    const pause = Math.round(1000 / FLARE_PAR_SECONDE) * FLARE_PULSATIONS + 100;
+    let n = 0;
+    for(const e of etapes){
+      if(e.jet){
+        n++;
+        if(_obDc && _obDc.w === w) etat(`DR ${n}/${drs} : ${e.nom}${e.niveau ? ' (chute)' : ''}…`);
+        if(e.h){ const c = _obCentreHex(e.h); lancerFlare(c.x, c.y); }
+        publierDR(e.jet.cat, e.jet.c, e.jet.b);
+      }
+      rapport(`${'  '.repeat(e.niveau)}${e.nom} : ${e.texte}`);
+      if(e.jet) await new Promise(f => setTimeout(f, pause));
+    }
+    d.enCours = false;
     d.resultat = {etapes, drs, poses: [...poses.values()]};
-    rendre();
+    if(_obDc && _obDc.w === w) rendre();
   };
 
   q('poser').onclick = async () => {

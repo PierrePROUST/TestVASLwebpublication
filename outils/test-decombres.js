@@ -90,6 +90,11 @@ essai('exemple de la feuille TotR : Debris, chute en chaîne, Debris remplacé',
   assert.deepStrictEqual(poses, {'16D4': 'debris', '16E4': 'debris', '16F4': 'debris', '16F5': 'debris',
     '16D5': 'pierre', '16D6': 'pierre', '16E5': 'pierre', '16E7': 'pierre'});
   assert.ok(r.etapes.some(e => /remplace le Debris/.test(e.texte)));
+  // Une ligne par DR, qui porte l'hexagone testé (Flare) et ses dés.
+  const jets = r.etapes.filter(e => e.jet);
+  assert.strictEqual(jets.length, r.drs);
+  assert.deepStrictEqual(jets.map(e => [e.jet.cat === 'Falling Rubble' ? 'chute' : 'DR', e.h.getName(), e.jet.c, e.jet.b]),
+    [['DR', 'E5', 5, 6], ['chute', 'E5', 4, 1], ['DR', 'E6', 3, 3], ['DR', 'E7', 4, 5], ['chute', 'E7', 5, 6], ['chute', 'D6', 6, 1]]);
 });
 essai('bois : +1 au DR, une chute sans effet', () => {
   const m = exemple(), l = D.batiments(m, {hexes: [{board: '16', hex: 'G8'}]});
@@ -103,6 +108,7 @@ essai('pions déjà posés : pas de DR, rien à reposer', () => {
   const r = D.derouler(m, l, des([[1, 1], [1, 1]]), {dejaPose: k => k === '16E5' ? 'pierre' : null});
   assert.strictEqual(r.drs, 2);
   assert.deepStrictEqual(r.poses, []);
+  assert.deepStrictEqual(r.etapes.map(e => !!e.jet), [false, true, true]);   // pas de DR, pas de Flare
 });
 essai('jets affichés : DR des décombres, dr coloré de la chute', () => {
   assert.strictEqual(D.texteSeuils(false, 0), 'décombres sur DR ≥ 9');
