@@ -1427,7 +1427,12 @@ async function _obOuvrirDecombres(suite){
       const mod = r.portee.module;
       corps.append(el('h4', {textContent: `${r.ssr ? 'SSR ' + r.ssr + ' : ' : ''}${_obLibPortee(r.portee)}`}));
       if(!liste.length){ corps.append(el('div', {className: 'ocAlerte', textContent: 'Aucun bâtiment trouvé sur la carte pour cette SSR (board absent, ou sans bâtiment).'})); continue; }
-      for(const b of liste){
+      // Après les DR, seuls les bâtiments contrôlés restent : le résultat
+      // suit sans défiler.
+      const montres = fige ? liste.filter(b => b.coche) : liste;
+      if(fige && montres.length < liste.length)
+        corps.append(el('div', {className: 'ocDoux', textContent: `${liste.length - montres.length} bâtiment(s) non contrôlé(s).`}));
+      for(const b of montres){
         const c = el('input', {type: 'checkbox', checked: b.coche, disabled: fige});
         c.onchange = () => { b.coche = c.checked; rendre(); };
         const niv = Math.max(...b.hexes.map(x => x.niveaux));
