@@ -125,12 +125,13 @@ function batiments(m, portee){
   return out;
 }
 
-// Déroule le contrôle sur les bâtiments cochés. lancer(cat) → {c, b} :
-// dé coloré, dé blanc (lancerDR de js/des-utilisateurs.js, ou des dés
-// imposés pour les essais). dejaPose(cle) → 'pierre' | 'bois' | 'debris'
+// Déroule le contrôle sur les bâtiments cochés. lancer(cat, h) → {c, b} :
+// dé coloré, dé blanc de l'hexagone h testé (dés tirés par js/ob-panneau.js,
+// ou des dés imposés pour les essais). dejaPose(cle) → 'pierre' | 'bois' | 'debris'
 // | null : pions déjà sur la carte.
-// → {etapes: [{nom, texte, niveau}], poses: [{h, cle, nom, type}], drs}
-//   etapes : le récit, ligne par ligne (niveau 1 : une chute) ;
+// → {etapes: [{nom, texte, niveau, h, jet}], poses: [{h, cle, nom, type}], drs}
+//   etapes : le récit, ligne par ligne (niveau 1 : une chute) ; h :
+//   l'hexagone testé, jet : {cat, c, b} du DR de la ligne (null sans DR) ;
 //   poses : l'état final, un pion par hexagone (pierre, bois, debris).
 function derouler(m, liste, lancer, {module = 'TotR', dejaPose = () => null} = {}){
   const P = MODULES[module] || MODULES.TotR;
@@ -139,7 +140,10 @@ function derouler(m, liste, lancer, {module = 'TotR', dejaPose = () => null} = {
   let drs = 0;
   const type = k => (etat.get(k) || {}).type || dejaPose(k) || null;
   const enDecombres = k => /^(pierre|bois)$/.test(type(k) || '');
-  const dire = (h, texte, niveau = 0) => etapes.push({nom: h ? nomHex(h) : '', texte, niveau});
+  // Chaque DR est suivi d'une ligne du récit, qui le porte.
+  let jet = null;
+  const tirer = (cat, h) => { const r = lancer(cat, h); drs++; jet = {cat, c: r.c, b: r.b}; return r; };
+  const dire = (h, texte, niveau = 0) => { etapes.push({nom: h ? nomHex(h) : '', texte, niveau, h, jet}); jet = null; };
 
   // Hexagone de bâtiment mis en décombres ; chute s'il a des étages.
   function decombres(h, info, niveau){
@@ -147,7 +151,7 @@ function derouler(m, liste, lancer, {module = 'TotR', dejaPose = () => null} = {
     if(info.niveaux > 0) chute(h, info, niveau);
   }
   function chute(h, info, niveau){
-    const r = lancer('Falling Rubble'); drs++;
+    const r = tirer('Falling Rubble', h);
     const f = r.c + P.drmNiveau * info.niveaux;
     const calc = `dr coloré ${r.c} + ${info.niveaux} (niveau${info.niveaux > 1 ? 'x' : ''}) = ${f}`;
     if(f < P.chuteDebris){ dire(h, `chute : ${calc} → aucun effet`, niveau + 1); return; }
@@ -184,7 +188,7 @@ function derouler(m, liste, lancer, {module = 'TotR', dejaPose = () => null} = {
     for(const x of b.hexes){
       const k = cle(x.h);
       if(enDecombres(k)){ dire(x.h, 'déjà en décombres : pas de DR'); continue; }
-      const r = lancer('Rubble Generation'); drs++;
+      const r = tirer('Rubble Generation', x.h);
       const f = r.c + r.b + (x.bois ? P.drmBois : 0);
       const calc = `DR ${r.c}+${r.b}${x.bois ? ' +' + P.drmBois + ' (bois)' : ''} = ${f}`;
       if(f < P.seuil){ dire(x.h, `${calc} → aucun effet`); continue; }
