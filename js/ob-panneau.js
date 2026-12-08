@@ -416,6 +416,127 @@ async function _obCorrigerBoard(ob, place, nom, reversed){
   return msgs;
 }
 
+// ── Disposition des boards (js/ob-disposition.js) ──────────────
+// Le joueur corrige la place des boards les uns par rapport aux autres :
+// échange de deux places, quart de tour de toute la disposition. Les
+// bouts de carte hors carte sont retirés avant, refaits après (sauf s'ils
+// ont été retirés à la main) ; les cases du schéma (section 1) suivent
+// leur board ; chaque board garde son sens, son recadrage, ses SSR.
+// f(col, row, nx, ny) → [col, row] ; quarts : quart de tour fait (±1).
+async function _obDeplacerBoards(ob, f, quarts = 0){
+  if(!_bp || _ob !== ob) return [];
+  const avait = _obRetirerHorsCarte();
+  const nx = _bp.nx, ny = _bp.ny, items = [];
+  _bp.cases.forEach((c, k) => {
+    if(!c || !c.board) return;
+    _bpOublierCase(c);
+    items.push({b: c.board, terrain: c.terrain, col: k % nx, row: Math.floor(k / nx)});
+  });
+  // Cases du schéma : elles suivent la place qu'elles désignent.
+  for(const pl of _obPlacesFiche(ob)) items.push({pl, col: pl.col, row: pl.row});
+  const t = obDisposition.appliquer(items, nx, ny, f);
+  for(const x of items) if(x.pl){ x.pl.col = x.col; x.pl.row = x.row; }
+  if(ob.carte){ ob.carte.nx = t.nx; ob.carte.ny = t.ny; }
+  const boards = items.filter(x => x.b).map(x => Object.assign(x.b, {col: x.col, row: x.row}));
+  _bpPoserBoards(boards);
+  while(_bp.nx < t.nx) _bpAjouterColonne();
+  while(_bp.ny < t.ny) _bpAjouterLigne();
+  // Règles SSR de la case (Terrain SSR) : elles suivent leur board.
+  for(const x of items) if(x.b && x.terrain){
+    const c = _bp.cases[x.col + _bp.nx * x.row];
+    if(c) c.terrain = x.terrain;
+  }
+  if(quarts) ob.quarts = (ob.quarts || 0) + quarts;
+  _bpRendre();
+  const msgs = [];
+  if(avait || !ob.horsCarteRetire) msgs.push(...await _obHorsCarte(ob));
+  return msgs;
+}
+// Places de la grille sans les bouts de carte hors carte : {nx, ny,
+// boards: [{b, col, row}]}.
+function _obGrilleDisposition(){
+  const hc = _bp.horsCarte, dec = hc ? hc.decalage : {col: 0, row: 0};
+  const out = {nx: hc ? hc.nx : _bp.nx, ny: hc ? hc.ny : _bp.ny, boards: []};
+  _bp.cases.forEach((c, k) => {
+    if(!c || !c.board || c.board.horsCarte) return;
+    out.boards.push({b: c.board, col: k % _bp.nx - dec.col, row: Math.floor(k / _bp.nx) - dec.row});
+  });
+  for(const x of out.boards){ out.nx = Math.max(out.nx, x.col + 1); out.ny = Math.max(out.ny, x.row + 1); }
+  return out;
+}
+// Éditeur de la disposition (section 1 de « Carte de la fiche ») : la
+// grille en vignettes, plus une colonne et une rangée libres ; un clic
+// sur un board puis sur une autre place les échange (une place libre :
+// le board s'y déplace). « Pivoter » tourne toute la disposition d'un
+// quart de tour. Un avis propose le quart de tour quand les boards sont
+// dessinés dans l'autre sens que dans VASL (demi-boards couchés sur la
+// fiche, ASL 301).
+function _obDisposition(ob, {el, fige, etat, rouvrir}){
+  const box = el('div', {className: 'ocDispo'});
+  if(!_bp || typeof obDisposition === 'undefined') return box;
+  const g = _obGrilleDisposition();
+  const NX = g.nx + 1, NY = g.ny + 1;
+  let choisi = null;
+  const agir = async (f, quarts, quoi) => {
+    for(const b of box.querySelectorAll('button')) b.disabled = true;
+    etat(quoi + '…');
+    try {
+      const msgs = [quoi, ...await _obDeplacerBoards(ob, f, quarts)];
+      _obNotePdf(msgs);
+      rouvrir();
+      if(_obFc) _obFc.w.querySelector('.ocEtat').replaceChildren(...msgs.map(t => el('div', {textContent: t})));
+    } catch(e){ etat('⚠️ ' + e.message); for(const b of box.querySelectorAll('button')) b.disabled = fige(); }
+  };
+  const grille = el('div', {className: 'ocDispoGrille'});
+  grille.style.gridTemplateColumns = `repeat(${NX}, minmax(3.2em, max-content))`;
+  const tuiles = [];
+  for(let r = 0; r < NY; r++) for(let c = 0; c < NX; c++){
+    const x = g.boards.find(y => y.col === c && y.row === r);
+    const t = el('button', {type: 'button', className: 'ocTuile' + (x ? '' : ' ocTuileVide'), disabled: fige(),
+      textContent: x ? x.b.name + (x.b.reversed ? ' ↻' : '') : '·',
+      title: x ? `Board ${x.b.name}${x.b.reversed ? ' (retourné)' : ''}, colonne ${c + 1}, rangée ${r + 1} — cliquer puis cliquer sa nouvelle place`
+               : `Place libre, colonne ${c + 1}, rangée ${r + 1}`});
+    t.setAttribute('aria-pressed', 'false');
+    t.onclick = () => {
+      if(!choisi){
+        if(!x) return;
+        choisi = {c, r, t};
+        t.classList.add('ocTuileChoisie'); t.setAttribute('aria-pressed', 'true');
+        etat(`Board ${x.b.name} choisi : cliquer sa nouvelle place (un autre board : échange)`);
+        return;
+      }
+      const a = [choisi.c, choisi.r], b = [c, r];
+      choisi.t.classList.remove('ocTuileChoisie'); choisi.t.setAttribute('aria-pressed', 'false');
+      choisi = null;
+      if(a[0] === b[0] && a[1] === b[1]){ etat(''); return; }
+      const nomA = (g.boards.find(y => y.col === a[0] && y.row === a[1]) || {b: {}}).b.name;
+      agir((col, row) => obDisposition.echanger(col, row, a, b), 0,
+        x ? `boards ${nomA} et ${x.b.name} échangés` : `board ${nomA} déplacé en colonne ${c + 1}, rangée ${r + 1}`);
+    };
+    tuiles.push(t);
+    grille.append(t);
+  }
+  const pivot = (sens, texte, titre) => el('button', {type: 'button', textContent: texte, title: titre, disabled: fige() || !g.boards.length,
+    onclick: () => agir((col, row, nx, ny) => obDisposition.pivoter(col, row, nx, ny, sens), sens,
+      `disposition pivotée d’un quart de tour ${sens > 0 ? 'horaire' : 'antihoraire'}`)});
+  const gauche = pivot(-1, '↺ Pivoter', 'Pivoter toute la disposition d’un quart de tour antihoraire : ce qui est en haut passe à gauche. Le sens de chaque board se règle avec « retourné ».');
+  const droite = pivot(1, '↻ Pivoter', 'Pivoter toute la disposition d’un quart de tour horaire : ce qui est en haut passe à droite. Le sens de chaque board se règle avec « retourné ».');
+  const avis = el('div', {className: 'ocAlerte', hidden: true});
+  box.append(el('div', {className: 'ocDoux', textContent: 'Disposition : cliquer un board, puis sa nouvelle place (un autre board : les deux s’échangent ; « · » : place libre). ↻ : board retourné.'}),
+    grille, el('div', {className: 'ocDispoOutils'}, gauche, droite), avis);
+  // Avis : boards de VASL dans l'autre sens que les cases de la fiche.
+  if(g.boards.length >= 2 && ob.carte && !fige()) Promise.all(g.boards.map(x => chargerGeoBoard(x.b.name).catch(() => null))).then(geos => {
+    if(geos.some(x => !x) || !box.isConnected) return;
+    if(!obDisposition.aPivoter({quarts: ob.quarts || 0, vasl: geos})) return;
+    const debout = geos[0].h > geos[0].w;
+    avis.textContent = debout
+      ? 'Ces boards sont debout dans VASL (demi-boards), mais couchés sur le schéma de la fiche : la disposition est sans doute à pivoter d’un quart de tour (↺ ou ↻), puis le sens de chaque board à vérifier.'
+      : 'Ces boards sont couchés dans VASL, mais la disposition a été pivotée : la remettre (↺ ou ↻) si la miniature ne ressemble pas au schéma.';
+    avis.hidden = false;
+  });
+  return box;
+}
+
 // ── Bouts de carte hors carte (js/ob-horscarte.js) ─────────────
 // Les unités qui entrent par un bord de la carte s'y posent en attendant
 // leur tour : le long de ce bord, une colonne ou une rangée de board vierge
@@ -444,7 +565,7 @@ async function _obHorsCarte(ob){
   const grille = {nx, ny, boards: places.map(x => ({col: x.col, row: x.row, name: x.b.name, reversed: !!x.b.reversed,
                                                     crop: x.b.crop, ref: x.b}))};
   let p;
-  try { p = obHorsCarte.planifier(grille, entrees, {vertical: ob.vertical, geo: n => geos.get(n) || null}); }
+  try { p = obHorsCarte.planifier(grille, entrees, {vertical: (ob.vertical ? 1 : 0) + (ob.quarts || 0), geo: n => geos.get(n) || null}); }
   catch(e){ return ['⚠️ zones hors carte non calculées : ' + e.message]; }
   if(!p.bords.length) return [];
   // Recadrages étendus
@@ -856,9 +977,10 @@ function _obOuvrirCarteFiche(){
     } catch(e){ mini.textContent = '⚠️ miniature impossible : ' + e.message; }
   };
   actualiser.onclick = dessinerMini;
+  const rouvrir = () => { obFermerCarteFiche(); _obOuvrirCarteFiche(); };
   section('1. Boards et zone en jeu', mini,
-    el('div', {className: 'ocDoux', textContent: 'À comparer au schéma de la fiche : numéros, place, sens des boards. En rouge transparent : la partie hors jeu (Crop boards). Un board mal lu ou illisible se choisit ci-dessous ; le reste se corrige dans la grille, puis « Actualiser ».'}),
-    actualiser, _obChoixBoards(ob, {el, fige, etat, rouvrir: () => { obFermerCarteFiche(); _obOuvrirCarteFiche(); }}));
+    el('div', {className: 'ocDoux', textContent: 'À comparer au schéma de la fiche : numéros, place, sens des boards. En rouge transparent : la partie hors jeu (Crop boards). Une place fausse se corrige dans la disposition ; un board mal lu ou illisible se choisit ci-dessous ; le reste se corrige dans la grille, puis « Actualiser ».'}),
+    actualiser, _obDisposition(ob, {el, fige, etat, rouvrir}), _obChoixBoards(ob, {el, fige, etat, rouvrir}));
   w._dessinerMini = dessinerMini;
 
   // Date

@@ -168,15 +168,22 @@ function bordsDeHex(boards, lay, geo, ref){
   return out;
 }
 
-// Bord de la carte d'un point cardinal de la fiche.
+// Bord de la carte d'un point cardinal de la fiche. vertical : vrai
+// (boards debout sur la fiche : la carte pivote d'un quart de tour
+// horaire, le nord à droite), ou le nombre de quarts de tour horaires
+// entre la fiche et la carte (négatif : antihoraires ; disposition
+// pivotée par le joueur, js/ob-disposition.js).
+const BORDS = ['haut', 'droite', 'bas', 'gauche'];
 function bordDuPoint(dir, vertical){
-  return (vertical ? {north: 'droite', east: 'bas', south: 'gauche', west: 'haut'}
-                   : {north: 'haut', east: 'droite', south: 'bas', west: 'gauche'})[dir];
+  const q = typeof vertical === 'number' ? vertical : vertical ? 1 : 0;
+  const k = {north: 0, east: 1, south: 2, west: 3}[dir];
+  return k === undefined ? undefined : BORDS[(((k + q) % 4) + 4) % 4];
 }
 
 // ── 2. Plan ─────────────────────────────────────────────────────
 // grille : {nx, ny, boards: [{col, row, name, reversed, crop}]}
-// entrees : lireEntrees(texte) ; vertical : boards debout sur la fiche ;
+// entrees : lireEntrees(texte) ; vertical : boards debout sur la fiche
+// (ou quarts de tour horaires de la fiche à la carte, voir bordDuPoint) ;
 // geo(nom) : géométrie d'un board (chargerGeoBoard), VIERGES par défaut.
 // → {bords: [{bord, mode: 'etendre' | 'vierge', raisons: [texte]}],
 //    etendus: [{board, crop, jeu}], ajouts: [{col, row, name, crop}],
