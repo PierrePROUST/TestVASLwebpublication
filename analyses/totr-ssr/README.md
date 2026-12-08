@@ -176,7 +176,7 @@ Les deux décombres sont le **même pion VASL** (une couche « Type » à deux
 images) rangé deux fois dans la palette ; le matériau vient du **bâtiment
 d'origine** de l'hexagone (B24.1). Pour une chute de décombres dans un
 hexagone qui n'est pas un bâtiment, le matériau suit celui du bâtiment
-d'où ils tombent (à confirmer par B24.12). Tous trois portent les traits
+d'où ils tombent (confirmé). Tous trois portent les traits
 `Overlay`, `DBCounterType` et `immob` des pions de terrain : ils se posent
 comme les pions de l'OB du scénario (`_obSlot(gpid)` de js/ob-panneau.js
 retrouve déjà un pion de la palette par son gpid), au centre de
@@ -185,12 +185,19 @@ l'hexagone, sous les unités.
 Un Debris tombé est **remplacé** par un Rubble si des décombres tombent
 ensuite dans le même hexagone (exemple de la feuille, D5).
 
-## 8. À vérifier avant de coder
+## 8. Décisions confirmées, points ouverts
 
-- pions : Rubble et Debris relevés ci-dessus ; **Debris-WCB** (B37.62)
-  n'est pas dans la partie de référence — à chercher dans la palette s'il
-  faut un jour des boulevards désignés par SSR ;
-- la table de direction de B24.12 (orientation du dé blanc sur un board
-  retourné : « nord » de la carte affichée ou du board ?) ;
-- le board 71 dans les données LOS de VASL (board récent) ;
-- une chute de décombres vers un hexagone hors jeu ou hors carte.
+Confirmé :
+
+- **dé blanc** : 1 = nord **de la carte affichée**, puis sens horaire
+  (2 NE, 3 SE, 4 S, 5 SO, 6 NO), board retourné compris ;
+- **décombres tombés hors d'un bâtiment** : matériau du bâtiment d'où ils
+  tombent (Stone Rubble ou Wood Rubble) ;
+- **boulevards (WCB)** : un Debris normal est posé (pas de pion Debris-WCB).
+
+Encore ouvert :
+
+- le repérage des bâtiments sur le vrai board 71 (données LOS de VASL) et
+  la pose des pions : à éprouver dans l'application, sur ASL 300 ;
+- une chute de décombres vers un hexagone hors jeu ou hors carte : sans
+  effet (hors de la carte LOS).

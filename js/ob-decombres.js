@@ -10,10 +10,11 @@
 //   niveau non-Rooftop au-dessus du sol ; ≤ 4 rien, 5-6 Falling Debris
 //   (B37.5 : Debris dans toutes les routes et tous les vergers adjacents),
 //   ≥ 7 Falling Rubble (B24.12) : le dé blanc donne le côté (1 nord, puis
-//   sens horaire, comme l'exemple de la feuille TotR) ; tombé dans un
+//   sens horaire, nord de la carte affichée, même board retourné) ; tombé dans un
 //   bâtiment, il le met en décombres (et la chute se poursuit s'il a des
-//   étages), ailleurs il y fait un hexagone de décombres, qui remplace un
-//   Debris.
+//   étages), ailleurs il y fait un hexagone de décombres du matériau du
+//   bâtiment d'où ils tombent, qui remplace un Debris. Un hexagone Wide
+//   City Boulevard reçoit un Debris normal.
 // Les bâtiments viennent de la carte LOS (js/los-moteur.js) : hexagones
 // de bâtiment reliés par le dessin du bâtiment sur leur côté commun.
 // Le joueur coche ce qui est lancé ; rien n'est posé sans lui
