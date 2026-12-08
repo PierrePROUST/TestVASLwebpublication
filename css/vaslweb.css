@@ -948,6 +948,16 @@ body:not([data-terminal=pc]) .fenObCarte .ocOvr select,
 body:not([data-terminal=pc]) .fenObCarte .ocLigne select{min-height:44px;font-size:16px}
 .fenObCarte .ocMini{margin:2px 0 6px;font-size:12px;color:var(--menu-doux)}
 .fenObCarte .ocMini canvas{display:block;max-width:100%;height:auto;border:1px solid var(--menu-bord)}
+.fenObCarte .ocBoards{margin-top:8px}
+.fenObCarte .ocBoard{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:6px 0;padding:4px 0;border-top:1px solid var(--menu-bord);font-size:12px;color:var(--menu-texte)}
+.fenObCarte .ocBoard.ocIllisible{border-left:3px solid #d9822b;padding-left:6px}
+.fenObCarte .ocDecoupe{display:block;max-width:100%;border:1px solid var(--menu-bord);background:#fff}
+.fenObCarte .ocBoardInfo{flex:1;min-width:10em}
+.fenObCarte .ocBoardChoix{display:flex;flex-wrap:wrap;align-items:center;gap:4px;width:100%}
+.fenObCarte .ocBoardChoix .coche{display:inline-flex;align-items:center;gap:3px}
+.fenObCarte .ocPropo{font-weight:700}
+body:not([data-terminal=pc]) .fenObCarte .ocBoardChoix input:not([type=checkbox]),
+body:not([data-terminal=pc]) .fenObCarte .ocBoardChoix button{min-height:44px;font-size:16px}
 
 /* Étape 1 : orientation de la fiche d'un scénario (js/ob-panneau.js) */
 .fenetre.fenObSens{width:min(96vw,560px);max-height:94vh;display:flex;flex-direction:column}
