@@ -144,8 +144,8 @@ du board 71.
 3. Chaînage automatique des DR de chute (dé coloré, dé blanc), y compris
    la réaction en chaîne ; chaque étape est montrée comme dans l'exemple de
    la feuille (« E7 : 9 → décombres ; chute 5+2 = 7 → vers D6 (blanc 6) »).
-4. Résultat : pions proposés — Rubble (pierre ou bois selon le bâtiment),
-   Debris (Debris-WCB si une SSR désigne des boulevards) — posés après
+4. Résultat : pions proposés (§7) — Stone Rubble 4134 ou Wood Rubble 4133 selon le bâtiment,
+   Debris 15594 (Debris-WCB si une SSR désigne des boulevards) — posés après
    confirmation, comme les overlays, puis la miniature se redessine. Le
    moteur LOS et les coûts de mouvement (js/mf.js, ETO:Rubble, ETO:Debris)
    tiennent déjà compte de ces pions.
@@ -156,10 +156,35 @@ du board 71.
 OB ; rappels de mise en place TotR2 dans la dissimulation ; règles de jeu
 TotR1 et 4.2 (simple rappel).
 
-## 7. À vérifier avant de coder
+## 7. Pions VASL à poser
 
-- les pions VASL exacts : Rubble pierre / bois, Debris, Debris-WCB (ce
-  dernier existe-t-il dans la palette ?) ;
+Relevés dans une partie de référence (`Nouvelle_partie_20261208-1109.vsav`,
+VASL 6.7.5-beta2) où le joueur les a posés à la main :
+
+| Résultat | Pion VASL | gpid | État à poser |
+|---|---|---|---|
+| Hexagone de **bâtiment en pierre** en décombres | « Stone Rubble » | **4134** | couche « Type » = 1 (image `RubbleStone`) |
+| Hexagone de **bâtiment en bois** en décombres | « Wood Rubble » | **4133** | couche « Type » = 2 (image `RubbleWood`) |
+| Falling Debris (route, verger adjacents) | « Debris » | **15594** | couche Debris = 1 (`Debris.png`) ; marqueur de niveau = 3 (« Lv 0 », `pOGL0`) |
+
+Les deux décombres sont le **même pion VASL** (une couche « Type » à deux
+images) rangé deux fois dans la palette ; le matériau vient du **bâtiment
+d'origine** de l'hexagone (B24.1). Pour une chute de décombres dans un
+hexagone qui n'est pas un bâtiment, le matériau suit celui du bâtiment
+d'où ils tombent (à confirmer par B24.12). Tous trois portent les traits
+`Overlay`, `DBCounterType` et `immob` des pions de terrain : ils se posent
+comme les pions de l'OB du scénario (`_obSlot(gpid)` de js/ob-panneau.js
+retrouve déjà un pion de la palette par son gpid), au centre de
+l'hexagone, sous les unités.
+
+Un Debris tombé est **remplacé** par un Rubble si des décombres tombent
+ensuite dans le même hexagone (exemple de la feuille, D5).
+
+## 8. À vérifier avant de coder
+
+- pions : Rubble et Debris relevés ci-dessus ; **Debris-WCB** (B37.62)
+  n'est pas dans la partie de référence — à chercher dans la palette s'il
+  faut un jour des boulevards désignés par SSR ;
 - la table de direction de B24.12 (orientation du dé blanc sur un board
   retourné : « nord » de la carte affichée ou du board ?) ;
 - le board 71 dans les données LOS de VASL (board récent) ;
