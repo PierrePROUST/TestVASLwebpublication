@@ -12,6 +12,9 @@
 //   haies, cours d'eau, rizières, collines, OSC (vergers / shellholes /
 //   crags), PTO / DTO, transformations « All X are Y », et overlays à
 //   poser (« Overlay X6 on 3Y6-Y7 »). Une SSR prime sur la date.
+// - les renvois aux SSR d'un module (« See TotR SSR ») et le Rubble
+//   Generation Check (SSR TotR4.3) et sa portée, déroulé ensuite sur la
+//   carte (js/ob-decombres.js).
 // Chaque effet garde la SSR qui l'a donné, pour le message à l'écran.
 // Une SSR qui parle de terrain sans être comprise est signalée « à
 // vérifier » : rien n'est inventé.
@@ -309,6 +312,40 @@ function overlays(texte, {boards = null} = {}){
   return out;
 }
 
+// ── Rubble Generation Check (SSR TotR4.3) ───────────────────────
+// « Prior to setup, make a Rubble Generation Check (SSR TotR4.3) for all
+// multi-hex buildings on board 71 », « … for building 16aE5 ». La
+// procédure elle-même est dans js/ob-decombres.js ; ici, sa portée.
+// → {module, multi, tous, boards: ['71'], hexes: [{board, hex}], texte}
+// ou null. boards vide et hexes vide : tous les boards.
+function lireRubbleCheck(texte){
+  const t = normaliser(texte).replace(/\n/g, ' ');
+  const m = /rubble\s+generation\s+checks?\b/i.exec(t);
+  if(!m) return null;
+  const mod = /\bSSR\s+([A-Z][A-Za-z]{1,5})\s*\d/.exec(t);
+  // Portée : la fin de la phrase (« 4.3 » ne la coupe pas).
+  const suite = t.slice(m.index + m[0].length).split(/\.(?!\d)/)[0];
+  const sansRenvoi = suite.replace(/\([^)]*\)/g, ' ');
+  const boards = [];
+  const mb = /\bboards?\s+(\d{1,3}[a-z]?(?:\s*(?:,|and|&|or)\s*\d{1,3}[a-z]?)*)/i.exec(sansRenvoi);
+  if(mb) for(const n of mb[1].match(/\d{1,3}[a-z]?/gi)) boards.push(/^\d+$/.test(n) ? String(+n) : n.toLowerCase());
+  const hexes = [];
+  for(const h of sansRenvoi.matchAll(/\b(\d{1,3}[ab]?)([A-Za-z])(\2?)(\d{1,2})\b/g)){
+    if(!_coordOk(h[4])) continue;
+    const b = h[1].replace(/^0+(?=\d)/, '');
+    hexes.push({board: b, hex: h[2].toUpperCase() + h[3].toUpperCase() + h[4]});
+  }
+  return {module: mod ? mod[1] : 'TotR', multi: /\bmulti\s*-?\s*hex/i.test(sansRenvoi), tous: /\ball\b/i.test(sansRenvoi),
+          boards, hexes, texte: (m[0] + suite).trim()};
+}
+// SSR de module invoquées : « See TotR SSR. » → ['TotR'].
+function lireModules(texte){
+  const out = [];
+  for(const m of normaliser(texte).matchAll(/\bsee\s+([A-Z][A-Za-z]{1,6})\s+SSRs?\b/gi))
+    if(!out.includes(m[1])) out.push(m[1]);
+  return out;
+}
+
 // Mots qui font d'une SSR une règle de terrain : sans effet reconnu, elle
 // est signalée « à vérifier ».
 const RE_TERRAIN = /\b(?:orchards?|grain|wheat|woods?|brush|marsh|buildings?|roads?|bridges?|streams?|rivers?|ponds?|walls?|hedges?|bocage|hills?|cliffs?|valleys?|gull(?:y|ies)|padd(?:y|ies)|jungle|snow|mud|overlays?|shellholes?|crags?|rubble|terrain|hexrows?|level \d)\b/;
@@ -334,6 +371,8 @@ function analyser(texte, {boards = null} = {}){
       }
       if(vu) libs.push(R.lib);
     }
+    const rc = lireRubbleCheck(r.texte);
+    if(rc){ effets.push({rubbleCheck: rc, ssr: r.n}); libs.push('Rubble Generation Check'); }
     const ovr = overlays(r.texte, {boards});
     for(const o of ovr) effets.push({overlay: o, ssr: r.n});
     if(ovr.length) libs.push('overlays');
@@ -348,7 +387,10 @@ function analyser(texte, {boards = null} = {}){
   if(date) effets.push({opt: 'Month', val: MOIS_NOMS[date.mois - 1], prio: 0, date: true});
   for(const r of valides) effets.push(...r.effets);
   effets.sort((a, b) => (a.prio ?? 5) - (b.prio ?? 5));
-  return {date, section: sec.trouvee, ssr: valides, effets,
+  const modules = sec.trouvee ? lireModules(sec.texte) : [];
+  for(const e of effets) if(e.rubbleCheck && !modules.includes(e.rubbleCheck.module)) modules.push(e.rubbleCheck.module);
+  return {date, section: sec.trouvee, ssr: valides, effets, modules,
+          rubble: effets.filter(e => e.rubbleCheck),
           overlays: effets.filter(e => e.overlay).map(e => e.overlay),
           aVerifier: valides.filter(r => r.verifier)};
 }
@@ -373,6 +415,6 @@ async function lireTexte(fiche){
   return await obOcr.lire(g, {psm: 3});
 }
 
-return {analyser, lireDate, sectionSsr, decouper, overlays, lireHex, effetsDuMois, lireTexte, moisDuMot, plat, MOIS_NOMS};
+return {analyser, lireRubbleCheck, lireModules, lireDate, sectionSsr, decouper, overlays, lireHex, effetsDuMois, lireTexte, moisDuMot, plat, MOIS_NOMS};
 })();
 if(typeof module === 'object' && module.exports) module.exports = obSsr;

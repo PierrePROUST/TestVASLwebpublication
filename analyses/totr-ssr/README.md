@@ -4,6 +4,11 @@ Cas d'étude : **ASL 300 « Nor Will Deep Hell Receive Them »** (boards 70 et
 71), qui renvoie aux **Twilight of the Reich (TotR) Scenario Special Rules**
 (feuille « Revised June 2026 »).
 
+> **Mis en œuvre** : `js/ob-decombres.js` (procédure), `js/ob-ssr.js`
+> (lecture), fenêtre « Rubble Generation Check » de `js/ob-panneau.js`,
+> essais `outils/test-decombres.js`. Le défaut du §2 (SSR 2 ignorée) est
+> corrigé.
+
 ## 1. Comment la fiche appelle les SSR TotR
 
 La fiche ne recopie pas les règles : elle y renvoie, de trois façons.

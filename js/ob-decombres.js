@@ -1,0 +1,211 @@
+// ═══════════════════════════════════════════════════════════════
+// RUBBLE GENERATION CHECK — SSR TotR4.3 (Twilight of the Reich)
+// Une fiche (ASL 300 : « Prior to setup, make a Rubble Generation Check
+// (SSR TotR4.3) for all multi-hex buildings on board 71 ») demande, avant
+// la mise en place, un DR par hexagone des bâtiments visés :
+// - DR final = 2d6, +1 si le bâtiment est en bois ; ≥ 9 : l'hexagone est
+//   en décombres (B24.1), du rez-de-chaussée vers le haut ;
+// - un hexagone à étage(s) mis en décombres, par ce contrôle ou par une
+//   chute, fait aussitôt un DR « Falling Rubble » : dé coloré +1 par
+//   niveau non-Rooftop au-dessus du sol ; ≤ 4 rien, 5-6 Falling Debris
+//   (B37.5 : Debris dans toutes les routes et tous les vergers adjacents),
+//   ≥ 7 Falling Rubble (B24.12) : le dé blanc donne le côté (1 nord, puis
+//   sens horaire, comme l'exemple de la feuille TotR) ; tombé dans un
+//   bâtiment, il le met en décombres (et la chute se poursuit s'il a des
+//   étages), ailleurs il y fait un hexagone de décombres, qui remplace un
+//   Debris.
+// Les bâtiments viennent de la carte LOS (js/los-moteur.js) : hexagones
+// de bâtiment reliés par le dessin du bâtiment sur leur côté commun.
+// Le joueur coche ce qui est lancé ; rien n'est posé sans lui
+// (js/ob-panneau.js : fenêtre « Rubble Generation Check »).
+// Fonctions pures (la carte et les dés sont donnés) : testables sous Node.
+// ═══════════════════════════════════════════════════════════════
+const obDecombres = (() => {
+
+// Paramètres par module (feuille « TotR SSR », Revised June 2026). Une
+// autre version, ou un autre module à la même procédure, s'ajoute ici.
+const MODULES = {
+  TotR: {nom: 'Twilight of the Reich', regle: 'SSR TotR4.3', seuil: 9, drmBois: 1,
+         chuteDebris: 5, chuteRubble: 7, drmNiveau: 1},
+};
+// Pions VASL (relevés dans une partie VASL 6.7.5) : gpid de la palette et
+// image de la couche à montrer.
+const PIONS = {
+  pierre: {gpid: '4134', image: 'RubbleStone', nom: 'Stone Rubble'},
+  bois:   {gpid: '4133', image: 'RubbleWood', nom: 'Wood Rubble'},
+  debris: {gpid: '15594', image: 'Debris', nom: 'Debris'},
+};
+// Dé blanc → côté de la carte LOS (0 nord, 1 nord-est… 5 nord-ouest).
+const COTE_DU_DE = d => (d - 1) % 6;
+const NOMS_COTES = ['nord', 'nord-est', 'sud-est', 'sud', 'sud-ouest', 'nord-ouest'];
+
+const cle = h => (h.board || '') + h.getName();
+const nomHex = h => (h.board || '') + h.getName();
+
+// Hexagone de bâtiment : {bois, niveaux, terrain} ou null. Niveaux : les
+// lieux au-dessus du sol, toit exclu (B23.8 : le Rooftop n'est pas un
+// niveau du bâtiment). Une place de marché (Marketplace) n'en est pas un.
+function infoHex(h){
+  const c = h && h.getCenterLocation(), t = c && c.getTerrain();
+  if(!t || !t.isBuilding() || t.getLOSCategory() === 'MARKETPLACE') return null;
+  let n = 0;
+  for(let l = c.getUpLocation(); l; l = l.getUpLocation()){
+    const lt = l.getTerrain();
+    if(lt && lt.getName() === 'Rooftop') break;
+    n++;
+  }
+  return {bois: /wood/i.test(t.getName()), niveaux: n, terrain: t.getName()};
+}
+// Route ou verger (cible d'un Falling Debris, B37.5) : terrain du centre.
+function routeOuVerger(h){
+  const t = h && h.getCenterLocation().getTerrain();
+  if(!t) return false;
+  return (typeof t.isRoad === 'function' && t.isRoad()) || /road|orchard/i.test(t.getName());
+}
+function _cote(m, a, b){
+  for(let s = 0; s < 6; s++) if(m.getAdjacentHex(a, s) === b) return s;
+  return -1;
+}
+// Deux hexagones voisins du même bâtiment : bâtiment des deux côtés, et le
+// côté qui les sépare en est aussi (comme _batimentRelie de js/mf.js).
+function relies(m, a, b){
+  const s = _cote(m, a, b);
+  if(s < 0 || !infoHex(a) || !infoHex(b)) return false;
+  const ta = a.getHexsideLocation(s), tb = b.getHexsideLocation((s + 3) % 6);
+  const t1 = ta && ta.getTerrain(), t2 = tb && tb.getTerrain();
+  return !!((t1 && t1.isBuilding()) || (t2 && t2.isBuilding()));
+}
+
+// Un board « hors carte » (bout de carte ajouté pour les entrées) n'est
+// pas en jeu.
+function _horsJeu(m, h){
+  const b = (m.boards || []).find(x => x.name === h.board);
+  return !!(b && b.horsCarte);
+}
+const _ordreHex = (a, b) => String(a.board).localeCompare(String(b.board), undefined, {numeric: true})
+  || a.getColumnNumber() - b.getColumnNumber() || a.getRowNumber() - b.getRowNumber();
+
+// Bâtiments de la carte visés par la portée lue sur la fiche
+// (obSsr.lireRubbleCheck). → [{id, hexes: [{h, cle, nom, bois, niveaux}],
+// bois, multi, coche, nom}] dans l'ordre des boards puis des colonnes.
+// Les bâtiments d'un seul hexagone des boards visés sont rendus aussi, non
+// cochés quand la fiche ne parle que de « multi-hex buildings » : le
+// joueur tranche (rowhouses, bâtiments coupés par le bord du board…).
+function batiments(m, portee){
+  const p = portee || {};
+  const vise = new Set((p.hexes || []).map(x => String(x.board || '').toLowerCase() + x.hex.toUpperCase()));
+  const boards = (p.boards || []).map(String);
+  const tous = [];
+  for(const col of m.getHexGrid()) for(const h of col) if(infoHex(h) && h.board && !_horsJeu(m, h)) tous.push(h);
+  const groupe = new Map();
+  const out = [];
+  for(const h of tous){
+    if(groupe.has(h)) continue;
+    const g = [h];
+    groupe.set(h, g);
+    for(let i = 0; i < g.length; i++)
+      for(let s = 0; s < 6; s++){
+        const a = m.getAdjacentHex(g[i], s);
+        if(!a || groupe.has(a) || !a.board || _horsJeu(m, a) || !relies(m, g[i], a)) continue;
+        groupe.set(a, g); g.push(a);
+      }
+    g.sort(_ordreHex);
+    const surBoard = !boards.length || g.some(x => boards.includes(String(x.board)));
+    const nomme = g.some(x => vise.has(String(x.board).toLowerCase() + x.getName().toUpperCase()));
+    if(vise.size ? !nomme : !surBoard) continue;
+    const hexes = g.map(x => Object.assign({h: x, cle: cle(x), nom: nomHex(x)}, infoHex(x)));
+    const multi = g.length > 1;
+    out.push({hexes, multi, bois: hexes.every(x => x.bois), mixte: hexes.some(x => x.bois) && !hexes.every(x => x.bois),
+              coche: vise.size ? true : p.multi ? multi : true,
+              nom: hexes.map(x => x.nom).join(', ')});
+  }
+  out.sort((a, b) => _ordreHex(a.hexes[0].h, b.hexes[0].h));
+  out.forEach((b, i) => { b.id = i + 1; });
+  return out;
+}
+
+// Déroule le contrôle sur les bâtiments cochés. lancer(cat) → {c, b} :
+// dé coloré, dé blanc (lancerDR de js/des-utilisateurs.js, ou des dés
+// imposés pour les essais). dejaPose(cle) → 'pierre' | 'bois' | 'debris'
+// | null : pions déjà sur la carte.
+// → {etapes: [{nom, texte, niveau}], poses: [{h, cle, nom, type}], drs}
+//   etapes : le récit, ligne par ligne (niveau 1 : une chute) ;
+//   poses : l'état final, un pion par hexagone (pierre, bois, debris).
+function derouler(m, liste, lancer, {module = 'TotR', dejaPose = () => null} = {}){
+  const P = MODULES[module] || MODULES.TotR;
+  const etat = new Map();              // cle → {h, type}
+  const etapes = [];
+  let drs = 0;
+  const type = k => (etat.get(k) || {}).type || dejaPose(k) || null;
+  const enDecombres = k => /^(pierre|bois)$/.test(type(k) || '');
+  const dire = (h, texte, niveau = 0) => etapes.push({nom: h ? nomHex(h) : '', texte, niveau});
+
+  // Hexagone de bâtiment mis en décombres ; chute s'il a des étages.
+  function decombres(h, info, niveau){
+    etat.set(cle(h), {h, type: info.bois ? 'bois' : 'pierre'});
+    if(info.niveaux > 0) chute(h, info, niveau);
+  }
+  function chute(h, info, niveau){
+    const r = lancer('Falling Rubble'); drs++;
+    const f = r.c + P.drmNiveau * info.niveaux;
+    const calc = `dr coloré ${r.c} + ${info.niveaux} (niveau${info.niveaux > 1 ? 'x' : ''}) = ${f}`;
+    if(f < P.chuteDebris){ dire(h, `chute : ${calc} → aucun effet`, niveau + 1); return; }
+    if(f < P.chuteRubble){
+      const cibles = [];
+      for(let s = 0; s < 6; s++){
+        const a = m.getAdjacentHex(h, s);
+        if(!a || !a.board || _horsJeu(m, a) || !routeOuVerger(a) || infoHex(a)) continue;
+        const k = cle(a);
+        if(enDecombres(k)) continue;
+        if(type(k) !== 'debris') etat.set(k, {h: a, type: 'debris'});
+        cibles.push(nomHex(a));
+      }
+      dire(h, `chute : ${calc} → Falling Debris (B37.5) : ${cibles.length ? 'Debris en ' + cibles.join(', ') : 'aucune route ni aucun verger adjacent'}`, niveau + 1);
+      return;
+    }
+    const s = COTE_DU_DE(r.b), a = m.getAdjacentHex(h, s);
+    const vers = `dé blanc ${r.b} : vers le ${NOMS_COTES[s]}`;
+    if(!a || !a.board || _horsJeu(m, a)){ dire(h, `chute : ${calc} → Falling Rubble (B24.12), ${vers}, hors de la carte : sans effet`, niveau + 1); return; }
+    const k = cle(a), ia = infoHex(a);
+    if(enDecombres(k)){ dire(h, `chute : ${calc} → Falling Rubble, ${vers} : ${nomHex(a)}, déjà en décombres`, niveau + 1); return; }
+    if(ia){
+      dire(h, `chute : ${calc} → Falling Rubble, ${vers} : le bâtiment ${nomHex(a)} passe en décombres`, niveau + 1);
+      decombres(a, ia, niveau + 1);
+      return;
+    }
+    const remplace = type(k) === 'debris' ? ' (remplace le Debris)' : '';
+    etat.set(k, {h: a, type: info.bois ? 'bois' : 'pierre'});
+    dire(h, `chute : ${calc} → Falling Rubble, ${vers} : décombres en ${nomHex(a)}${remplace}`, niveau + 1);
+  }
+
+  for(const b of liste){
+    if(!b.coche) continue;
+    for(const x of b.hexes){
+      const k = cle(x.h);
+      if(enDecombres(k)){ dire(x.h, 'déjà en décombres : pas de DR'); continue; }
+      const r = lancer('Rubble Generation'); drs++;
+      const f = r.c + r.b + (x.bois ? P.drmBois : 0);
+      const calc = `DR ${r.c}+${r.b}${x.bois ? ' +' + P.drmBois + ' (bois)' : ''} = ${f}`;
+      if(f < P.seuil){ dire(x.h, `${calc} → aucun effet`); continue; }
+      dire(x.h, `${calc} → en décombres (${x.bois ? 'bois' : 'pierre'})${x.niveaux ? ', ' + x.niveaux + ' niveau' + (x.niveaux > 1 ? 'x' : '') + ' au-dessus du sol' : ''}`);
+      decombres(x.h, x, 0);
+    }
+  }
+  // Pions à poser : ce qui a changé, pas ce qui était déjà sur la carte.
+  const poses = [...etat].filter(([k, v]) => dejaPose(k) !== v.type)
+    .map(([k, v]) => ({h: v.h, cle: k, nom: nomHex(v.h), type: v.type, remplace: dejaPose(k) === 'debris' && v.type !== 'debris'}))
+    .sort((a, b) => _ordreHex(a.h, b.h));
+  return {etapes, poses, drs};
+}
+
+// Probabilité d'un hexagone en décombres (affichée avant les DR).
+function probabilite(bois, module = 'TotR'){
+  const P = MODULES[module] || MODULES.TotR, s = P.seuil - (bois ? P.drmBois : 0);
+  let n = 0;
+  for(let a = 1; a <= 6; a++) for(let b = 1; b <= 6; b++) if(a + b >= s) n++;
+  return n / 36;
+}
+
+return {MODULES, PIONS, infoHex, routeOuVerger, relies, batiments, derouler, probabilite, COTE_DU_DE, NOMS_COTES};
+})();
+if(typeof module === 'object' && module.exports) module.exports = obDecombres;

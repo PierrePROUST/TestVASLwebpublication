@@ -171,8 +171,9 @@ async function traiter(fichier){
     catch(e){ if(e.message !== OB_ARRET) throw e; }
     const a = obSsr.analyser(texte);
     const lib = e => e.overlay ? `overlay ${e.overlay.nom} ${e.overlay.board || ''}${e.overlay.hex1}-${e.overlay.hex2}`
+      : e.rubbleCheck ? `Rubble Generation Check (${e.rubbleCheck.module}) : ${e.rubbleCheck.texte}`
       : e.regle ? e.regle : `${e.opt} = ${e.val}`;
-    r.ssr = {date: a.date, section: a.section, effets: a.effets.map(lib),
+    r.ssr = {date: a.date, section: a.section, modules: a.modules, effets: a.effets.map(lib),
              ssr: a.ssr.map(x => ({n: x.n, libs: x.libs, verifier: x.verifier, texte: x.texte})), ms: Math.round(performance.now() - t0)};
     droite.append(el('h3', {textContent: `Date et SSR, ${r.ssr.ms} ms`}),
       el('div', {className: a.date ? 'doux' : 'erreur', textContent: a.date
