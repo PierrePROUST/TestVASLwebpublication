@@ -1437,10 +1437,11 @@ async function _obOuvrirDecombres(suite){
         c.onchange = () => { b.coche = c.checked; rendre(); };
         const niv = Math.max(...b.hexes.map(x => x.niveaux));
         const mat = b.mixte ? 'pierre et bois' : b.bois ? 'bois' : 'pierre';
-        const proba = Math.round(100 * obDecombres.probabilite(b.bois, mod));
+        const jets = b.mixte ? `pierre : ${obDecombres.texteSeuils(false, niv, mod)} · bois : ${obDecombres.texteSeuils(true, niv, mod)}`
+          : obDecombres.texteSeuils(b.bois, niv, mod);
         corps.append(el('label', {className: 'coche ocLigne' + (b.multi ? '' : ' dcSeul'),
           title: b.hexes.map(x => `${x.nom} : ${x.terrain}`).join('\n')}, c,
-          el('span', {textContent: `${b.nom} — ${mat}, ${niv ? niv + ' niveau' + (niv > 1 ? 'x' : '') + ' au-dessus du sol' : 'de plain-pied'}${b.multi ? '' : ' (un seul hexagone)'} · ${proba} % par hexagone`})));
+          el('span', {textContent: `${b.nom} — ${mat}, ${niv ? niv + ' niveau' + (niv > 1 ? 'x' : '') + ' au-dessus du sol' : 'de plain-pied'}${b.multi ? '' : ' (un seul hexagone)'} · ${jets}`})));
         if(b.coche) nbHex += b.hexes.length;
       }
     }

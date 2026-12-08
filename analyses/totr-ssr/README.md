@@ -57,7 +57,9 @@ visés, un DR :
 - DR final = 2d6, **+1 si le bâtiment est en bois** ;
 - **≤ 8 : rien** ; **≥ 9 : hexagone en décombres** (B24.1), du rez-de-chaussée
   vers le haut (une cave, s'il y en a, reste) ;
-- probabilités : pierre 10/36 ≈ 28 %, bois 15/36 ≈ 42 % par hexagone.
+- jets affichés à côté de chaque bâtiment : « décombres sur DR ≥ 9 » (≥ 8
+  en bois) et, s'il a des étages, le dr coloré de la chute (1 niveau :
+  4-5 Debris, 6 Rubble ; 2 niveaux : 3-4 Debris, ≥ 5 Rubble).
 
 **b. Chute de décombres** — dès qu'un hexagone **à étage(s)** passe en
 décombres (par ce contrôle ou autrement, B24.12), un DR « Falling Rubble »

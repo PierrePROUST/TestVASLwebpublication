@@ -104,8 +104,12 @@ essai('pions déjà posés : pas de DR, rien à reposer', () => {
   assert.strictEqual(r.drs, 2);
   assert.deepStrictEqual(r.poses, []);
 });
-essai('probabilités', () => {
-  assert.strictEqual(Math.round(D.probabilite(false) * 36), 10);
-  assert.strictEqual(Math.round(D.probabilite(true) * 36), 15);
+essai('jets affichés : DR des décombres, dr coloré de la chute', () => {
+  assert.strictEqual(D.texteSeuils(false, 0), 'décombres sur DR ≥ 9');
+  assert.strictEqual(D.texteSeuils(true, 0), 'décombres sur DR ≥ 8');
+  assert.strictEqual(D.texteSeuils(false, 1), 'décombres sur DR ≥ 9 ; chute : dr coloré 4-5 Debris, 6 Rubble');
+  assert.strictEqual(D.texteSeuils(false, 2), 'décombres sur DR ≥ 9 ; chute : dr coloré 3-4 Debris, ≥ 5 Rubble');
+  assert.strictEqual(D.texteSeuils(true, 5), 'décombres sur DR ≥ 8 ; chute : dr coloré 1 Debris, ≥ 2 Rubble');
+  assert.deepStrictEqual(D.seuils(false, 4), {dr: 9, debris: [1, 2], rubble: 3});
 });
 console.log(`${n} essais réussis`);

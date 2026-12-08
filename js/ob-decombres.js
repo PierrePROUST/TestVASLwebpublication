@@ -199,14 +199,31 @@ function derouler(m, liste, lancer, {module = 'TotR', dejaPose = () => null} = {
   return {etapes, poses, drs};
 }
 
-// Probabilité d'un hexagone en décombres (affichée avant les DR).
-function probabilite(bois, module = 'TotR'){
-  const P = MODULES[module] || MODULES.TotR, s = P.seuil - (bois ? P.drmBois : 0);
-  let n = 0;
-  for(let a = 1; a <= 6; a++) for(let b = 1; b <= 6; b++) if(a + b >= s) n++;
-  return n / 36;
+// Jets qui comptent, affichés avant les DR (DRM déjà comptés) :
+// DR des dés pour les décombres, dr du dé coloré pour la chute.
+// → {dr: 9, debris: [4, 5] | null, rubble: 6 | null} ; debris ou rubble
+// null : impossible (aucun étage, ou dé insuffisant).
+function seuils(bois, niveaux, module = 'TotR'){
+  const P = MODULES[module] || MODULES.TotR, k = P.drmNiveau * niveaux;
+  const dr = P.seuil - (bois ? P.drmBois : 0);
+  if(!niveaux) return {dr, debris: null, rubble: null};
+  const d0 = Math.max(1, P.chuteDebris - k), d1 = P.chuteRubble - 1 - k, r = Math.max(1, P.chuteRubble - k);
+  return {dr, debris: d1 >= d0 && d1 >= 1 ? [d0, Math.min(6, d1)] : null, rubble: r <= 6 ? r : null};
+}
+// Texte : « décombres sur DR ≥ 9 ; chute : dr coloré 4-5 Debris, 6 Rubble ».
+function texteSeuils(bois, niveaux, module = 'TotR'){
+  const s = seuils(bois, niveaux, module);
+  const val = (a, b) => a === b ? String(a) : b === 6 ? `≥ ${a}` : `${a}-${b}`;
+  let t = `décombres sur DR ≥ ${s.dr}`;
+  if(niveaux){
+    const c = [];
+    if(s.debris) c.push(`${val(s.debris[0], s.debris[1])} Debris`);
+    if(s.rubble) c.push(`${val(s.rubble, 6)} Rubble`);
+    t += ` ; chute : dr coloré ${c.join(', ')}`;
+  }
+  return t;
 }
 
-return {MODULES, PIONS, infoHex, routeOuVerger, relies, batiments, derouler, probabilite, COTE_DU_DE, NOMS_COTES};
+return {MODULES, PIONS, infoHex, routeOuVerger, relies, batiments, derouler, seuils, texteSeuils, COTE_DU_DE, NOMS_COTES};
 })();
 if(typeof module === 'object' && module.exports) module.exports = obDecombres;
