@@ -118,10 +118,76 @@ function batiments(m, portee){
     const multi = g.length > 1;
     out.push({hexes, multi, bois: hexes.every(x => x.bois), mixte: hexes.some(x => x.bois) && !hexes.every(x => x.bois),
               coche: vise.size ? true : p.multi ? multi : true,
-              nom: hexes.map(x => x.nom).join(', ')});
+              nom: hexes.map(x => x.nom).join(', '), board: g[0].board, texte: texteHexes(g, g[0].board), erreurs: [], inconnus: [],
+              boisSaisi: hexes.every(x => x.bois), niveauxSaisis: Math.max(...hexes.map(x => x.niveaux))});
   }
   out.sort((a, b) => _ordreHex(a.hexes[0].h, b.hexes[0].h));
   out.forEach((b, i) => { b.id = i + 1; });
+  return out;
+}
+
+// ── Saisie du joueur ─────────────────────────────────────────────
+// La détection (carte LOS) ou la lecture de la fiche peut se tromper :
+// bâtiment non reconnu, hexagone manquant, mauvais board. Le joueur
+// corrige la liste : un bâtiment = ses hexagones, « H6 H7 H8 » sur le
+// board du bâtiment, ou « 12aH6 » avec le board.
+const _memeBoard = (a, b) => String(a).toLowerCase() === String(b).toLowerCase()
+  || (/^\d+$/.test(a) && /^\d+$/.test(b) && +a === +b);
+const nomsBoards = m => (m.boards || []).filter(b => !b.horsCarte).map(b => b.name);
+// Hexagone de la carte LOS par board et nom (« H6 »), ou null.
+function trouverHex(m, board, nom){
+  const n = String(nom).toUpperCase();
+  for(const col of m.getHexGrid()) for(const h of col)
+    if(h && h.board && _memeBoard(h.board, board) && String(h.getName()).toUpperCase() === n && !_horsJeu(m, h)) return h;
+  return null;
+}
+// Texte d'hexagones → {hexes: [h], erreurs: ['H66 : …']}, sans doublon.
+// « 12aH6 » : le board devant le nom ; « H6 » : sur boardDefaut.
+function lireHexes(m, texte, boardDefaut){
+  const boards = nomsBoards(m);
+  const hexes = [], erreurs = [];
+  for(const brut of String(texte || '').split(/[\s,;]+/).filter(Boolean)){
+    const t = /^(.*?)([a-z])(\2?)(\d{1,2})$/i.exec(brut);
+    if(!t){ erreurs.push(`${brut} : nom d’hexagone illisible`); continue; }
+    const nom = (t[2] + t[3]).toUpperCase() + t[4];
+    let board = boardDefaut;
+    if(t[1]){
+      board = boards.find(b => _memeBoard(b, t[1].replace(/[-_:]$/, '')));
+      if(!board){ erreurs.push(`${brut} : board ${t[1]} absent de la carte`); continue; }
+    }
+    if(!board){ erreurs.push(`${brut} : board à préciser (ex. ${boards[0] || '12a'}${nom})`); continue; }
+    const h = trouverHex(m, board, nom);
+    if(!h){ erreurs.push(`${brut} : absent du board ${board}`); continue; }
+    if(!hexes.includes(h)) hexes.push(h);
+  }
+  return {hexes, erreurs};
+}
+// Hexagones d'un bâtiment en texte : sans le board quand c'est le sien.
+const texteHexes = (hexes, board) => hexes.map(x => { const h = x.h || x; return _memeBoard(h.board, board) ? h.getName() : nomHex(h); }).join(' ');
+
+// Bâtiment saisi (ou corrigé) par le joueur. Un hexagone que la carte LOS
+// ne voit pas comme un bâtiment est compté comme le joueur le dit :
+// matériau et niveaux du bâtiment (repli : ceux des hexagones reconnus).
+// → même forme que batiments(), plus board, texte, erreurs, inconnus.
+function batimentSaisi(m, texte, board, {bois = null, niveaux = null, coche = true} = {}){
+  const {hexes: hs, erreurs} = lireHexes(m, texte, board);
+  hs.sort(_ordreHex);
+  const infos = hs.map(infoHex), connus = infos.filter(Boolean);
+  const boisDefaut = bois != null ? bois : connus.length ? connus.every(x => x.bois) : false;
+  const nivDefaut = niveaux != null ? niveaux : connus.length ? Math.max(...connus.map(x => x.niveaux)) : 0;
+  const hexes = hs.map((h, i) => Object.assign({h, cle: cle(h), nom: nomHex(h)},
+    infos[i] || {bois: boisDefaut, niveaux: nivDefaut, terrain: 'non reconnu par la carte LOS', saisi: true}));
+  const b0 = hs.length ? hs[0].board : board;
+  return {hexes, multi: hexes.length > 1, bois: hexes.length > 0 && hexes.every(x => x.bois),
+          mixte: hexes.some(x => x.bois) && !hexes.every(x => x.bois), coche: coche && hexes.length > 0,
+          nom: hexes.map(x => x.nom).join(', '), board: b0, texte: texteHexes(hs, b0), erreurs,
+          inconnus: hexes.filter(x => x.saisi).map(x => x.nom), boisSaisi: boisDefaut, niveauxSaisis: nivDefaut};
+}
+// Hexagones déclarés bâtiments par le joueur : cle → info (pour les
+// chutes qui y tombent).
+function infosSaisies(liste){
+  const out = new Map();
+  for(const b of liste) for(const x of b.hexes) if(x.saisi) out.set(x.cle, {bois: x.bois, niveaux: x.niveaux, terrain: x.terrain});
   return out;
 }
 
@@ -133,8 +199,10 @@ function batiments(m, portee){
 //   etapes : le récit, ligne par ligne (niveau 1 : une chute) ; h :
 //   l'hexagone testé, jet : {cat, c, b} du DR de la ligne (null sans DR) ;
 //   poses : l'état final, un pion par hexagone (pierre, bois, debris).
-function derouler(m, liste, lancer, {module = 'TotR', dejaPose = () => null} = {}){
+function derouler(m, liste, lancer, {module = 'TotR', dejaPose = () => null, saisis = null} = {}){
   const P = MODULES[module] || MODULES.TotR;
+  const declares = saisis || infosSaisies(liste);
+  const infoDe = h => infoHex(h) || declares.get(cle(h)) || null;
   const etat = new Map();              // cle → {h, type}
   const etapes = [];
   let drs = 0;
@@ -159,7 +227,7 @@ function derouler(m, liste, lancer, {module = 'TotR', dejaPose = () => null} = {
       const cibles = [];
       for(let s = 0; s < 6; s++){
         const a = m.getAdjacentHex(h, s);
-        if(!a || !a.board || _horsJeu(m, a) || !routeOuVerger(a) || infoHex(a)) continue;
+        if(!a || !a.board || _horsJeu(m, a) || !routeOuVerger(a) || infoDe(a)) continue;
         const k = cle(a);
         if(enDecombres(k)) continue;
         if(type(k) !== 'debris') etat.set(k, {h: a, type: 'debris'});
@@ -171,7 +239,7 @@ function derouler(m, liste, lancer, {module = 'TotR', dejaPose = () => null} = {
     const s = COTE_DU_DE(r.b), a = m.getAdjacentHex(h, s);
     const vers = `dé blanc ${r.b} : vers le ${NOMS_COTES[s]}`;
     if(!a || !a.board || _horsJeu(m, a)){ dire(h, `chute : ${calc} → Falling Rubble (B24.12), ${vers}, hors de la carte : sans effet`, niveau + 1); return; }
-    const k = cle(a), ia = infoHex(a);
+    const k = cle(a), ia = infoDe(a);
     if(enDecombres(k)){ dire(h, `chute : ${calc} → Falling Rubble, ${vers} : ${nomHex(a)}, déjà en décombres`, niveau + 1); return; }
     if(ia){
       dire(h, `chute : ${calc} → Falling Rubble, ${vers} : le bâtiment ${nomHex(a)} passe en décombres`, niveau + 1);
@@ -184,7 +252,7 @@ function derouler(m, liste, lancer, {module = 'TotR', dejaPose = () => null} = {
   }
 
   for(const b of liste){
-    if(!b.coche) continue;
+    if(!b.coche || b.fait) continue;
     for(const x of b.hexes){
       const k = cle(x.h);
       if(enDecombres(k)){ dire(x.h, 'déjà en décombres : pas de DR'); continue; }
@@ -228,6 +296,7 @@ function texteSeuils(bois, niveaux, module = 'TotR'){
   return t;
 }
 
-return {MODULES, PIONS, infoHex, routeOuVerger, relies, batiments, derouler, seuils, texteSeuils, COTE_DU_DE, NOMS_COTES};
+return {MODULES, PIONS, infoHex, routeOuVerger, relies, batiments, derouler,
+        trouverHex, lireHexes, texteHexes, batimentSaisi, infosSaisies, seuils, texteSeuils, COTE_DU_DE, NOMS_COTES};
 })();
 if(typeof module === 'object' && module.exports) module.exports = obDecombres;
