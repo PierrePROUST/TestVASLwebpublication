@@ -29,12 +29,39 @@
 //   270°) ne s'accorde avec la légende que si le rouge est en jeu, les
 //   zones sont inversées. Sans cet indice, le rouge reste hors jeu ;
 // - la légende donne aussi le recadrage exact (hexrangées entières).
+// - numéros à suffixe (ASL 301 : « 16a », « 18a », demi-boards couchés) :
+//   l'OCR lit aussi les lettres qui suivent un numéro de board VASL
+//   (a, b, z : js/donnees/boards-vasl.js, tiré de v5boardVersions.xml) ;
+//   un numéro suffixé n'est gardé que si VASL a ce board. Avant, la seule
+//   liste de chiffres faisait lire « 16 » pour « 16a » (case vide, ou
+//   pire le board 16).
 // Rien n'est choisi à la place du joueur : une case non lue reste vide et
 // signalée, la grille se corrige à la main.
 // ═══════════════════════════════════════════════════════════════
 const obCarte = (() => {
 const O = obImage;
 const lire = (im, psm, liste) => obOcr.lire(im, {psm, liste, donnees: true});
+
+// Boards VASL (js/donnees/boards-vasl.js) ; null si la liste manque : les
+// numéros sans suffixe restent lus comme avant.
+const BOARDS = (() => {
+  let l = typeof BOARDS_VASL !== 'undefined' ? BOARDS_VASL : null;
+  if(!l && typeof require === 'function'){ try { l = require('./donnees/boards-vasl.js'); } catch(e){} }
+  return l ? new Set(l) : null;
+})();
+// Lettres qui suivent un numéro de board VASL (« 16a », « 5b », « 10z ») :
+// ajoutées à la liste de l'OCR.
+const SUFFIXES = BOARDS ? [...new Set([...BOARDS].map(n => (/^\d+([a-z])$/.exec(n) || [])[1]).filter(Boolean))].sort().join('') : '';
+const LISTE_NUMEROS = '0123456789' + SUFFIXES;
+const RE_NUMERO = new RegExp(`^(\\d{1,2})([${SUFFIXES || 'a'}]?)$`);
+// Mot lu → nom de board, ou null. Un suffixe que VASL ne connaît pas pour
+// ce numéro (« 3z ») n'est pas un board : la lecture est écartée.
+function numeroLu(t){
+  const m = RE_NUMERO.exec(t);
+  if(!m || (m[2] && !SUFFIXES.includes(m[2]))) return null;
+  if(m[2] && !BOARDS.has(nomBoard(t))) return null;
+  return t;
+}
 
 // Gris de la fiche, aplats rouges éclaircis : un pixel du masque rouge
 // prend sa valeur (canal le plus clair) — l'aplat devient blanc, les traits
@@ -164,24 +191,25 @@ function verifierChiffres(im, m, texte){
   while(f < cs.length - 1 && cs[f + 1].x - (cs[f].x + cs[f].w) <= .8 * hm) f++;
   const ch = cs.slice(d, f + 1);
   // autant de taches que de chiffres : un trait étroit est un « 1 » (1 / 4 / 7)
-  if(ch.length === texte.length) return ch.map((c, j) => c.un ? '1' : texte[j]).join('');
+  // (le suffixe « a » / « b » / « z » est une tache comme un chiffre)
+  if(ch.length === texte.length) return numeroLu(ch.map((c, j) => c.un && /\d/.test(texte[j]) ? '1' : texte[j]).join(''));
   const autres = ch.filter(c => !c.un).length;
   if(!texte.includes('1') && ch.length <= 2 && autres === texte.length){
     let j = 0;
-    return ch.map(c => c.un ? '1' : texte[j++]).join('');
+    return numeroLu(ch.map(c => c.un ? '1' : texte[j++]).join(''));
   }
   return null;
 }
 // seuil : confiance minimale (60 pour la lecture de schema.py ; 70 pour la
 // tache d'encre isolée, ajoutée au prototype : « 21 » lu « 24 » à 63).
 async function lectures(images, psm, seuil = 60){
-  const rs = await Promise.all(images.map(({im, psm: p}) => lire(im, p || psm, '0123456789')));
+  const rs = await Promise.all(images.map(({im, psm: p}) => lire(im, p || psm, LISTE_NUMEROS)));
   const out = [];
   rs.forEach((r, k) => {
     const {ang, im, rot, kx, bw, bh, ox, oy} = images[k];
     for(const m of obOcr.mots(r.tsv)){
       const t = m.texte.trim();
-      if(!/^\d{1,2}$/.test(t) || !(m.conf > seuil)) continue;
+      if(!numeroLu(t) || !(m.conf > seuil)) continue;
       const v = verifierChiffres(im, m, t);
       if(!v) continue;
       const [cx, cy] = versDepart(m.x + m.w / 2, m.y + m.h / 2, rot, kx, bw, bh);
@@ -267,7 +295,7 @@ function groupes(cases, W){
 function propositions(candidats){
   const m = new Map();
   for(const x of candidats || []){
-    const k = String(+x.board);
+    const k = nomBoard(x.board).replace(/^0(?=\d)/, '');
     if(!m.has(k) || m.get(k).conf < x.conf) m.set(k, {board: k, nom: nomBoard(k), conf: Math.round(x.conf)});
   }
   return [...m.values()].sort((a, b) => b.conf - a.conf);
@@ -280,7 +308,12 @@ function rangs(vals, seuil){
   for(const [v, i] of ordre){ if(v - prec > seuil) k++; out[i] = k; prec = v; }
   return out;
 }
-const nomBoard = n => (+n < 10 ? '0' : '') + (+n);
+// « 8 » → « 08 » ; un numéro suffixé garde le nom VASL (« 6a », « 16a »).
+function nomBoard(n){
+  const m = /^0*(\d+)([a-z]*)$/.exec(String(n));
+  if(!m) return String(n);
+  return m[2] ? m[1] + m[2] : (+m[1] < 10 ? '0' : '') + (+m[1]);
+}
 
 // fiche : {rgba, gris} ; limiteY : haut du premier cadre d'OB (ou null).
 // → {cases: [{cas, board, angle, conf, mode}], vertical, boards:
@@ -400,7 +433,7 @@ function plagesEnJeu(texte){
   // « hexrows A-P on board 8 and R-GG on board 20 » : chaque plage qui
   // suit « hexrows », jusqu'à la fin de la phrase.
   const tiret = '\\s*(?:[-–—‐‑·•~]|to|thru|through)\\s*';
-  const plage = new RegExp(`([A-Z])(\\1?)${tiret}([A-Z])(\\3?)\\s+(?:on|of)\\s+boards?\\s+([0-9BOQDSIl|]{1,3})(?![0-9A-Za-z])`, 'gi');
+  const plage = new RegExp(`([A-Z])(\\1?)${tiret}([A-Z])(\\3?)\\s+(?:on|of)\\s+boards?\\s+([0-9BOQDSIl|]{1,3})([abz]?)(?![0-9A-Za-z])`, 'gi');
   const seule = new RegExp(`^\\s*([A-Z])(\\1?)${tiret}([A-Z])(\\3?)(?![A-Za-z0-9])`, 'i');
   const t = String(texte).replace(/\s+/g, ' ');
   for(const h of t.matchAll(/hex\s*-?\s*rows?\s/gi)){
@@ -414,7 +447,7 @@ function plagesEnJeu(texte){
       if(!/^\d+$/.test(n)) continue;
       const de = col(m[1] + m[2]), a = col(m[3] + m[4]);
       if(a <= de) continue;
-      out.set(nomBoard(n), {de, a, hors, texte: `hexrows ${(m[1] + m[2]).toUpperCase()}-${(m[3] + m[4]).toUpperCase()}`});
+      out.set(nomBoard(n + m[6].toLowerCase()), {de, a, hors, texte: `hexrows ${(m[1] + m[2]).toUpperCase()}-${(m[3] + m[4]).toUpperCase()}`});
       nomme = true;
     }
     // « Only hexrows A-P are playable » : pas de board nommé.
@@ -511,6 +544,6 @@ const idEntreeSso = nom => {
   return m ? m[1].replace(/^0+(?=\d)/, '') : null;
 };
 
-return {lireSchema, recadrageLu, rangeesGardees, numeroScenario, idEntreeSso, nomBoard, _interne: {grisRougeBlanc, propositions, plagesEnJeu, sensParPlage, inverserZone, rangeesGardees, casesSchema, numeroCase, grisSansRouge, masqueRouge, zoneEnJeu}};
+return {lireSchema, recadrageLu, rangeesGardees, numeroScenario, idEntreeSso, nomBoard, _interne: {numeroLu, grisRougeBlanc, propositions, plagesEnJeu, sensParPlage, inverserZone, rangeesGardees, casesSchema, numeroCase, grisSansRouge, masqueRouge, zoneEnJeu}};
 })();
 if(typeof module === 'object' && module.exports) module.exports = obCarte;
