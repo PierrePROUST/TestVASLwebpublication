@@ -1235,7 +1235,7 @@ function _teAppliquerAuBoard(ed, rang){
 // ── Lecture du PDF d'un scénario (js/ob-*.js) : chargée à la demande, au
 // premier clic sur « Depuis un PDF… », avec la version de l'application.
 // js/ob-decombres.js n'en est pas : chargé avec l'application, il sert
-// aussi au bouton 🏚 (js/decombres-clic.js).
+// aussi au bouton « Rubble Generation » (js/decombres-clic.js).
 const OB_MODULES = ['js/ob-image.js', 'js/ob-pdf.js', 'js/ob-ocr.js', 'js/donnees/ob-reference.js', 'js/donnees/boards-vasl.js',
   'js/ob-lecture.js', 'js/ob-carte.js', 'js/ob-ssr.js', 'js/ob-horscarte.js', 'js/ob-pages.js', 'js/ob-disposition.js', 'js/ob-panneau.js'];
 let _obModules = null;

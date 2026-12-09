@@ -15,8 +15,8 @@
 // (l'adversaire voit les mêmes dés), la ligne du récit au chat.
 // « Poser les pions » : Stone Rubble, Wood Rubble, Debris au fond de leur
 // hexagone ; des décombres remplacent un Debris. Rien n'est posé sans lui.
-// Le contrôle demandé par la fiche d'un scénario (js/ob-panneau.js) se
-// sert des mêmes pions (decombresPoses, slotPalette, poserPionsDecombres).
+// Une fiche de scénario qui demande ce contrôle (js/ob-panneau.js) renvoie
+// à ce bouton ; slotPalette sert aussi aux pions de l'OB.
 // ═══════════════════════════════════════════════════════════════
 
 const DC_TYPES = {pierre: 'Stone Rubble', bois: 'Wood Rubble', debris: 'Debris'};
