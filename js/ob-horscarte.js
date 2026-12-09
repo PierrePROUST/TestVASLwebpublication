@@ -384,7 +384,7 @@ function _bandeHorizontale(voisin, s, c, lay, G, Hb, avis){
   return {name, crop: {x, y: Math.round(y), w: x + w >= g0.w - .5 ? -1 : w, h: Hb}};
 }
 
-// ── Piles de l'OB hors carte (pdftovsav, « Poser en piles ») ──────
+// ── Piles de l'OB hors carte (pdftovasl, « Poser en piles ») ──────
 // Une pile par ligne de l'OB, dans la marge de la carte VASL : l'Axe à
 // droite des boards, les Alliés et les nations sans camp à gauche, en
 // rangées de 5 piles depuis le haut des boards. → place de chaque pile

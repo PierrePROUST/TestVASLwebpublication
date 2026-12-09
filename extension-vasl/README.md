@@ -83,7 +83,7 @@ au fond de la pile, affichage des DR au chat.
 
 ## Et « Depuis un PDF » ?
 
-Retenu : **pdftovsav** (`pdftovsav.html` à la racine du dépôt, voir le
+Retenu : **pdftovasl** (`pdftovasl.html` à la racine du dépôt, voir le
 README principal). Le PDF est lu par le code de VASLweb, hors de VASL, et
 donne un `.vsav` à ouvrir dans VASL : boards, SSR, overlays, OB en piles hors
 carte, fichier au nom du scénario. Le Rubble Generation Check demandé par

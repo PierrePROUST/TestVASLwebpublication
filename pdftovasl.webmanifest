@@ -1,10 +1,10 @@
 {
-  "name": "pdftovsav",
-  "short_name": "pdftovsav",
+  "name": "pdftovasl",
+  "short_name": "pdftovasl",
   "description": "Le PDF de la fiche d'un scénario ASL devient une partie VASL (.vsav) : boards, SSR, overlays et OB en piles hors carte.",
   "lang": "fr",
-  "id": "/TestVASLwebpublication/pdftovsav",
-  "start_url": "./pdftovsav.html",
+  "id": "/TestVASLwebpublication/pdftovasl",
+  "start_url": "./pdftovasl.html",
   "scope": "./",
   "display": "standalone",
   "background_color": "#2b2b2b",
@@ -16,7 +16,7 @@
   ],
   "file_handlers": [
     {
-      "action": "./pdftovsav.html",
+      "action": "./pdftovasl.html",
       "accept": { "application/pdf": [".pdf"] },
       "launch_type": "single-client"
     }

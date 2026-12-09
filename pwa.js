@@ -19,15 +19,15 @@
     for(const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
     document.head.appendChild(el);
   };
-  // pdftovsav.html (<html data-app="pdftovsav">) : une autre application,
+  // pdftovasl.html (<html data-app="pdftovasl">) : une autre application,
   // installée à part, sur le même code.
-  const pdftovsav = document.documentElement.dataset.app === 'pdftovsav';
-  ajouter('link', {rel: 'manifest', href: pdftovsav ? 'pdftovsav.webmanifest' : 'manifest.webmanifest'});
+  const pdftovasl = document.documentElement.dataset.app === 'pdftovasl';
+  ajouter('link', {rel: 'manifest', href: pdftovasl ? 'pdftovasl.webmanifest' : 'manifest.webmanifest'});
   ajouter('link', {rel: 'icon', type: 'image/png', href: 'icons/favicon-32.png'});
   ajouter('link', {rel: 'apple-touch-icon', href: 'icons/apple-touch-icon.png'});
   ajouter('meta', {name: 'mobile-web-app-capable', content: 'yes'});
   ajouter('meta', {name: 'apple-mobile-web-app-capable', content: 'yes'});
-  ajouter('meta', {name: 'apple-mobile-web-app-title', content: pdftovsav ? 'pdftovsav' : 'Vaslwebtest'});
+  ajouter('meta', {name: 'apple-mobile-web-app-title', content: pdftovasl ? 'pdftovasl' : 'Vaslwebtest'});
 
   if('serviceWorker' in navigator){
     navigator.serviceWorker.register('sw.js').catch(err => console.warn('Service worker :', err));
@@ -127,9 +127,9 @@
   // pwa.js, chargé en defer dans <head>, passe avant les scripts defer de
   // l'application (js/…) : openGameFile n'y est connue qu'à
   // DOMContentLoaded, quand tous les scripts defer ont tourné.
-  // pdftovsav ouvre des PDF : js/pdftovsav.js a son propre consommateur.
+  // pdftovasl ouvre des PDF : js/pdftovasl.js a son propre consommateur.
   const brancherFichiers = () => {
-    if(pdftovsav || !('launchQueue' in window) || typeof openGameFile !== 'function') return;
+    if(pdftovasl || !('launchQueue' in window) || typeof openGameFile !== 'function') return;
     window.launchQueue.setConsumer(async p => {
       if(p.files && p.files.length) openGameFile(await p.files[0].getFile());
     });

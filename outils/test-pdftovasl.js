@@ -1,9 +1,9 @@
-// Essais de pdftovsav sous Node : node outils/test-pdftovsav.js
+// Essais de pdftovasl sous Node : node outils/test-pdftovasl.js
 // - titre du scénario lu dans l'en-tête de la fiche (js/ob-ssr.js), nom du
 //   .vsav ;
 // - place des piles de l'OB hors carte (js/ob-horscarte.js) ;
-// - pdftovsav.html charge les mêmes scripts que VASLweb.html, plus
-//   js/pdftovsav.js.
+// - pdftovasl.html charge les mêmes scripts que VASLweb.html, plus
+//   js/pdftovasl.js.
 const fs = require('fs');
 const path = require('path');
 const obSsr = require('../js/ob-ssr.js');
@@ -53,13 +53,13 @@ essai('piles : Axe à droite, Alliés à gauche, rangées de 5, dans la marge de
   assert.ok(p[9].y > p[8].y, 'une nation sans camp : rangée à part');
 });
 
-essai('pdftovsav.html : les scripts de VASLweb.html, plus js/pdftovsav.js', () => {
+essai('pdftovasl.html : les scripts de VASLweb.html, plus js/pdftovasl.js', () => {
   const scripts = f => [...fs.readFileSync(path.join(__dirname, '..', f), 'utf8').matchAll(/<script src="([^"?]+)/g)].map(m => m[1]);
-  assert.deepStrictEqual(scripts('pdftovsav.html'), scripts('VASLweb.html').concat('js/pdftovsav.js'));
+  assert.deepStrictEqual(scripts('pdftovasl.html'), scripts('VASLweb.html').concat('js/pdftovasl.js'));
   const sw = fs.readFileSync(path.join(__dirname, '..', 'sw.js'), 'utf8');
-  for(const f of ['pdftovsav.html', 'pdftovsav.webmanifest', 'js/pdftovsav.js']) assert.ok(sw.includes(`'./${f}`), `${f} dans sw.js`);
-  const m = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'pdftovsav.webmanifest'), 'utf8'));
-  assert.strictEqual(m.start_url, './pdftovsav.html');
+  for(const f of ['pdftovasl.html', 'pdftovasl.webmanifest', 'js/pdftovasl.js']) assert.ok(sw.includes(`'./${f}`), `${f} dans sw.js`);
+  const m = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'pdftovasl.webmanifest'), 'utf8'));
+  assert.strictEqual(m.start_url, './pdftovasl.html');
   assert.notStrictEqual(m.id, JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'manifest.webmanifest'), 'utf8')).id);
 });
 console.log(`${n} essais réussis`);
