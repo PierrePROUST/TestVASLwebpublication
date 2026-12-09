@@ -25,7 +25,6 @@ function obAbandonner(){
   obOcr.arreter();
   _obFinChoix();
   obFermerCarteFiche();
-  _obFermerDecombres();
   if(_ob.finSens) _ob.finSens(null);
   if(_ob.fen) _ob.fen.remove();
   if(_ob.rappel) _ob.rappel.remove();
@@ -1037,7 +1036,7 @@ function _obOuvrirCarteFiche(){
     for(const m of p.modules) lignes.push(el('div', {className: 'ocDoux', textContent: m === 'TotR'
       ? 'SSR TotR (Twilight of the Reich) en vigueur : règles de jeu et de mise en place à appliquer par les joueurs ; achats WFP (TotR3) non traités ici.'
       : `SSR ${m} en vigueur : à appliquer par les joueurs.`}));
-    for(const r of p.rubble) lignes.push(el('div', {textContent: `${r.ssr ? 'SSR ' + r.ssr + ' : ' : ''}${_obLibPortee(r.portee)} — proposé après Ok, sur la carte en place (fenêtre « Rubble Generation Check »), avant la mise en place.`}));
+    for(const r of p.rubble) lignes.push(el('div', {textContent: `${r.ssr ? 'SSR ' + r.ssr + ' : ' : ''}${_obLibPortee(r.portee)} — non lancé ici : après Ok, ${OB_RUBBLE_BOUTON}.`}));
     section('6. SSR de module', ...lignes);
   }
 
@@ -1228,8 +1227,9 @@ function obFermetureBoards(valide){
 }
 function obApresBoards(){
   if(!_ob || _ob.fen) return;
-  if(_ob.prop && _ob.prop.rubble.length && !_ob.decombres) _obOuvrirDecombres(() => ouvrirPanneauOb());
-  else ouvrirPanneauOb();
+  if(_ob.prop && _ob.prop.rubble.length)
+    for(const r of _ob.prop.rubble) chatLog(`🏚 ${r.ssr ? 'SSR ' + r.ssr + ' : ' : ''}${_obLibPortee(r.portee)} — ${OB_RUBBLE_BOUTON}.`);
+  ouvrirPanneauOb();
 }
 
 // ── 3. Le panneau « OB du scénario » ────────────────────────────
@@ -1245,8 +1245,8 @@ async function ouvrirPanneauOb(){
     <div class="fc"><div class="obEtat"><progress value="0" max="1"></progress><span></span>
       <button type="button" data-ob="arreter">Arrêter</button>
       <button type="button" class="prim" data-ob="valider" hidden title="L’OB est en place : terminer (les pions posés restent sur la carte)">Valider</button>
-      <button type="button" data-ob="decombres" hidden title="Rubble Generation Check (SSR TotR4.3) demandé par la fiche, avant la mise en place">Décombres…</button>
       <button type="button" data-ob="boites" hidden title="Poser chaque formation sur la carte, dans un panneau de notes VASL Tools à son nom et aux couleurs de sa nation">Poser en boîtes</button></div>
+      <div class="obRubble ocAlerte" hidden></div>
       <div class="obCorps"></div>
       <p class="fnote">Glisser un pion vers la carte, ou cliquer pour le poser au centre ; au doigt, toucher puis toucher la carte.
       Le compteur baisse à chaque pose. Rien n'est posé tout seul.</p></div>`;
@@ -1264,9 +1264,12 @@ async function ouvrirPanneauOb(){
   w.addEventListener('keydown', e => { if(e.key === 'Escape'){ e.preventDefault(); _obQuitter(); } });
   w.querySelector('[data-ob="boites"]').onclick = () => _obPoserBoites(ob.sg || []);
   w.querySelector('[data-ob="valider"]').onclick = () => _obValider();
-  const bd = w.querySelector('[data-ob="decombres"]');
-  bd.hidden = !(ob.prop && ob.prop.rubble.length);
-  bd.onclick = () => _obOuvrirDecombres();
+  // Rubble Generation Check demandé par la fiche : le rappel du bouton.
+  const rb = w.querySelector('.obRubble');
+  if(ob.prop && ob.prop.rubble.length){
+    rb.hidden = false;
+    rb.textContent = `🏚 ${ob.prop.rubble.map(r => _obLibPortee(r.portee)).join(' ; ')} : ${OB_RUBBLE_BOUTON}.`;
+  }
   w.querySelector('[data-ob="arreter"]').onclick = () => { ob.arret = true; obOcr.arreter(); _obMajEtat(); };
   try { await chargerBDD(); } catch(e){}
   if(_ob !== ob) return;
@@ -1707,250 +1710,17 @@ function _obVignette(c, k){
   return d;
 }
 
-// ── Rubble Generation Check (SSR TotR4.3, js/ob-decombres.js) ────
-// Après Ok des boards, avant la mise en place : la carte LOS donne les
-// bâtiments visés par la SSR (cochés), une proposition que le joueur
-// corrige : chaque bâtiment est une ligne de ses hexagones (« H6 H7 H8 »),
-// modifiable ; un bâtiment oublié s'ajoute, un hexagone que la carte LOS
-// ne voit pas en bâtiment est compté avec le matériau et les niveaux
-// donnés. Après les DR, « Corriger la liste » ajoute ce qui manquait sans
-// relancer ce qui est fait ; « Lancer les DR »
-// lance chaque DR avec les dés de l'application (au chat, au log et en
-// réseau : l'adversaire voit les mêmes jets), un Flare sur l'hexagone
-// testé à chaque DR, enchaîne les chutes de décombres, puis propose les
-// pions (Stone Rubble, Wood Rubble, Debris) ;
-// « Poser les pions » les pose au fond de leur hexagone.
+// ── Rubble Generation Check (SSR TotR4.3) demandé par la fiche ────
+// La lecture du PDF ne fait pas les DR : elle dit seulement ce que la
+// fiche demande, et renvoie au bouton « Rubble Generation » (pion Stone
+// Rubble de la barre d'icônes, js/decombres-clic.js), à utiliser sur la
+// carte en place, avant la mise en place.
+const OB_RUBBLE_BOUTON = 'utiliser le bouton « Rubble Generation » (pion Stone Rubble de la barre d’icônes) : cliquer chaque bâtiment visé, puis « Lancer les DR », avant la mise en place';
 const _obLibPortee = r => {
   const ou = r.hexes.length ? `du bâtiment ${r.hexes.map(h => (h.board || '') + h.hex).join(', ')}`
     : `de tous les bâtiments${r.multi ? ' de plusieurs hexagones' : ''}${r.boards.length ? ` du board ${r.boards.join(', ')}` : ''}`;
   return `Rubble Generation Check (${(obDecombres.MODULES[r.module] || {}).regle || 'SSR ' + r.module}) ${ou}`;
 };
-const OB_DC_TYPES = {pierre: 'Stone Rubble', bois: 'Wood Rubble', debris: 'Debris'};
-let _obDc = null;    // {w, suite}
-function _obFermerDecombres(continuer){
-  if(!_obDc) return;
-  const suite = _obDc.suite;
-  _obDc.w.remove();
-  _obDc = null;
-  if(continuer && suite) suite();
-}
-// Pions de décombres déjà sur la carte : cle d'hexagone → type.
-const _obDecombresPoses = decombresPoses;     // js/decombres-clic.js
-// Centre d'un hexagone de la carte LOS, en coordonnées de la carte.
-
-async function _obOuvrirDecombres(suite){
-  const ob = _ob;
-  if(!ob || !ob.prop || !ob.prop.rubble.length) return;
-  if(_obDc){ _obDc.w.hidden = false; if(suite) _obDc.suite = suite; return; }
-  const d = ob.decombres || (ob.decombres = {groupes: null, resultat: null, ajout: false});
-  const w = document.createElement('div');
-  w.className = 'fenetre fenOb fenObDc';
-  w.setAttribute('role', 'dialog');
-  w.setAttribute('aria-label', 'Rubble Generation Check');
-  w.innerHTML = `<div class="ft">Rubble Generation Check<span class="obBoutons"><button type="button" class="obFermer" data-dc="fermer" aria-label="Fermer" title="Fermer (le bouton « Décombres… » du panneau de l’OB la rouvre)">×</button></span></div>
-    <div class="fc"><div class="obEtat"><span>Carte LOS…</span></div><div class="obCorps dcCorps"></div>
-      <div class="fb"><button type="button" data-dc="corriger" hidden title="Bâtiment oublié ou mal reconnu : le saisir et le contrôler à son tour (les DR déjà faits restent)">Corriger la liste</button><button type="button" data-dc="retour" hidden title="Revenir au résultat sans rien lancer de plus">Voir le résultat</button><button type="button" class="prim" data-dc="lancer" hidden>Lancer les DR</button><button type="button" class="prim" data-dc="poser" hidden>Poser les pions</button><button type="button" data-dc="suite">Plus tard</button></div></div>`;
-  document.body.appendChild(w);
-  _obDc = {w, suite};
-  w.addEventListener('pointerdown', e => e.stopPropagation());
-  w.addEventListener('keydown', e => { e.stopPropagation(); if(e.key === 'Escape'){ e.preventDefault(); _obFermerDecombres(true); } });
-  _deplacableParTitre(w);
-  for(const b of w.querySelectorAll('.ft button')) b.addEventListener('pointerdown', e => e.stopPropagation());
-  const q = s => w.querySelector(`[data-dc="${s}"]`);
-  const el = (tag, props = {}, ...enf) => { const e = Object.assign(document.createElement(tag), props); e.append(...enf); return e; };
-  const etat = t => { w.querySelector('.obEtat span').textContent = t; };
-  const corps = w.querySelector('.dcCorps');
-  q('fermer').onclick = q('suite').onclick = () => _obFermerDecombres(true);
-
-  const {map: m, complet} = await carteLOS();
-  if(_obDc === null || _obDc.w !== w) return;
-  if(!m || !complet){
-    etat('⚠️ Données LOS de la carte indisponibles : le contrôle est à faire à la main.');
-    corps.append(...ob.prop.rubble.map(r => el('p', {textContent: `${r.ssr ? 'SSR ' + r.ssr + ' : ' : ''}${_obLibPortee(r.portee)}.`})),
-      el('p', {className: 'fnote', textContent: 'Pions : Stone Rubble (bâtiment en pierre), Wood Rubble (en bois), Debris (routes et vergers adjacents).'}));
-    return;
-  }
-  if(!d.groupes) d.groupes = ob.prop.rubble.map(r => ({r, liste: obDecombres.batiments(m, r.portee)}));
-  const boardsJeu = (m.boards || []).filter(b => !b.horsCarte).map(b => b.name);
-  const tousBat = () => d.groupes.flatMap(g => g.liste);
-  const aLancer = () => tousBat().filter(b => b.coche && !b.fait && b.hexes.length);
-  // Bâtiment refait d'après la saisie (hexagones, board, matériau et
-  // niveaux des hexagones que la carte LOS ne voit pas en bâtiment).
-  const resaisir = (g, b, texte, board, extra = {}) => {
-    const n = obDecombres.batimentSaisi(m, texte, board, Object.assign(
-      {bois: b.inconnus && b.inconnus.length ? b.boisSaisi : null, niveaux: b.inconnus && b.inconnus.length ? b.niveauxSaisis : null}, extra));
-    n.coche = b.nouveau && !b.hexes.length ? n.hexes.length > 0 : b.coche && n.hexes.length > 0;
-    n.corrige = true;
-    g.liste[g.liste.indexOf(b)] = n;
-    return n;
-  };
-
-  const rendre = (focus) => {
-    corps.replaceChildren();
-    const res = d.resultat, edition = !res || d.ajout, fige = !!d.enCours;
-    // Un hexagone dans deux bâtiments cochés : signalé.
-    const vus = new Map();
-    for(const b of tousBat()) if(b.coche) for(const x of b.hexes) vus.set(x.cle, (vus.get(x.cle) || 0) + 1);
-    let nbHex = 0, aFocus = null;
-    for(const g of d.groupes){
-      const {r, liste} = g, mod = r.portee.module;
-      corps.append(el('h4', {textContent: `${r.ssr ? 'SSR ' + r.ssr + ' : ' : ''}${_obLibPortee(r.portee)}`}));
-      if(!liste.length && !edition){ corps.append(el('div', {className: 'ocAlerte', textContent: 'Aucun bâtiment trouvé sur la carte pour cette SSR.'})); continue; }
-      if(!liste.length) corps.append(el('div', {className: 'ocAlerte', textContent: 'Aucun bâtiment trouvé sur la carte pour cette SSR : les ajouter ci-dessous.'}));
-      // Après les DR, seuls les bâtiments contrôlés restent (sauf en
-      // correction) : le résultat suit sans défiler.
-      const montres = edition ? liste : liste.filter(b => b.fait);
-      if(!edition && montres.length < liste.length)
-        corps.append(el('div', {className: 'ocDoux', textContent: `${liste.length - montres.length} bâtiment(s) non contrôlé(s).`}));
-      for(const b of montres){
-        const verrou = fige || b.fait;
-        const c = el('input', {type: 'checkbox', checked: b.coche, disabled: verrou || !b.hexes.length, title: 'Contrôler ce bâtiment'});
-        c.onchange = () => { b.coche = c.checked; rendre(); };
-        const ligne = el('div', {className: 'coche ocLigne dcBat' + (b.multi || b.nouveau ? '' : ' dcSeul')}, c);
-        if(verrou){
-          ligne.append(el('span', {className: 'dcHexes', textContent: `${b.board ? b.board + ' : ' : ''}${b.texte}${b.fait ? ' ✓ contrôlé' : ''}`}));
-        } else {
-          const sb = el('select', {title: 'Board des hexagones écrits sans board'}, ...boardsJeu.map(n => el('option', {value: n, textContent: n, selected: String(n) === String(b.board)})));
-          const ti = el('input', {type: 'text', className: 'dcSaisie', value: b.texte || '', placeholder: 'ex. H6 H7 H8',
-            title: 'Tous les hexagones du bâtiment, séparés par des espaces (« 12aH6 » pour un autre board). Entrée pour valider.'});
-          const appliquer = () => { if(ti.value.trim() === (b.texte || '') && sb.value === String(b.board)) return; resaisir(g, b, ti.value, sb.value); rendre(); };
-          ti.onchange = appliquer;
-          ti.onkeydown = e => { if(e.key === 'Enter'){ e.preventDefault(); appliquer(); } };
-          sb.onchange = appliquer;
-          const x = el('button', {type: 'button', className: 'dcSuppr', textContent: '×', title: 'Retirer ce bâtiment de la liste'});
-          x.onclick = () => { liste.splice(liste.indexOf(b), 1); rendre(); };
-          ligne.append(sb, ti, x);
-          if(focus === b) aFocus = ti;
-        }
-        corps.append(ligne);
-        if(b.hexes.length){
-          const niv = Math.max(...b.hexes.map(x => x.niveaux));
-          const mat = b.mixte ? 'pierre et bois' : b.bois ? 'bois' : 'pierre';
-          const jets = b.mixte ? `pierre : ${obDecombres.texteSeuils(false, niv, mod)} · bois : ${obDecombres.texteSeuils(true, niv, mod)}`
-            : obDecombres.texteSeuils(b.bois, niv, mod);
-          corps.append(el('div', {className: 'dcInfo', title: b.hexes.map(x => `${x.nom} : ${x.terrain}`).join('\n'),
-            textContent: `${b.hexes.length} hexagone(s), ${mat}, ${niv ? niv + ' niveau' + (niv > 1 ? 'x' : '') + ' au-dessus du sol' : 'de plain-pied'}${b.multi ? '' : ' (un seul hexagone)'} · ${jets}`}));
-        }
-        // Hexagones que la carte LOS ne voit pas en bâtiment : le joueur
-        // dit ce qu'ils sont.
-        if(b.inconnus && b.inconnus.length){
-          const info = el('div', {className: 'dcInfo ocAlerte'}, el('span', {textContent: `${b.inconnus.join(', ')} : pas un bâtiment pour la carte LOS — compté en `}));
-          if(verrou) info.append(`${b.boisSaisi ? 'bois' : 'pierre'}, ${b.niveauxSaisis} niveau(x) au-dessus du sol`);
-          else {
-            const sm = el('select', {}, el('option', {value: 'pierre', textContent: 'pierre', selected: !b.boisSaisi}), el('option', {value: 'bois', textContent: 'bois', selected: !!b.boisSaisi}));
-            const sn = el('input', {type: 'number', min: 0, max: 5, value: b.niveauxSaisis, className: 'dcNiv'});
-            const maj = () => { resaisir(g, b, b.texte, b.board, {bois: sm.value === 'bois', niveaux: Math.max(0, Math.min(5, +sn.value || 0))}); rendre(); };
-            sm.onchange = sn.onchange = maj;
-            info.append(sm, ', ', sn, ' niveau(x) au-dessus du sol');
-          }
-          corps.append(info);
-        }
-        if(!b.fait) for(const e of b.erreurs || []) corps.append(el('div', {className: 'dcInfo ocAlerte', textContent: `⚠️ ${e} (ignoré)`}));
-        const doubles = b.coche ? b.hexes.filter(x => vus.get(x.cle) > 1).map(x => x.nom) : [];
-        if(doubles.length) corps.append(el('div', {className: 'dcInfo ocAlerte', textContent: `⚠️ ${doubles.join(', ')} : aussi dans un autre bâtiment coché (un seul DR par hexagone).`}));
-        if(b.coche && !b.fait) nbHex += b.hexes.length;
-      }
-      if(edition && !fige){
-        const plus = el('button', {type: 'button', className: 'dcPlus', textContent: '+ Ajouter un bâtiment',
-          title: 'Bâtiment oublié ou mal lu : saisir tous ses hexagones (ex. carte 12a, bâtiment H6 : H6 H7 H8)'});
-        plus.onclick = () => {
-          const board = (r.portee.hexes[0] || {}).board || r.portee.boards[0] || (liste[liste.length - 1] || {}).board || boardsJeu[0] || '';
-          const n = {hexes: [], texte: '', board: boardsJeu.find(x => String(x).toLowerCase() === String(board).toLowerCase()) || boardsJeu[0] || '',
-                     coche: false, erreurs: [], inconnus: [], nom: '', nouveau: true, multi: true};
-          liste.push(n);
-          rendre(n);
-        };
-        corps.append(plus);
-      }
-    }
-    if(aFocus) aFocus.focus();
-    q('retour').hidden = !(res && d.ajout) || fige;
-    q('corriger').hidden = !res || d.ajout || fige;
-    if(edition){
-      corps.append(el('p', {className: 'fnote', textContent: 'Proposition tirée de la carte et de la fiche : la corriger avant de lancer. Chaque ligne est un bâtiment, avec tous ses hexagones (ex. board 12a, bâtiment H6 : « H6 H7 H8 »). Un DR par hexagone coché : Final DR ≥ 9 (+1 bois) → décombres ; un hexagone à étages fait aussitôt un DR de chute (dé coloré +1 par niveau : 5-6 Debris dans les routes et vergers adjacents, ≥ 7 décombres qui tombent du côté du dé blanc, 1 = nord). Les bâtiments d’un seul hexagone sont décochés quand la fiche ne vise que les bâtiments de plusieurs hexagones.'}));
-      if(!fige) etat(`${nbHex} hexagone(s) à contrôler${res ? ' en plus' : ', avant toute mise en place'}.`);
-      q('lancer').hidden = false;
-      q('lancer').disabled = !nbHex || fige;
-      q('poser').hidden = true;
-      q('suite').textContent = 'Plus tard';
-      return;
-    }
-    // Résultat : le récit, puis les pions proposés.
-    q('lancer').hidden = true;
-    corps.append(el('h4', {textContent: `Résultat (${res.drs} DR)`}),
-      el('ol', {className: 'dcRecit'}, ...res.etapes.map(e => el('li', {className: e.niveau ? 'dcChute' : '', textContent: `${e.nom} : ${e.texte}`}))));
-    const restent = res.poses.filter(p => !p.posee);
-    if(!res.poses.length){
-      corps.append(el('div', {className: 'ocDoux', textContent: 'Aucun hexagone en décombres : rien à poser.'}));
-      etat('Contrôle fait. Un bâtiment oublié ? « Corriger la liste ».');
-      q('poser').hidden = true;
-      q('suite').textContent = 'Continuer';
-      return;
-    }
-    corps.append(el('h4', {textContent: 'Pions à poser'}), ...res.poses.map(p => {
-      const c = el('input', {type: 'checkbox', checked: p.coche !== false, disabled: !!p.posee});
-      c.onchange = () => { p.coche = c.checked; };
-      return el('label', {className: 'coche ocLigne'}, c, el('span', {textContent: `${p.nom} : ${OB_DC_TYPES[p.type]}${p.remplace ? ' (remplace le Debris)' : ''}${p.posee ? ' ✓ posé' : ''}`}));
-    }));
-    q('poser').hidden = !restent.length;
-    q('poser').disabled = false;
-    etat(!restent.length ? 'Pions posés. Ensuite : ce que la fiche fait après le contrôle (condition de victoire notée en secret, achats WFP…), puis la mise en place.'
-      : 'Vérifier, puis « Poser les pions » (au fond de leur hexagone). Un bâtiment oublié ? « Corriger la liste ».');
-    q('suite').textContent = restent.length ? 'Plus tard' : 'Continuer';
-  };
-  q('corriger').onclick = () => { d.ajout = true; rendre(); };
-  q('retour').onclick = () => {
-    // Ce qui n'a pas été lancé redevient tel qu'avant la correction.
-    for(const g of d.groupes) g.liste = g.liste.filter(b => b.fait || !b.nouveau || b.hexes.length);
-    d.ajout = false; rendre();
-  };
-
-  // Les dés sont tirés d'abord (le déroulé en dépend : chutes en chaîne),
-  // puis montrés pas à pas : pour chaque DR, un Flare sur l'hexagone
-  // testé, le jet au chat, la ligne du récit, et le temps du Flare.
-  // Après une correction, seuls les bâtiments pas encore contrôlés sont
-  // lancés ; le résultat s'ajoute au précédent.
-  q('lancer').onclick = async () => {
-    if(d.enCours || (d.resultat && !d.ajout)) return;
-    const coches = aLancer();
-    if(!coches.length) return;
-    const deja = _obDecombresPoses(m);
-    const avant = new Map((d.resultat ? d.resultat.poses : []).map(p => [p.cle, p]));
-    const saisis = obDecombres.infosSaisies(tousBat());
-    d.enCours = true;
-    rendre();
-    const etapes = [], poses = new Map();
-    let drs = 0;
-    for(const g of d.groupes){
-      const r = obDecombres.derouler(m, g.liste, () => ({c: _d6(), b: _d6()}),
-        {module: g.r.portee.module, saisis, dejaPose: k => (poses.get(k) || avant.get(k) || {}).type || deja.get(k) || null});
-      etapes.push(...r.etapes); drs += r.drs;
-      for(const p of r.poses) poses.set(p.cle, p);
-    }
-    for(const b of coches) b.fait = true;
-    const corrige = coches.filter(b => b.corrige || b.nouveau);
-    rapport(`Rubble Generation Check (${(obDecombres.MODULES[d.groupes[0].r.portee.module] || {}).regle || 'TotR4.3'})${d.resultat ? ', bâtiments ajoutés' : ''} : ${coches.reduce((t, b) => t + b.hexes.length, 0)} hexagone(s), bâtiments ${coches.map(b => b.nom).join(' ; ')}${corrige.length ? ` (saisis ou corrigés à la main : ${corrige.map(b => b.nom).join(' ; ')})` : ''}`);
-    await montrerEtapesDecombres(etapes, drs, t => { if(_obDc && _obDc.w === w) etat(t); });
-    for(const [k, p] of poses) avant.set(k, p);
-    const prec = d.resultat || {etapes: [], drs: 0};
-    d.resultat = {etapes: prec.etapes.concat(etapes), drs: prec.drs + drs, poses: [...avant.values()]};
-    d.enCours = false;
-    d.ajout = false;
-    if(_obDc && _obDc.w === w) rendre();
-  };
-
-  q('poser').onclick = async () => {
-    if(!d.resultat || !d.resultat.poses.some(p => !p.posee)) return;
-    q('poser').disabled = true;
-    const {faits, manque} = await poserPionsDecombres(d.resultat.poses);
-    if(_obDc === null || _obDc.w !== w) return;
-    if(manque.length){ etat(`⚠️ ${manque.join(', ')} absent(s) de la palette chargée : rien posé.`); q('poser').disabled = false; return; }
-    if(faits.length) rapport(`Rubble Generation Check : ${faits.join(', ')}`);
-    rendre();
-  };
-  rendre();
-}
-
 // ── 4. Les boîtes : un panneau de notes VASL Tools par formation ──
 // Le panneau (« Note Panel » de l'extension VASL Tools, tel que VASL
 // l'écrit) porte le titre de la formation, aux couleurs de sa nation, et

@@ -161,38 +161,33 @@ Terrain SSR et Add overlays.
 de Twilight of the Reich (« See TotR SSR », ASL 300 : « Prior to setup,
 make a Rubble Generation Check (SSR TotR4.3) for all multi-hex buildings
 on board 71 ») le dit dans la carte de la fiche (section « SSR de
-module »). Après Ok, avant la mise en place, la fenêtre **« Rubble
-Generation Check »** s'ouvre (et se rouvre par « Décombres… » dans le
-panneau de l'OB) :
+module »), au chat après Ok et en tête du panneau de l'OB. La lecture du
+PDF ne lance aucun DR : elle renvoie au **bouton « Rubble Generation »**
+ci-dessous, à utiliser sur la carte en place, avant la mise en place.
 
-- les bâtiments visés viennent de la carte LOS : hexagones de bâtiment
-  reliés par le dessin du bâtiment sur leur côté commun, bois ou pierre,
-  nombre de niveaux au-dessus du sol (toit exclu). Ceux d'un seul
-  hexagone sont proposés décochés quand la fiche ne vise que les
-  « multi-hex buildings » ; tout se coche ou se décoche ;
+**Bouton « Rubble Generation » (pion Stone Rubble).** Le bouton de la barre
+d'icônes qui porte le pion Stone Rubble (gpid 4134), sur le vert de l'Open
+Ground pour qu'il se voie (PC et tactile, à côté de « Boards »), arme un
+mode clic (`js/decombres-clic.js`) : chaque clic (ou appui) sur un
+hexagone de bâtiment ajoute le **bâtiment entier**, tel que la carte LOS le
+voit (hexagones reliés par le dessin du bâtiment sur leur côté commun),
+à la fenêtre « Rubble Generation Check (TotR) », avec son matériau (bois
+ou pierre), ses niveaux au-dessus du sol (toit exclu) et les jets qui
+comptent :
+
 - « Lancer les DR » : un DR par hexagone (+1 bois ; ≥ 9 décombres) avec
-  les dés de l'application, au chat et au log (en réseau, l'adversaire
-  voit les mêmes jets) ; un hexagone à étages enchaîne le DR de chute
-  (dé coloré +1 par niveau : 5-6 Debris dans les routes et vergers
-  adjacents, ≥ 7 décombres du côté du dé blanc, 1 = nord puis sens
-  horaire), en chaîne quand ils tombent dans un autre bâtiment ; le récit
-  s'affiche et va au chat ;
+  les dés de l'application, un Flare sur l'hexagone, au chat et au log (en
+  réseau, l'adversaire voit les mêmes jets) ; un hexagone à étages
+  enchaîne le DR de chute (dé coloré +1 par niveau : 5-6 Debris dans les
+  routes et vergers adjacents, ≥ 7 décombres du côté du dé blanc, 1 = nord
+  puis sens horaire), en chaîne quand ils tombent dans un autre
+  bâtiment ; le récit s'affiche et va au chat ;
 - « Poser les pions » : **Stone Rubble** (gpid 4134), **Wood Rubble**
   (4133) ou **Debris** (15594), au fond de leur hexagone ; des décombres
   remplacent un Debris.
 
-**Rubble Generation Check au clic (bouton Stone Rubble).** Hors de toute fiche, le
-bouton de la barre d'icônes qui porte le pion Stone Rubble (gpid 4134), sur le
-vert de l'Open Ground pour qu'il se voie (PC et
-tactile, à côté de « Boards ») arme
-un mode clic (`js/decombres-clic.js`) : chaque clic (ou appui) sur un
-hexagone de bâtiment ajoute le **bâtiment entier**, tel que la carte LOS le
-voit, à la fenêtre « Rubble Generation Check (TotR) », avec son matériau,
-ses niveaux et les jets qui comptent. « Lancer les DR » fait les jets de la
-SSR TotR4.3 (mêmes règles, même récit, mêmes Flares et mêmes dés au chat,
-au log et en réseau que ci-dessus) ; « Poser les pions » pose Stone Rubble,
-Wood Rubble ou Debris. Le bandeau ✕ arrête les clics ; « 🏚 Cliquer » les
-reprend ; un bâtiment déjà contrôlé n'est pas relancé.
+Le bandeau ✕ arrête les clics ; « 🏚 Cliquer » les reprend ; un bâtiment
+déjà contrôlé n'est pas relancé.
 
 **Étape 3 : OB du scénario.** Une fois l'OB lu, « Valider » termine : le
 panneau se ferme, les pions posés restent sur la carte (confirmation s'il
@@ -222,9 +217,9 @@ celui lu, le compteur restant le même.
 | `js/ob-lecture.js` | Lecture de l'OB : cases, cadres, nations, squads, leaders, SW, canons, véhicules, quantités |
 | `js/ob-carte.js` | Schéma des boards : cases, numéros, sens, grille |
 | `js/ob-disposition.js` | Place des boards les uns par rapport aux autres : échange, quart de tour, avis pour les demi-boards |
-| `js/ob-ssr.js` | Date et SSR de la fiche : texte lu, règles de terrain et overlays reconnus, renvois aux SSR de module, portée du Rubble Generation Check |
+| `js/ob-ssr.js` | Date et SSR de la fiche : texte lu, règles de terrain et overlays reconnus, renvois aux SSR de module, portée du Rubble Generation Check (signalée, à faire avec le bouton) |
 | `js/ob-decombres.js` | Rubble Generation Check (SSR TotR4.3) : bâtiments visés sur la carte LOS, DR, chutes de décombres, pions à poser |
-| `js/decombres-clic.js` | Bouton 🏚 : Rubble Generation Check d'un bâtiment cliqué sur la carte ; pions de décombres (communs avec le panneau de l'OB) |
+| `js/decombres-clic.js` | Bouton « Rubble Generation » : Rubble Generation Check des bâtiments cliqués sur la carte, pions de décombres |
 | `js/ob-panneau.js` | Le bouton du dialogue des boards et le panneau « OB du scénario » |
 | `js/donnees/ob-reference.js` | Données de référence (produites par `outils/ob-donnees.py`) |
 | `outils/ob-donnees.py`, `outils/ob/` | Générateur des données (scripts du prototype, National Capabilities Chart) |
@@ -235,6 +230,6 @@ celui lu, le compteur restant le même.
 
 Ces fichiers ne sont chargés qu'au premier clic sur « Depuis un PDF… »,
 sauf `js/ob-decombres.js` et `js/decombres-clic.js`, chargés avec
-l'application (bouton 🏚).
+l'application (bouton « Rubble Generation »).
 Les PDF de scénario et les images de fiches sont sous droits (MMP) :
 jamais dans ce dépôt, les essais se font en local.
