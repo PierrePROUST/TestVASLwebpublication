@@ -14,7 +14,7 @@
 // en-tête : nation, titre, consigne ; « Poser en boîtes » la pose sur la
 // carte dans un panneau de notes VASL Tools à son nom.
 // Chargé à la demande (chargerModulesOb, js/boards.js), avec ob-image.js,
-// ob-pdf.js, ob-ocr.js, ob-lecture.js, ob-carte.js, ob-ssr.js, ob-horscarte.js et ob-reference.js.
+// ob-pdf.js, ob-ocr.js, ob-lecture.js, ob-carte.js, ob-ssr.js, ob-horscarte.js, ob-reference.js et boards-vasl.js.
 // ═══════════════════════════════════════════════════════════════
 let _ob = null;   // scénario en cours : {nom, fiche, num, sep, cases, arret, fen, lecture}
 

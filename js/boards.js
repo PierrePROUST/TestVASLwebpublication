@@ -1234,7 +1234,7 @@ function _teAppliquerAuBoard(ed, rang){
 
 // ── Lecture du PDF d'un scénario (js/ob-*.js) : chargée à la demande, au
 // premier clic sur « Depuis un PDF… », avec la version de l'application.
-const OB_MODULES = ['js/ob-image.js', 'js/ob-pdf.js', 'js/ob-ocr.js', 'js/donnees/ob-reference.js',
+const OB_MODULES = ['js/ob-image.js', 'js/ob-pdf.js', 'js/ob-ocr.js', 'js/donnees/ob-reference.js', 'js/donnees/boards-vasl.js',
   'js/ob-lecture.js', 'js/ob-carte.js', 'js/ob-ssr.js', 'js/ob-horscarte.js', 'js/ob-decombres.js', 'js/ob-pages.js', 'js/ob-disposition.js', 'js/ob-panneau.js'];
 let _obModules = null;
 function chargerModulesOb(){
