@@ -182,7 +182,8 @@ panneau de l'OB) :
   remplacent un Debris.
 
 **Rubble Generation Check au clic (bouton Stone Rubble).** Hors de toute fiche, le
-bouton de la barre d'icônes qui porte le pion Stone Rubble (gpid 4134 ; PC et
+bouton de la barre d'icônes qui porte le pion Stone Rubble (gpid 4134), sur le
+vert de l'Open Ground pour qu'il se voie (PC et
 tactile, à côté de « Boards ») arme
 un mode clic (`js/decombres-clic.js`) : chaque clic (ou appui) sur un
 hexagone de bâtiment ajoute le **bâtiment entier**, tel que la carte LOS le
