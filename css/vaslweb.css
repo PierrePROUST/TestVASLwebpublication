@@ -1013,23 +1013,6 @@ body:not([data-terminal=pc]) .fenObSens .osTours button{min-height:44px;font-siz
 .fenObPages .ocLigne{display:flex;flex-direction:row;justify-content:flex-start;align-items:center;gap:6px;margin:1px 0;font-size:13px;color:var(--menu-texte);text-align:left}
 .fenObPages .ocDoux{font-size:12px;color:var(--menu-doux)}
 .fenObPages .ocAlerte{font-size:12px;color:#d9822b}
-/* ── PC : barres du haut (icônes, Quick Counters, dés) sur fond blanc,
-   chaque bouton cerclé de noir. Les menus déroulants, le panneau, le
-   journal et la carte gardent le thème sombre. */
-body[data-terminal=pc] #chromeHaut > .barreIcones{--texte:#111;--doux:#555;--bord:#000;--accent:#b5801f;
-  background:#fff;color:#111;border-bottom:1px solid #000}
-body[data-terminal=pc] #chromeHaut > .barreIcones .sep{background:#000}
-body[data-terminal=pc] #chromeHaut > .barreIcones button{background:#fff;color:#111;border:1px solid #000}
-body[data-terminal=pc] #chromeHaut > .barreIcones button:hover{background:#f1f1f1;border-color:#000}
-body[data-terminal=pc] #chromeHaut > .barreIcones button:disabled{opacity:.45}
-body[data-terminal=pc] #chromeHaut > .barreIcones .act.actif{background:#fff3d6;color:#8a5a00;border-color:#000;box-shadow:inset 0 0 0 1px #b5801f}
-body[data-terminal=pc] #chromeHaut > .barreIcones .act.enreg.actif{background:#c03a3a;color:#fff}
-body[data-terminal=pc] #chromeHaut > .barreIcones .act.reseau.actif{color:#2e7d3a}
-body[data-terminal=pc] #chromeHaut > .barreIcones .act.admin{color:#c0392b}
-body[data-terminal=pc] #chromeHaut > .barreIcones .act.danger{color:#c0392b}
-body[data-terminal=pc] #chromeHaut > .barreIcones .act.qc.ouvert{background:#dbe7f7}
-body[data-terminal=pc] #chromeHaut > .barreIcones .act img.icBoard{border-color:#000}
-
 /* pdftovasl (pdftovasl.html, js/pdftovasl.js) : accueil et fin */
 .fenetre.fenPdftovasl{width:min(560px,94vw)}
 .fenPdftovasl .ptvEtapes{margin:0 0 10px;padding-left:22px}
