@@ -1013,3 +1013,8 @@ body:not([data-terminal=pc]) .fenObSens .osTours button{min-height:44px;font-siz
 .fenObPages .ocLigne{display:flex;flex-direction:row;justify-content:flex-start;align-items:center;gap:6px;margin:1px 0;font-size:13px;color:var(--menu-texte);text-align:left}
 .fenObPages .ocDoux{font-size:12px;color:var(--menu-doux)}
 .fenObPages .ocAlerte{font-size:12px;color:#d9822b}
+/* pdftovasl (pdftovasl.html, js/pdftovasl.js) : accueil et fin */
+.fenetre.fenPdftovasl{width:min(560px,94vw)}
+.fenPdftovasl .ptvEtapes{margin:0 0 10px;padding-left:22px}
+.fenPdftovasl .ptvEtapes li{margin-bottom:4px}
+.fenPdftovasl a{color:var(--accent,#2f6f4e)}

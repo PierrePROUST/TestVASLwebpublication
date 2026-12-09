@@ -384,7 +384,34 @@ function _bandeHorizontale(voisin, s, c, lay, G, Hb, avis){
   return {name, crop: {x, y: Math.round(y), w: x + w >= g0.w - .5 ? -1 : w, h: Hb}};
 }
 
-return {lireEntrees, planifier, bordsDeHex, bordDuPoint, disposer, colonnesVisibles, nomBoard, estVierge, estDemi,
+// ── Piles de l'OB hors carte (pdftovasl, « Poser en piles ») ──────
+// Une pile par ligne de l'OB, dans la marge de la carte VASL : l'Axe à
+// droite des boards, les Alliés et les nations sans camp à gauche, en
+// rangées de 5 piles depuis le haut des boards. → place de chaque pile
+// {camp, x, y} (coordonnées de la carte VASSAL), d'après l'emprise des
+// boards {gauche, droite, haut} et les piles [{camp, n}] dans l'ordre.
+const OB_PILES = {pas: 70, colonnes: 5, ecart: 45, rangee: 4};
+function placesPiles(emprise, piles, P = OB_PILES){
+  const blocs = {droite: {x0: emprise.droite + P.ecart + P.pas / 2, sens: 1}, gauche: {x0: emprise.gauche - P.ecart - P.pas / 2, sens: -1}};
+  const etat = {droite: {i: 0, y: emprise.haut + P.pas / 2, h: 0}, gauche: {i: 0, y: emprise.haut + P.pas / 2, h: 0}};
+  let campPrec = {};
+  return piles.map(p => {
+    const cote = p.camp === 'Axe' ? 'droite' : 'gauche', e = etat[cote], b = blocs[cote];
+    // Nouveau camp du même côté (une nation sans camp après les Alliés) : nouvelle rangée.
+    if(campPrec[cote] !== undefined && campPrec[cote] !== p.camp && e.i % P.colonnes){ e.y += e.h + P.pas / 2; e.i = 0; e.h = 0; }
+    campPrec[cote] = p.camp;
+    if(e.i && e.i % P.colonnes === 0){ e.y += e.h; e.h = 0; }
+    // Une pile VASL monte de 4 px par pion : la rangée s'abaisse d'autant.
+    const monte = Math.min(p.n - 1, 12) * P.rangee;
+    const x = Math.round(b.x0 + b.sens * (e.i % P.colonnes) * P.pas), y = Math.round(e.y + monte);
+    e.h = Math.max(e.h, P.pas + monte);
+    e.i++;
+    return {camp: p.camp, x, y};
+  });
+}
+
+
+return {placesPiles, OB_PILES, lireEntrees, planifier, bordsDeHex, bordDuPoint, disposer, colonnesVisibles, nomBoard, estVierge, estDemi,
         VIERGES, PROFONDEUR};
 })();
 if(typeof module === 'object' && module.exports) module.exports = obHorsCarte;

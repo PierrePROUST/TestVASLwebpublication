@@ -108,6 +108,11 @@ async function obDepuisPdf(fichier){
   // Boards de la grille : ils départagent les hexagones mal lus (« 5217 »).
   ob.ssr = obSsr.analyser(texte, {boards: _bpBoardsControles().map(b => /^\d+$/.test(b.name) ? String(+b.name) : b.name)});
   if(!ob.num) ob.num = obCarte.numeroScenario('', texte);
+  // Nom du .vsav : code et titre du scénario (js/export.js).
+  const codeLu = (pages.find(p => p.code && p.code.sur) || pages.find(p => p.code) || {}).code
+    || (ob.num ? (/^\d+$/.test(ob.num) ? {prefixe: 'ASL', numero: ob.num} : null) : null);
+  ob.titre = obSsr.lireTitre(fiche.texteLu || texte, codeLu);
+  if(typeof _nomScenario !== 'undefined') _nomScenario = obSsr.nomFichierScenario(codeLu, ob.titre, fichier.name);
   // Unités qui entrent par un bord : bouts de carte hors carte pour les y
   // poser (board 00, 00a / 00b, ou recadrage étendu).
   ob.texteFiche = texte;
@@ -1036,7 +1041,7 @@ function _obOuvrirCarteFiche(){
     for(const m of p.modules) lignes.push(el('div', {className: 'ocDoux', textContent: m === 'TotR'
       ? 'SSR TotR (Twilight of the Reich) en vigueur : règles de jeu et de mise en place à appliquer par les joueurs ; achats WFP (TotR3) non traités ici.'
       : `SSR ${m} en vigueur : à appliquer par les joueurs.`}));
-    for(const r of p.rubble) lignes.push(el('div', {textContent: `${r.ssr ? 'SSR ' + r.ssr + ' : ' : ''}${_obLibPortee(r.portee)} — non lancé ici : après Ok, ${OB_RUBBLE_BOUTON}.`}));
+    for(const r of p.rubble) lignes.push(el('div', {textContent: `${r.ssr ? 'SSR ' + r.ssr + ' : ' : ''}${_obLibPortee(r.portee)} — non lancé ici : ${_obPdftovasl() ? '' : 'après Ok, '}${_obRubbleBouton()}.`}));
     section('6. SSR de module', ...lignes);
   }
 
@@ -1228,7 +1233,7 @@ function obFermetureBoards(valide){
 function obApresBoards(){
   if(!_ob || _ob.fen) return;
   if(_ob.prop && _ob.prop.rubble.length)
-    for(const r of _ob.prop.rubble) chatLog(`🏚 ${r.ssr ? 'SSR ' + r.ssr + ' : ' : ''}${_obLibPortee(r.portee)} — ${OB_RUBBLE_BOUTON}.`);
+    for(const r of _ob.prop.rubble) chatLog(`🏚 ${r.ssr ? 'SSR ' + r.ssr + ' : ' : ''}${_obLibPortee(r.portee)} — ${_obRubbleBouton()}.`);
   ouvrirPanneauOb();
 }
 
@@ -1245,7 +1250,9 @@ async function ouvrirPanneauOb(){
     <div class="fc"><div class="obEtat"><progress value="0" max="1"></progress><span></span>
       <button type="button" data-ob="arreter">Arrêter</button>
       <button type="button" class="prim" data-ob="valider" hidden title="L’OB est en place : terminer (les pions posés restent sur la carte)">Valider</button>
-      <button type="button" data-ob="boites" hidden title="Poser chaque formation sur la carte, dans un panneau de notes VASL Tools à son nom et aux couleurs de sa nation">Poser en boîtes</button></div>
+      <button type="button" data-ob="boites" hidden title="Poser chaque formation sur la carte, dans un panneau de notes VASL Tools à son nom et aux couleurs de sa nation">Poser en boîtes</button>
+      <button type="button" data-ob="piles" hidden title="Poser les pions qui restent en piles hors carte, une pile par ligne de l’OB : l’Axe à droite des boards, les Alliés à gauche">Poser en piles</button>
+      <button type="button" class="prim" data-ob="vsav" hidden title="Poser les pions qui restent en piles hors carte, puis enregistrer le .vsav à ouvrir dans VASL">Créer le .vsav</button></div>
       <div class="obRubble ocAlerte" hidden></div>
       <div class="obCorps"></div>
       <p class="fnote">Glisser un pion vers la carte, ou cliquer pour le poser au centre ; au doigt, toucher puis toucher la carte.
@@ -1263,12 +1270,14 @@ async function ouvrirPanneauOb(){
   // Échap : comme les autres fenêtres
   w.addEventListener('keydown', e => { if(e.key === 'Escape'){ e.preventDefault(); _obQuitter(); } });
   w.querySelector('[data-ob="boites"]').onclick = () => _obPoserBoites(ob.sg || []);
+  w.querySelector('[data-ob="piles"]').onclick = () => _obPoserPiles(ob);
+  w.querySelector('[data-ob="vsav"]').onclick = () => _obCreerVsav(ob);
   w.querySelector('[data-ob="valider"]').onclick = () => _obValider();
   // Rubble Generation Check demandé par la fiche : le rappel du bouton.
   const rb = w.querySelector('.obRubble');
   if(ob.prop && ob.prop.rubble.length){
     rb.hidden = false;
-    rb.textContent = `🏚 ${ob.prop.rubble.map(r => _obLibPortee(r.portee)).join(' ; ')} : ${OB_RUBBLE_BOUTON}.`;
+    rb.textContent = `🏚 ${ob.prop.rubble.map(r => _obLibPortee(r.portee)).join(' ; ')} : ${_obRubbleBouton()}.`;
   }
   w.querySelector('[data-ob="arreter"]').onclick = () => { ob.arret = true; obOcr.arreter(); _obMajEtat(); };
   try { await chargerBDD(); } catch(e){}
@@ -1322,8 +1331,13 @@ function _obMajEtat(){
     : `Lecture de l’OB… ${lues} / ${n || '?'} case(s)`;
   ob.fen.querySelector('[data-ob="arreter"]').hidden = fini;
   ob.fen.querySelector('[data-ob="boites"]').hidden = !fini || !(ob.sg && ob.sg.length);
-  ob.fen.querySelector('[data-ob="valider"]').hidden = !fini;
+  ob.fen.querySelector('[data-ob="valider"]').hidden = !fini || _obPdftovasl();
+  ob.fen.querySelector('[data-ob="piles"]').hidden = !fini || _obPdftovasl();
+  ob.fen.querySelector('[data-ob="vsav"]').hidden = !fini || !_obPdftovasl();
 }
+// Application pdftovasl (pdftovasl.html, js/pdftovasl.js) : la partie
+// préparée devient un .vsav, à ouvrir dans VASL.
+const _obPdftovasl = () => document.documentElement.dataset.app === 'pdftovasl';
 
 const OB_NOMS_NAT = Object.freeze({Army: 'AMERICAN (Army)', 'U.S.M.C.': 'AMERICAN (U.S.M.C.)',
   'Early (P.A.)': 'AMERICAN (Early P.A.)', 'G.M.D.': 'CHINESE (G.M.D.)', Red: 'CHINESE (Red)',
@@ -1715,7 +1729,11 @@ function _obVignette(c, k){
 // fiche demande, et renvoie au bouton « Rubble Generation » (pion Stone
 // Rubble de la barre d'icônes, js/decombres-clic.js), à utiliser sur la
 // carte en place, avant la mise en place.
-const OB_RUBBLE_BOUTON = 'utiliser le bouton « Rubble Generation » (pion Stone Rubble de la barre d’icônes) : cliquer chaque bâtiment visé, puis « Lancer les DR », avant la mise en place';
+const OB_RUBBLE_BOUTON_WEB = 'utiliser le bouton « Rubble Generation » (pion Stone Rubble de la barre d’icônes) : cliquer chaque bâtiment visé, puis « Lancer les DR », avant la mise en place';
+// pdftovasl ne fait pas le contrôle : il se fait dans VASL, avec
+// l'extension « Rubble Generation » (extension-vasl/).
+const OB_RUBBLE_BOUTON_VASL = 'à faire dans VASL, avant la mise en place, avec l’extension « Rubble Generation » (bouton de la barre d’outils de la carte : cliquer chaque bâtiment visé, puis « Lancer les DR »)';
+const _obRubbleBouton = () => _obPdftovasl() ? OB_RUBBLE_BOUTON_VASL : OB_RUBBLE_BOUTON_WEB;
 const _obLibPortee = r => {
   const ou = r.hexes.length ? `du bâtiment ${r.hexes.map(h => (h.board || '') + h.hex).join(', ')}`
     : `de tous les bâtiments${r.multi ? ' de plusieurs hexagones' : ''}${r.boards.length ? ` du board ${r.boards.join(', ')}` : ''}`;
@@ -1793,4 +1811,66 @@ function _obPoserBoites(liste){
   }
   if(!boites) chatLog('OB du scénario : aucun pion reconnu à poser');
   else if(oubliees.length) chatLog(`OB du scénario : ${oubliees.length} ligne(s) non reconnue(s) restent à choisir dans le panneau (« Palette… »)`);
+}
+
+// ── 5. Les piles hors carte (pdftovasl, et « Poser en piles ») ────
+// Chaque ligne de l'OB reconnue devient une pile de ses pions qui restent
+// à poser, dans la marge de la carte VASL (400 px autour des boards,
+// obHorsCarte.placesPiles) :
+// l'Axe à droite des boards, les Alliés (et une nation sans camp) à
+// gauche, en rangées de 5 piles depuis le haut des boards. Le joueur les
+// déploie ensuite dans VASL. Une ligne non reconnue reste dans le panneau.
+function _obPoserPiles(ob, {silencieux = false} = {}){
+  if(typeof _source === 'undefined' || !_source){ chatLog('⚠️ Ouvrir d\'abord une partie : les piles doivent rejoindre une carte VASL.'); return null; }
+  const a = typeof _empriseBoards !== 'undefined' && _empriseBoards ? _empriseBoards : {x: BOARD_MARGIN * SC, y: BOARD_MARGIN * SC, w: _mapW - 2 * BOARD_MARGIN * SC, h: 0};
+  const lignes = [], oubliees = [];
+  const ordre = ob.sg && ob.sg.length ? ob.sg.flatMap(x => x.cases).concat((ob.cases || []).filter(c => !c.sg)) : (ob.cases || []);
+  for(const c of ordre){
+    const n = typeof c.reste === 'number' ? c.reste : 1;
+    if(n <= 0) continue;
+    const k = _obRetenu(c);
+    if(!k){ if(c.verdict) oubliees.push(c); continue; }
+    const x = k.slot || _obSlot(k.gpid, k.image);
+    if(!x){ oubliees.push(c); continue; }
+    lignes.push({c, x, n, camp: obCampDe(c.nat || (c.sg && c.sg.nat)) || 'Autres'});
+  }
+  // L'Axe d'abord, puis les Alliés, puis le reste, dans l'ordre de la fiche.
+  const rang = {Axe: 0, 'Alliés': 1};
+  lignes.sort((p, q) => (rang[p.camp] ?? 2) - (rang[q.camp] ?? 2));
+  const places = obHorsCarte.placesPiles({gauche: Math.round(a.x / SC), droite: Math.round((a.x + a.w) / SC), haut: Math.round(a.y / SC)}, lignes);
+  let poses = 0;
+  lignes.forEach((l, i) => {
+    const def = developperDefinition(l.x.cmd);
+    if(!def) return;
+    for(let j = 0; j < l.n; j++){
+      const p = poserTraits(def.T, def.S, places[i].x, places[i].y, null, 0);
+      executerTouche(p, TOUCHE_MOUVEMENT);
+      poses++;
+      if(typeof l.c.reste === 'number' && l.c.reste > 0) l.c.reste--;
+    }
+    _obRendreCase(l.c);
+  });
+  if(poses){
+    const nb = camp => lignes.filter(l => l.camp === camp).reduce((t, l) => t + l.n, 0);
+    rapport(`OB du scénario : ${poses} pion(s) en piles hors carte — Axe ${nb('Axe')} à droite des boards, Alliés ${nb('Alliés')} à gauche`
+      + (nb('Autres') ? `, ${nb('Autres')} sans camp à gauche` : ''));
+  }
+  else if(!silencieux) chatLog('OB du scénario : aucun pion reconnu à poser');
+  if(oubliees.length && !silencieux) chatLog(`OB du scénario : ${oubliees.length} ligne(s) non reconnue(s) restent à choisir dans le panneau (« Palette… »)`);
+  return {poses, oubliees};
+}
+
+// pdftovasl : ce qui reste de l'OB en piles hors carte, puis le .vsav, au
+// nom du scénario. Une ligne non reconnue : le joueur la choisit d'abord
+// (« Palette… ») ou continue sans elle.
+function _obCreerVsav(ob){
+  if(!ob || !ob.fini && !ob.arret) return;
+  if(document.getElementById('fenLog')) return;   // l'enregistrement est déjà proposé
+  const nonLues = (ob.cases || []).filter(c => c.verdict && (typeof c.reste !== 'number' || c.reste > 0) && !_obRetenu(c));
+  if(nonLues.length && !confirm(`${nonLues.length} ligne(s) de l’OB ne sont pas reconnues : elles ne seront pas dans le .vsav.\n`
+    + 'Annuler pour les choisir d’abord (« Autre… », « Palette… »), OK pour continuer sans elles.')) return;
+  const r = _obPoserPiles(ob, {silencieux: true});
+  if(!r) return;
+  const rubble = ob.prop && ob.prop.rubble && ob.prop.rubble.length ? ob.prop.rubble.map(x => _obLibPortee(x.portee)) : [];
+  ecrireVsav({apres: nom => { if(typeof pdftovaslFini === 'function') pdftovaslFini(nom, {poses: r.poses, nonLues: nonLues.length, rubble}); }});
 }
