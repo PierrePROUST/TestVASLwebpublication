@@ -118,4 +118,31 @@ essai('jets affichés : DR des décombres, dr coloré de la chute', () => {
   assert.strictEqual(D.texteSeuils(true, 5), 'décombres sur DR ≥ 8 ; chute : dr coloré 1 Debris, ≥ 2 Rubble');
   assert.deepStrictEqual(D.seuils(false, 4), {dr: 9, debris: [1, 2], rubble: 3});
 });
+essai('saisie : hexagones avec ou sans board, erreurs signalées', () => {
+  const m = exemple();
+  const r = D.lireHexes(m, 'E5, 16E6 e7 E5 Z9 99E5 E66 ?', '16');
+  assert.deepStrictEqual(r.hexes.map(h => h.getName()), ['E5', 'E6', 'E7']);
+  assert.strictEqual(r.erreurs.length, 4);
+  assert.deepStrictEqual(D.lireHexes(m, 'E5', '').erreurs.length, 1);   // board à préciser
+  const l = D.batiments(m, {hexes: [{board: '16', hex: 'E5'}]});
+  assert.deepStrictEqual([l[0].board, l[0].texte], ['16', 'E5 E6 E7']);
+});
+essai('saisie : bâtiment non reconnu par la carte LOS, compté comme dit', () => {
+  const m = exemple();
+  // H2 H3 : terrain nu sur la carte LOS, déclaré bâtiment en bois à 1 niveau.
+  const b = D.batimentSaisi(m, 'H3 H2', '16', {bois: true, niveaux: 1});
+  assert.deepStrictEqual([b.nom, b.texte, b.coche, b.bois, b.multi], ['16H2, 16H3', 'H2 H3', true, true, true]);
+  assert.deepStrictEqual(b.inconnus, ['16H2', '16H3']);
+  // H2 : 5+3 +1 = 9 → bois ; chute 6+1 = 7, blanc 4 (sud) → H3, bâtiment
+  // déclaré : en décombres ; chute 1+1 → rien.
+  const r = D.derouler(m, [b], des([[5, 3], [6, 4], [1, 1]]));
+  assert.deepStrictEqual(r.poses.map(p => p.nom + '=' + p.type), ['16H2=bois', '16H3=bois']);
+  assert.strictEqual(r.drs, 3);
+  // Bâtiment reconnu plus un hexagone oublié : matériau des reconnus.
+  const c = D.batimentSaisi(m, 'E5 E6 E7 E8', '16');
+  assert.deepStrictEqual([c.inconnus, c.bois, c.hexes[3].niveaux], [['16E8'], false, 2]);
+  // Bâtiment déjà contrôlé : pas relancé.
+  c.fait = true;
+  assert.strictEqual(D.derouler(m, [c], des([])).drs, 0);
+});
 console.log(`${n} essais réussis`);
