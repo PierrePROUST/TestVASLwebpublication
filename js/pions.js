@@ -1121,6 +1121,7 @@ function importerPions(texte, label, annexes){
   _annexes = annexes || new Map();
   demasquablesAuChargement(_source);
   _nomFichier = label.replace(/\.(vsav|vlog)$/i, '');
+  if(typeof _nomScenario !== 'undefined') _nomScenario = null;
 
   const rangs = _parseStacks(_source);
   const candidats = [];

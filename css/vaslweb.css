@@ -1029,3 +1029,9 @@ body[data-terminal=pc] #chromeHaut > .barreIcones .act.admin{color:#c0392b}
 body[data-terminal=pc] #chromeHaut > .barreIcones .act.danger{color:#c0392b}
 body[data-terminal=pc] #chromeHaut > .barreIcones .act.qc.ouvert{background:#dbe7f7}
 body[data-terminal=pc] #chromeHaut > .barreIcones .act img.icBoard{border-color:#000}
+
+/* pdftovsav (pdftovsav.html, js/pdftovsav.js) : accueil et fin */
+.fenetre.fenPdftovsav{width:min(560px,94vw)}
+.fenPdftovsav .ptvEtapes{margin:0 0 10px;padding-left:22px}
+.fenPdftovsav .ptvEtapes li{margin-bottom:4px}
+.fenPdftovsav a{color:var(--accent,#2f6f4e)}

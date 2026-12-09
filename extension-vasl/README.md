@@ -83,30 +83,8 @@ au fond de la pile, affichage des DR au chat.
 
 ## Et « Depuis un PDF » ?
 
-La lecture d'une fiche de scénario par VASLweb (`js/ob-*.js`, environ
-500 Ko de JavaScript) repose sur pdf.js (pages du PDF), tesseract.js (OCR
-en WebAssembly) et des traitements d'image au pixel près. Les mêmes
-briques n'existent pas telles quelles dans une extension VASL. Trois voies :
-
-1. **Tout porter en Java** : PDFBox pour les pages, Tesseract (Tess4J)
-   pour l'OCR. Tesseract est une bibliothèque native, à fournir pour
-   Windows, macOS et Linux avec ses données `eng`. Plusieurs dizaines de
-   Mo dans l'extension, et des réglages d'OCR différents de ceux de
-   VASLweb : il faudrait tout revalider (ASL 137, 238, 300, 301, J36…).
-2. **Faire tourner le JavaScript dans Java** (GraalJS, Nashorn) : non, la
-   lecture a besoin d'un canvas et de WebAssembly.
-3. **Passerelle (recommandée)** : VASLweb lit le PDF comme aujourd'hui (le
-   joueur valide orientation, carte, SSR et OB) puis **exporte la fiche en
-   JSON** : grille des boards (numéros, sens, recadrage), overlays, mois et
-   SSR de terrain, OB par camp (gpid et quantités), portée du Rubble
-   Generation Check. L'extension ajoute un bouton « Fiche VASLweb… » qui
-   lit ce JSON et l'applique dans VASL : boards par l'`ASLBoardPicker`,
-   SSR de terrain et overlays sur les `ASLBoard`, panneau « OB du
-   scénario » qui clone les pions depuis les cases de palette (même
-   mécanique que `Pions.java`), et Rubble Generation Check pré-rempli
-   (`RubbleCheck.batiments(carte, portee)` prend déjà une portée lue sur une
-   fiche : hexagones nommés, boards, « multi-hex » seulement).
-
-La voie 3 garde la lecture déjà mise au point et essayée, et ne met en Java
-que l'application dans VASL. `outils/test-ob.html` exporte déjà en JSON ce
-qu'il lit ; le format d'échange reste à fixer.
+Retenu : **pdftovsav** (`pdftovsav.html` à la racine du dépôt, voir le
+README principal). Le PDF est lu par le code de VASLweb, hors de VASL, et
+donne un `.vsav` à ouvrir dans VASL : boards, SSR, overlays, OB en piles hors
+carte, fichier au nom du scénario. Le Rubble Generation Check demandé par
+une fiche se fait ensuite dans VASL, avec cette extension.

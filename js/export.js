@@ -553,7 +553,12 @@ function _nomSuivant(base){
 // Fichier numéroté (« … 089 ») : on propose le numéro suivant. Sinon
 // « partie_20261102-1430.vsav » : unique à la minute, sans empiler les
 // dates d'un fichier déjà exporté.
+// Partie préparée d'après le PDF d'un scénario (js/ob-panneau.js) : le
+// .vsav prend le code et le titre du scénario (« ASL 300 Nor Will Deep
+// Hell Receive Them »). Oublié quand une autre partie s'ouvre.
+let _nomScenario = null;
 function _nomExport(ext){
+  if(ext === 'vsav' && _nomScenario) return `${_nomScenario}.vsav`;
   const source = (ext === 'vlog' && _dernierLog) || _nomFichier;
   const brut = source.replace(new RegExp('\\.' + ext + '$', 'i'), '');
   if(!/_\d{8}(?:-\d{4})?$/.test(brut)){
@@ -568,7 +573,8 @@ function _nomExport(ext){
 
 // Comme le log : le nom d'abord. L'état est figé et l'archive préparée
 // pendant qu'on le saisit, pour que le partage parte dans le clic.
-function ecrireVsav(){
+// apres(nom) : appelé une fois le fichier enregistré ou partagé.
+function ecrireVsav({apres = null} = {}){
   if(!_source) return false;
   const nb = vivants().length, carte = _carteJeu;
   const prete = _archiveVsav(etatPartie().join('\x1b'));
@@ -585,7 +591,10 @@ function ecrireVsav(){
       w.remove();
       const r = await _enregistrer(blob || await prete, nom);
       if(r === 'annule') chatLog(`💾 Export de ${nom} annulé`);
-      else { chatLog(`💾 .vsav écrit : ${nom} — ${nb} pion(s) sur « ${carte} »`); _partieModifiee = false; _garderPartie(); }
+      else {
+        chatLog(`💾 .vsav écrit : ${nom} — ${nb} pion(s) sur « ${carte} »`); _partieModifiee = false; _garderPartie();
+        if(apres) apres(nom);
+      }
     };
     w.querySelector('#svOk').onclick = ok;
     w.querySelector('#svAnnul').onclick = () => w.remove();

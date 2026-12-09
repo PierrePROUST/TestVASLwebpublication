@@ -405,6 +405,80 @@ function effetsDuMois(mois){
   return o;
 }
 
+// ── Titre du scénario ───────────────────────────────────────────
+// En-tête de la fiche : « NOR WILL DEEP HELL RECEIVE THEM ASL SCENARIO 300
+// DRÁVASZABOLCS, HUNGARY, 14 March 1945: » (titre, code, lieu, date ; le
+// code peut aussi précéder le titre). Le titre : les mots en capitales
+// avant le lieu et la date, sans le code. code : {prefixe, numero}
+// (obCodeScenario) ou null. → « Nor Will Deep Hell Receive Them » ou null.
+// Il sert au nom du .vsav, que le joueur peut corriger.
+const _PETITS_MOTS = new Set(['a', 'an', 'the', 'of', 'in', 'on', 'at', 'to', 'and', 'or', 'for', 'by', 'from', 'with', 'de', 'la', 'le', 'les', 'du', 'des', 'et', 'am', 'im', 'der', 'die', 'das', 'von']);
+const _AVANT_LIEU = new Set(['NEAR', 'OUTSIDE', 'IN', 'AT', 'OF', 'NORTH', 'SOUTH', 'EAST', 'WEST', 'NORTHEAST', 'NORTHWEST', 'SOUTHEAST', 'SOUTHWEST']);
+const _majuscules = m => /\p{L}/u.test(m) && m === m.toUpperCase();
+function lireTitre(texte, code = null){
+  let t = String(texte || '').replace(/\r/g, '');
+  // Jusqu'à la première année de la date.
+  const an = /\b19[3-5]\d\b/.exec(t);
+  if(an) t = t.slice(0, an.index);
+  else t = t.slice(0, 400);
+  // Ce qui suit le code ou le titre sur la même ligne : date (jour, mois,
+  // saison) puis lieu (« NEAR ORSHA, RUSSIA, »).
+  const toks = t.replace(/\n/g, ' \n ').split(/[ \t]+/).filter(Boolean);
+  const mot = x => String(x).replace(/[^\p{L}]/gu, '');
+  const fin = () => toks[toks.length - 1];
+  while(toks.length && fin() === '\n') toks.pop();
+  if(an){
+    while(toks.length){
+      const x = fin(), w = mot(x).toLowerCase();
+      if(/^\d{1,2}(st|nd|rd|th)?[,.]?$/i.test(x) || (w && (moisDuMot(w) || SAISONS[w] || NUANCE[w] !== undefined))) toks.pop();
+      else break;
+    }
+    let lieu = false;
+    while(toks.length && /,$/.test(fin())){ toks.pop(); lieu = true; }
+    // Le reste du nom de lieu : « NEAR ORSHA, », « ST. VITH, ».
+    while(lieu && toks.length && (_AVANT_LIEU.has(mot(fin()).toUpperCase()) || /^\p{L}{1,3}\.$/u.test(fin()))) toks.pop();
+  }
+  t = toks.join(' ').replace(/ ?\n ?/g, '\n');
+  // Sans le code du scénario (« ASL SCENARIO 300 », « ASL 300 », « J36 »).
+  if(code && code.numero){
+    const pre = String(code.prefixe || 'ASL').replace(/[^A-Z]/gi, '');
+    const re = new RegExp(`(?:\\b(?:${pre}|ASL)\\s*)?(?:SCENARIO\\s*)?[-#:]?\\s*(?<!\\d)0*${code.numero}(?!\\d)(?:\\s*\\(continued\\))?`, 'gi');
+    const parts = t.split(re).map(x => x.trim()).filter(x => (x.match(/\p{L}/gu) || []).length >= 3);
+    t = parts.length ? parts[parts.length - 1] : '';
+  }
+  // Dernières lignes en capitales, au plus deux ; dans la ligne, les
+  // derniers mots en capitales (chiffres permis : « HILL 621 »).
+  const lignes = t.split('\n').map(x => x.trim()).filter(Boolean);
+  const garde = [];
+  for(let i = lignes.length - 1; i >= 0 && garde.length < 2; i--){
+    const ws = lignes[i].split(/\s+/), run = [];
+    for(let k = ws.length - 1; k >= 0; k--){
+      const w = ws[k];
+      if(_majuscules(w) || /^[\d&'’\-–—!?.,:]+$/.test(w)) run.unshift(w);
+      else break;
+    }
+    if((run.join('').match(/\p{L}/gu) || []).length < 3) break;
+    garde.unshift(run.join(' '));
+    if(run.length < ws.length) break;          // la ligne a d'autres mots : le titre commence ici
+  }
+  let titre = garde.join(' ').replace(/^[^\p{L}\d]+|[^\p{L}\d!?]+$/gu, '').replace(/\s+/g, ' ').trim();
+  if((titre.match(/\p{L}/gu) || []).length < 3) return null;
+  if(titre.length > 70) titre = titre.slice(0, 70).replace(/\s+\S*$/, '');
+  return titre.split(' ').map((w, i) => {
+    if(/^[IVX]{2,4}$/.test(w)) return w;                 // chiffres romains
+    const b = w.toLowerCase();
+    if(i > 0 && _PETITS_MOTS.has(b)) return b;
+    return b.replace(/(^|[-'’(])(\p{L})/gu, (m, a, l) => a + l.toUpperCase());
+  }).join(' ');
+}
+// Nom du .vsav d'un scénario : code (« ASL 300 », « J36 ») et titre, sinon
+// le nom du PDF.
+function nomFichierScenario(code, titre, nomPdf = ''){
+  const c = code && code.numero ? (code.prefixe === 'ASL' ? 'ASL ' : String(code.prefixe || '')) + code.numero : '';
+  const n = [c, titre].filter(Boolean).join(' ');
+  return n || String(nomPdf || '').replace(/\.pdf$/i, '');
+}
+
 // ── Texte de la fiche ───────────────────────────────────────────
 // Couche texte du PDF si elle est assez fournie, sinon OCR de toute la
 // page (mode automatique, colonnes comprises), réduite à 2400 px de large.
@@ -415,6 +489,6 @@ async function lireTexte(fiche){
   return await obOcr.lire(g, {psm: 3});
 }
 
-return {analyser, lireRubbleCheck, lireModules, lireDate, sectionSsr, decouper, overlays, lireHex, effetsDuMois, lireTexte, moisDuMot, plat, MOIS_NOMS};
+return {analyser, lireRubbleCheck, lireModules, lireDate, sectionSsr, decouper, overlays, lireHex, effetsDuMois, lireTexte, moisDuMot, plat, MOIS_NOMS, lireTitre, nomFichierScenario};
 })();
 if(typeof module === 'object' && module.exports) module.exports = obSsr;

@@ -13,6 +13,7 @@ ouvrir `VASLweb.html` (ou la racine du site), puis « Installer » /
 | `sw.js` | Service worker : application réseau d'abord, boards VASL gardés pour le hors-ligne |
 | `manifest.webmanifest`, `icons/` | Installation |
 | `index.html` | Renvoie vers `VASLweb.html` |
+| `pdftovsav.html`, `pdftovsav.webmanifest`, `js/pdftovsav.js` | **pdftovsav** : le PDF d'un scénario devient un `.vsav` (voir plus bas) |
 
 ## Préparer une partie depuis le PDF d'un scénario
 
@@ -233,6 +234,51 @@ sauf `js/ob-decombres.js` et `js/decombres-clic.js`, chargés avec
 l'application (bouton « Rubble Generation »).
 Les PDF de scénario et les images de fiches sont sous droits (MMP) :
 jamais dans ce dépôt, les essais se font en local.
+
+## pdftovsav : du PDF d'un scénario au .vsav de VASL
+
+`pdftovsav.html` est une seconde application installable (son propre
+manifeste, `pdftovsav.webmanifest`), faite du même code que VASLweb plus un
+parcours guidé (`js/pdftovsav.js`) :
+
+1. **Choisir le PDF** de la fiche (bouton de l'accueil, 📄 de la barre, PDF
+   déposé sur la page, ou « Ouvrir avec pdftovsav » une fois installée).
+2. Une nouvelle partie part du modèle VASL et la lecture du PDF décrite
+   ci-dessus s'enchaîne : orientation, pages, carte de la fiche (boards,
+   date, SSR, overlays) à valider, puis Ok.
+3. Le panneau « OB du scénario » montre l'OB lu ; une ligne douteuse se
+   corrige comme dans VASLweb. **« Créer le .vsav »** met ce qui reste de
+   l'OB **en piles hors carte**, une pile par ligne de l'OB, dans la marge
+   de la carte VASL : l'Axe à droite des boards, les Alliés (et une nation
+   sans camp) à gauche, en rangées de 5 depuis le haut des boards
+   (`obHorsCarte.placesPiles`). Une ligne non reconnue n'y est pas (le
+   joueur la prend dans la palette de VASL) ; il est prévenu avant.
+4. Le `.vsav` prend le **code et le nom du scénario** :
+   « ASL 300 Nor Will Deep Hell Receive Them.vsav », « J36 Hill 621.vsav »
+   (`obSsr.lireTitre` : les mots en capitales de l'en-tête de la fiche, sans
+   le code, le lieu ni la date ; le nom du PDF sinon). Le nom reste
+   modifiable avant l'enregistrement.
+5. **Ouvrir le fichier** : VASSAL démarre avec VASL. Une page web ne peut pas
+   lancer VASSAL elle-même : le fichier s'ouvre d'un clic depuis la barre
+   des téléchargements quand `.vsav` est associé à VASSAL, sinon dans
+   VASSAL par *File › Open Game…*.
+
+pdftovsav ne fait **pas de Rubble Generation Check** (pas de bouton
+« Rubble Generation ») : une fiche qui en demande un le rappelle, à faire
+dans VASL avec l'extension `extension-vasl/` (lien de téléchargement dans
+l'application). Pas non plus de boîte d'identification à la nouvelle
+partie : personne ne joue dans pdftovsav.
+
+Dans VASLweb, le même nom de fichier est proposé à l'export d'une partie
+préparée d'après un PDF, et le panneau de l'OB a aussi un bouton
+**« Poser en piles »**.
+
+| Fichier | Rôle |
+|---|---|
+| `pdftovsav.html` | Les scripts de `VASLweb.html`, plus `js/pdftovsav.js` (`<html data-app="pdftovsav">`) |
+| `pdftovsav.webmanifest` | Application à part (id, nom, ouverture des `.pdf`) |
+| `js/pdftovsav.js` | Accueil, choix du PDF, fin (fichier enregistré, rappel du Rubble Generation Check) |
+| `outils/test-pdftovsav.js` | Essais sous Node : titre et nom du `.vsav`, place des piles, scripts de la page |
 
 ## Extension VASL « Rubble Generation »
 
