@@ -181,8 +181,9 @@ panneau de l'OB) :
   (4133) ou **Debris** (15594), au fond de leur hexagone ; des décombres
   remplacent un Debris.
 
-**Rubble Generation Check au clic (bouton 🏚).** Hors de toute fiche, le
-bouton 🏚 de la barre d'icônes (PC et tactile, à côté de « Boards ») arme
+**Rubble Generation Check au clic (bouton Stone Rubble).** Hors de toute fiche, le
+bouton de la barre d'icônes qui porte le pion Stone Rubble (gpid 4134 ; PC et
+tactile, à côté de « Boards ») arme
 un mode clic (`js/decombres-clic.js`) : chaque clic (ou appui) sur un
 hexagone de bâtiment ajoute le **bâtiment entier**, tel que la carte LOS le
 voit, à la fenêtre « Rubble Generation Check (TotR) », avec son matériau,

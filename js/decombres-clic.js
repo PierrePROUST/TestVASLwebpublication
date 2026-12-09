@@ -260,6 +260,8 @@ function _dccOuvrir(){
 }
 
 Object.assign(ACTIONS, {
+  // Icône : le pion Stone Rubble de la palette (gpid 4134).
   decombres: {lib: 'Rubble Generation Check (SSR TotR4.3) — cliquer un bâtiment', court: 'Rubble', ico: '🏚',
+              pion: {gpid: obDecombres.PIONS.pierre.gpid, image: obDecombres.PIONS.pierre.image, ico: '🏚'},
               faire: () => armerDecombresClic(), actif: () => !!_source}
 });

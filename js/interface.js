@@ -470,6 +470,16 @@ function _composerIconePion(spec = ICONE_PION){
       const j = def.T.findIndex(t => /^emb2;/.test(t) && t.split(';').includes('BRK'));
       if(j >= 0) def.S[j] = String(Math.abs(parseInt(def.S[j], 10) || 1)) + (def.S[j] || '').replace(/^-?\d+/, '');
     }
+    // « image » : la couche qui porte cette image au premier plan (Stone
+    // Rubble, gpid 4134 : RubbleStone).
+    if(spec.image)
+      for(const l of _parseLayers({typ: def.T, eta: def.S})){
+        const k = l.images.findIndex(s => s.replace(/^.*\//, '').replace(/\.(svg|gif|png)$/i, '') === spec.image);
+        if(k < 0) continue;
+        const v = String(def.S[l.i] || '');
+        def.S[l.i] = /^-?\d+/.test(v) ? v.replace(/^-?\d+/, String(k + 1)) : String(k + 1);
+        break;
+      }
     const d = lirePiece('+/icone/' + encoderTraits(def.T) + '/' + encoderTraits(def.S));
     const m = document.createElement('div');
     m.className = 'modelePion';
