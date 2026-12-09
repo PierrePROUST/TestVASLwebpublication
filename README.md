@@ -233,3 +233,10 @@ sauf `js/ob-decombres.js` et `js/decombres-clic.js`, chargés avec
 l'application (bouton « Rubble Generation »).
 Les PDF de scénario et les images de fiches sont sous droits (MMP) :
 jamais dans ce dépôt, les essais se font en local.
+
+## Extension VASL « Rubble Generation »
+
+Le bouton « Rubble Generation » existe aussi pour VASL lui-même : une
+extension `.vmdx` (`extension-vasl/`, voir son README) ajoute le même
+contrôle à la barre d'outils de la carte de VASL. On y trouve aussi les
+pistes pour faire de même avec « Depuis un PDF ».

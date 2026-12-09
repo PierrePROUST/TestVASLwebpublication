@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<VASSAL.build.module.ModuleExtension anyModule="false" description="Rubble Generation" extensionId="rgc" module="VASL" moduleVersion="6.7.5" nextPieceSlotId="0" vassalVersion="3.6.4" version="1.0">
+	<VASSAL.build.module.ExtensionElement target="">
+		<VASL.build.module.RubbleGeneration/>
+	</VASSAL.build.module.ExtensionElement>
+</VASSAL.build.module.ModuleExtension>
