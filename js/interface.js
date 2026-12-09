@@ -470,6 +470,16 @@ function _composerIconePion(spec = ICONE_PION){
       const j = def.T.findIndex(t => /^emb2;/.test(t) && t.split(';').includes('BRK'));
       if(j >= 0) def.S[j] = String(Math.abs(parseInt(def.S[j], 10) || 1)) + (def.S[j] || '').replace(/^-?\d+/, '');
     }
+    // « image » : la couche qui porte cette image au premier plan (Stone
+    // Rubble, gpid 4134 : RubbleStone).
+    if(spec.image)
+      for(const l of _parseLayers({typ: def.T, eta: def.S})){
+        const k = l.images.findIndex(s => s.replace(/^.*\//, '').replace(/\.(svg|gif|png)$/i, '') === spec.image);
+        if(k < 0) continue;
+        const v = String(def.S[l.i] || '');
+        def.S[l.i] = /^-?\d+/.test(v) ? v.replace(/^-?\d+/, String(k + 1)) : String(k + 1);
+        break;
+      }
     const d = lirePiece('+/icone/' + encoderTraits(def.T) + '/' + encoderTraits(def.S));
     const m = document.createElement('div');
     m.className = 'modelePion';
@@ -636,7 +646,7 @@ const DISPOSITIONS = {
     // des piles (LOS détaillée : dans la roue et au clic droit sur LOS).
     barre: ['ouvrir', 'nouvelle', 'vsav', 'log', 'logTxt', '|', 'undo', '|', 'zoomMoins', 'zoomTxt', 'zoomPlus', 'ajuster', 'zoom100',
             'rotGauche', 'rotDroite', 'rot180', 'rot0',
-            '|', 'relecture', 'los', 'losMuet', 'unmoved', 'all', 'boards', 'brises', 'sniper', 'masquer', 'tables', 'oba', 'bin', 'sanPieges',
+            '|', 'relecture', 'los', 'losMuet', 'unmoved', 'all', 'boards', 'decombres', 'brises', 'sniper', 'masquer', 'tables', 'oba', 'bin', 'sanPieges',
             '|', 'hcPoser', 'hcVoir', 'hcCycle', 'hcSel',
             '|', 'pions', 'journal', '|', 'reseau', 'utilisateur', '|', 'config', 'raccourcis'],
     // La barre QC de VASL (Quick Counters) : marqueurs à tirer sur la carte.
@@ -869,7 +879,7 @@ function placerColonne(c){
 // Menu fixe au pied de la colonne, sous la roue : ces icônes
 // restent toujours à portée.
 const RAIL_FIXE = ['vueCarte', 'vueJournal', 'los', 'masquer'];
-const RAIL_TACTILE = ['ouvrir', 'nouvelle', 'vsav', 'log', 'los', 'losMuet', 'unmoved', 'all', 'boards', 'brises', 'sniper', 'masquer', 'tables',
+const RAIL_TACTILE = ['ouvrir', 'nouvelle', 'vsav', 'log', 'los', 'losMuet', 'unmoved', 'all', 'boards', 'decombres', 'brises', 'sniper', 'masquer', 'tables',
   'oba', 'bin', 'couche_overlay', 'hcPoser', 'hcVoir', 'hcCycle', 'hcSel', 'rotDroite', 'rot180', 'sanPieges'];
 // Réglages de la roue ⚙ en affichage tactile : préférences (utilisateur,
 // LOS, décompte), identification, partie à distance, dés 3D, affichage

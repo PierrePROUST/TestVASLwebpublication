@@ -181,6 +181,19 @@ panneau de l'OB) :
   (4133) ou **Debris** (15594), au fond de leur hexagone ; des décombres
   remplacent un Debris.
 
+**Rubble Generation Check au clic (bouton Stone Rubble).** Hors de toute fiche, le
+bouton de la barre d'icônes qui porte le pion Stone Rubble (gpid 4134), sur le
+vert de l'Open Ground pour qu'il se voie (PC et
+tactile, à côté de « Boards ») arme
+un mode clic (`js/decombres-clic.js`) : chaque clic (ou appui) sur un
+hexagone de bâtiment ajoute le **bâtiment entier**, tel que la carte LOS le
+voit, à la fenêtre « Rubble Generation Check (TotR) », avec son matériau,
+ses niveaux et les jets qui comptent. « Lancer les DR » fait les jets de la
+SSR TotR4.3 (mêmes règles, même récit, mêmes Flares et mêmes dés au chat,
+au log et en réseau que ci-dessus) ; « Poser les pions » pose Stone Rubble,
+Wood Rubble ou Debris. Le bandeau ✕ arrête les clics ; « 🏚 Cliquer » les
+reprend ; un bâtiment déjà contrôlé n'est pas relancé.
+
 **Étape 3 : OB du scénario.** Une fois l'OB lu, « Valider » termine : le
 panneau se ferme, les pions posés restent sur la carte (confirmation s'il
 en reste à poser).
@@ -211,6 +224,7 @@ celui lu, le compteur restant le même.
 | `js/ob-disposition.js` | Place des boards les uns par rapport aux autres : échange, quart de tour, avis pour les demi-boards |
 | `js/ob-ssr.js` | Date et SSR de la fiche : texte lu, règles de terrain et overlays reconnus, renvois aux SSR de module, portée du Rubble Generation Check |
 | `js/ob-decombres.js` | Rubble Generation Check (SSR TotR4.3) : bâtiments visés sur la carte LOS, DR, chutes de décombres, pions à poser |
+| `js/decombres-clic.js` | Bouton 🏚 : Rubble Generation Check d'un bâtiment cliqué sur la carte ; pions de décombres (communs avec le panneau de l'OB) |
 | `js/ob-panneau.js` | Le bouton du dialogue des boards et le panneau « OB du scénario » |
 | `js/donnees/ob-reference.js` | Données de référence (produites par `outils/ob-donnees.py`) |
 | `outils/ob-donnees.py`, `outils/ob/` | Générateur des données (scripts du prototype, National Capabilities Chart) |
@@ -219,6 +233,8 @@ celui lu, le compteur restant le même.
 | `outils/test-pages.js` | Essais sous Node des rôles des pages (ASL 300 sur deux pages, PDF à plusieurs scénarios, ambiguïtés) |
 | `outils/test-disposition.js` | Essais sous Node de la disposition des boards (ASL 301 : 16a et 18a empilés sur la fiche, côte à côte dans VASL) |
 
-Ces fichiers ne sont chargés qu'au premier clic sur « Depuis un PDF… ».
+Ces fichiers ne sont chargés qu'au premier clic sur « Depuis un PDF… »,
+sauf `js/ob-decombres.js` et `js/decombres-clic.js`, chargés avec
+l'application (bouton 🏚).
 Les PDF de scénario et les images de fiches sont sous droits (MMP) :
 jamais dans ce dépôt, les essais se font en local.

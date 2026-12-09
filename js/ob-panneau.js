@@ -1452,24 +1452,7 @@ function _obDecoupe(c){
 // Case de palette du pion : définition développée, couche de l'image
 // voulue au premier plan (niveau du trait emb2 = rang de l'image), comme
 // le joueur qui ferait défiler les couches de la case de la palette.
-function _obSlot(gpid, image){
-  const x = _bdd && _bdd.parGpid.get(String(gpid));
-  if(!x) return null;
-  const def = developperDefinition(x.cmd);
-  if(!def) return null;
-  const S = def.S.slice();
-  let nom = x.n;
-  if(image){
-    for(const l of _parseLayers({typ: def.T, eta: S})){
-      const k = l.images.findIndex(s => s.replace(/^.*\//, '').replace(/\.(svg|gif|png)$/i, '') === image);
-      if(k < 0) continue;
-      const v = String(S[l.i] || '');
-      S[l.i] = /^-?\d+/.test(v) ? v.replace(/^-?\d+/, String(k + 1)) : String(k + 1);
-      break;
-    }
-  }
-  return {n: nom, g: x.g, cmd: '+/null/' + encoderTraits(def.T) + '/' + encoderTraits(S)};
-}
+const _obSlot = slotPalette;     // js/decombres-clic.js
 // Candidats VASL d'un pion lu : [{gpid, image, libelle}]
 function _obCandidats(c){
   const p = c.pion || {}, out = [], vu = new Set();
@@ -1752,19 +1735,8 @@ function _obFermerDecombres(continuer){
   if(continuer && suite) suite();
 }
 // Pions de décombres déjà sur la carte : cle d'hexagone → type.
-function _obDecombresPoses(m){
-  const out = new Map();
-  for(const q of vivants()){
-    const n = lirePiece(q).nomBase || q.nom || '';
-    const t = /Wood(en)? Rubble/i.test(n) ? 'bois' : /Rubble/i.test(n) ? 'pierre' : /^Debris/i.test(n) ? 'debris' : null;
-    if(!t) continue;
-    const h = _hexDe(m, q.x, q.y);
-    if(h) out.set((h.board || '') + h.getName(), t);
-  }
-  return out;
-}
+const _obDecombresPoses = decombresPoses;     // js/decombres-clic.js
 // Centre d'un hexagone de la carte LOS, en coordonnées de la carte.
-const _obCentreHex = h => { const c = h.getHexCenter(), z = _losZoom(); return {x: c.x * z + BOARD_MARGIN, y: c.y * z + BOARD_MARGIN}; };
 
 async function _obOuvrirDecombres(suite){
   const ob = _ob;
@@ -1958,18 +1930,7 @@ async function _obOuvrirDecombres(suite){
     for(const b of coches) b.fait = true;
     const corrige = coches.filter(b => b.corrige || b.nouveau);
     rapport(`Rubble Generation Check (${(obDecombres.MODULES[d.groupes[0].r.portee.module] || {}).regle || 'TotR4.3'})${d.resultat ? ', bâtiments ajoutés' : ''} : ${coches.reduce((t, b) => t + b.hexes.length, 0)} hexagone(s), bâtiments ${coches.map(b => b.nom).join(' ; ')}${corrige.length ? ` (saisis ou corrigés à la main : ${corrige.map(b => b.nom).join(' ; ')})` : ''}`);
-    const pause = Math.round(1000 / FLARE_PAR_SECONDE) * FLARE_PULSATIONS + 100;
-    let n = 0;
-    for(const e of etapes){
-      if(e.jet){
-        n++;
-        if(_obDc && _obDc.w === w) etat(`DR ${n}/${drs} : ${e.nom}${e.niveau ? ' (chute)' : ''}…`);
-        if(e.h){ const c = _obCentreHex(e.h); lancerFlare(c.x, c.y); }
-        publierDR(e.jet.cat, e.jet.c, e.jet.b);
-      }
-      rapport(`${'  '.repeat(e.niveau)}${e.nom} : ${e.texte}`);
-      if(e.jet) await new Promise(f => setTimeout(f, pause));
-    }
+    await montrerEtapesDecombres(etapes, drs, t => { if(_obDc && _obDc.w === w) etat(t); });
     for(const [k, p] of poses) avant.set(k, p);
     const prec = d.resultat || {etapes: [], drs: 0};
     d.resultat = {etapes: prec.etapes.concat(etapes), drs: prec.drs + drs, poses: [...avant.values()]};
@@ -1981,26 +1942,9 @@ async function _obOuvrirDecombres(suite){
   q('poser').onclick = async () => {
     if(!d.resultat || !d.resultat.poses.some(p => !p.posee)) return;
     q('poser').disabled = true;
-    try { await chargerBDD(); } catch(e){}
+    const {faits, manque} = await poserPionsDecombres(d.resultat.poses);
     if(_obDc === null || _obDc.w !== w) return;
-    const slots = {};
-    for(const [t, x] of Object.entries(obDecombres.PIONS)) slots[t] = _obSlot(x.gpid, x.image);
-    const manque = Object.entries(slots).filter(([t, x]) => !x && d.resultat.poses.some(p => p.type === t && !p.posee && p.coche !== false)).map(([t]) => OB_DC_TYPES[t]);
     if(manque.length){ etat(`⚠️ ${manque.join(', ')} absent(s) de la palette chargée : rien posé.`); q('poser').disabled = false; return; }
-    const faits = [];
-    for(const p of d.resultat.poses){
-      if(p.coche === false || p.posee) continue;
-      const def = developperDefinition(slots[p.type].cmd);
-      if(!def) continue;
-      const c = _obCentreHex(p.h), pos = positionDepot(c.x, c.y);
-      // Des décombres remplacent le Debris de l'hexagone.
-      if(p.type !== 'debris')
-        for(const x of pile(cle({x: pos.x, y: pos.y}))) if(/^Debris/i.test(lirePiece(x).nomBase || x.nom || '')) retirer(x, true);
-      const pion = poserTraits(def.T, def.S, pos.x, pos.y, null, 1);
-      executerTouche(pion, TOUCHE_MOUVEMENT);
-      p.posee = true;
-      faits.push(`${OB_DC_TYPES[p.type]} ${p.nom}`);
-    }
     if(faits.length) rapport(`Rubble Generation Check : ${faits.join(', ')}`);
     rendre();
   };
