@@ -636,7 +636,7 @@ const DISPOSITIONS = {
     // des piles (LOS détaillée : dans la roue et au clic droit sur LOS).
     barre: ['ouvrir', 'nouvelle', 'vsav', 'log', 'logTxt', '|', 'undo', '|', 'zoomMoins', 'zoomTxt', 'zoomPlus', 'ajuster', 'zoom100',
             'rotGauche', 'rotDroite', 'rot180', 'rot0',
-            '|', 'relecture', 'los', 'losMuet', 'unmoved', 'all', 'boards', 'brises', 'sniper', 'masquer', 'tables', 'oba', 'bin', 'sanPieges',
+            '|', 'relecture', 'los', 'losMuet', 'unmoved', 'all', 'boards', 'decombres', 'brises', 'sniper', 'masquer', 'tables', 'oba', 'bin', 'sanPieges',
             '|', 'hcPoser', 'hcVoir', 'hcCycle', 'hcSel',
             '|', 'pions', 'journal', '|', 'reseau', 'utilisateur', '|', 'config', 'raccourcis'],
     // La barre QC de VASL (Quick Counters) : marqueurs à tirer sur la carte.
@@ -869,7 +869,7 @@ function placerColonne(c){
 // Menu fixe au pied de la colonne, sous la roue : ces icônes
 // restent toujours à portée.
 const RAIL_FIXE = ['vueCarte', 'vueJournal', 'los', 'masquer'];
-const RAIL_TACTILE = ['ouvrir', 'nouvelle', 'vsav', 'log', 'los', 'losMuet', 'unmoved', 'all', 'boards', 'brises', 'sniper', 'masquer', 'tables',
+const RAIL_TACTILE = ['ouvrir', 'nouvelle', 'vsav', 'log', 'los', 'losMuet', 'unmoved', 'all', 'boards', 'decombres', 'brises', 'sniper', 'masquer', 'tables',
   'oba', 'bin', 'couche_overlay', 'hcPoser', 'hcVoir', 'hcCycle', 'hcSel', 'rotDroite', 'rot180', 'sanPieges'];
 // Réglages de la roue ⚙ en affichage tactile : préférences (utilisateur,
 // LOS, décompte), identification, partie à distance, dés 3D, affichage
