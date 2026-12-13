@@ -294,19 +294,26 @@ ENEMY Allied Minor polonais, en 9/39 ou 10/39. Le joueur choisit la posture
    pièges vont dans la fiche « SAN et pièges » de VASL, chacun dans le camp
    (Axis / Allied) de sa nationalité ; le Boobytrap Level est une capacité
    de l'ENEMY.
-3. **Boards** (S13) : la sous-table A8 de la mission donne la colonne de
-   terrain, A9 le board (relancé s'il manque à VASL ou s'il est déjà en
-   jeu, 13.22), puis un dr d'alignement par board (13.23). « Poser les
-   boards… » ouvre le dialogue des boards (BoardSwapper), pré-rempli avec
-   eux ; sans partie ouverte, c'est une nouvelle partie. Le joueur vérifie,
-   règle le sens, puis Ok.
+3. **Boards** (S13) : un dr choisit la configuration de la mission (pour
+   la Mission 2, 1-3 → A, 4-6 → B : convention de VASLweb, le livret ne
+   chiffre pas ce dr). La sous-table A8 donne la colonne de terrain, A9 le
+   board (relancé dans la même colonne s'il manque à VASL ou s'il est déjà
+   en jeu, 13.22), puis un dr d'alignement par board (13.23 : numéro vers
+   le nord sur dr ≤ 3, vers le sud sinon ; est/ouest en configuration B).
+   « Poser les boards… » ouvre le dialogue des boards (BoardSwapper) avec
+   les boards placés et retournés selon la configuration : en A, nord à
+   gauche et FBE en bas ; en B, nord en haut et FBE à gauche. L'avis au chat
+   nomme le bord FBE à l'écran. Sans partie ouverte, c'est une nouvelle
+   partie. Le joueur vérifie, puis Ok.
 4. **Résumé** dans le panneau.
 
 Chaque jet passe par les dés de VASLweb, avec les catégories de `SASLDice`
 de VASL. Chaque décision est écrite au chat (`* SASL #n …`), donc au
 `.vlog`. Le **journal des jets** s'exporte en texte ou en CSV. « Rejouer
 avec ces dés… » relit un journal exporté, refait la mission et dit si le
-journal obtenu est identique (test de non-régression). Le **mode test**
+journal obtenu est identique (test de non-régression) ; un journal
+écrit par une version antérieure du générateur (`generateur=N` en tête)
+est annoncé comme tel. Le **mode test**
 permet d'imposer les dés et la mission ; les dés imposés sont écrits au chat
 comme tels, jamais comme un jet du DiceBot. Il n'y a pas de génération
 pendant une partie à distance.

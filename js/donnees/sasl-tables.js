@@ -70,7 +70,8 @@ const SASL_TABLES = {
     A8d: [['le5', 'Village'], ['6-8', 'Rural'], ['ge9', 'Farmland']],
     A8e: [['le4', 'Village'], ['5-7', 'Farmland'], ['8-9', 'Rural'], ['ge10', 'Hills']]},
 
-  // A9 Mapboard (S13.22) : DR dans la colonne de A8 → board. Un tableau
+  // A9 Mapboard (S13.22) : DR dans la colonne de A8 → board. La ligne 1
+  // ne sort jamais sur un DR sans drm ; aucun drm n'est donné (Pierre). Un tableau
   // [[« 1-3 », b], [« 4-6 », b]] demande un dr. Préfixes c / v / w : type
   // de board ; seul le numéro sert à charger le board VASL.
   A9: {source: 'Tables, A9',
@@ -123,6 +124,26 @@ const SASL_ROSTER = {carte: 'SASL Campaign Roster', board: 'Campaign Settings',
   suspectNationalite: {Poland: {gpid: '15580', nationalite: 'Allied Minors'}, German: {gpid: '15584', nationalite: 'Germany'}},
   enemy: 'Enemy', friendly: 'FrNat'};
 
+// ── Ponts et cours d'eau (S13.4-13.6, 14.12), transcrits par Pierre
+// (13/12/2026) pour l'étape suivante : pas encore utilisés.
+//   13.4 : profondeur et courant selon B20.4 et B21.121-.122 ; direction
+//          du courant au hasard.
+//   13.5 : pont d'un hex : A9c puis A9d (13.2311 : un pont du Road Network
+//          est automatiquement intact).
+//   13.6 : board de rivière (7, 8, 40) : A9a puis A9b.
+//   14.12 : un pont intact de plusieurs hexes devient le premier VPO du board.
+Object.assign(SASL_TABLES, {
+  A9a: {source: 'Tables, A9a (13.6)', boards: ['7', '8', '40'],
+    lignes: [['1', 'I/Y/AA* et Q'], ['2', 'I/Y/AA*'], ['3', 'I'], ['4', 'Q'], ['ge5', 'pas de pont']],
+    etoile: {'40': 'I', '8': 'Y', '7': 'AA'}},
+  A9b: {source: 'Tables, A9b (13.6)', drm: [{si: 'par tranche de trois hexes de longueur du pont (FRD)', drm: -1}],
+    lignes: [['le1', 'Two-lane stone'], ['2', 'Two-lane wooden'], ['3', 'One-lane stone'], ['4', 'One-lane wooden'],
+             ['5', 'Vehicular Pontoon'], ['6', 'Foot bridge']]},
+  A9c: {source: 'Tables, A9c (13.5)', lignes: [['le4', 'intact'], ['ge5', 'détruit (rubble au niveau Depression)']]},
+  A9d: {source: 'Tables, A9d (13.5)', drm: [{si: 'board v', drm: -1}, {si: 'board c', drm: -2}],
+    lignes: [['le2', 'Two-lane stone'], ['3', 'One-lane stone'], ['4', 'Two-lane wooden'], ['ge5', 'One-lane wooden']]}
+});
+
 // ── Missions (S12, section « MISSION TABLES » de chacune), une par
 // numéro. Seule la Mission 2 est transcrite (depuis l'image de la page,
 // Missions p.2) ; les autres restent à saisir dans le même format.
@@ -141,10 +162,21 @@ const SASL_MISSIONS = {
       // 13.23 : sur dr <= 3, le numéro va vers le nord, sauf exception de
       // la mission (configuration B : vers l'est).
       alignementParConfig: {B: 'est'},
-      // À transcrire depuis la page de la mission (DOUTES.md) : le dr qui
-      // choisit la configuration ([[« 1-3 », « A »], …]) et la place de
-      // chaque board dans chaque configuration ({A: [{col, row}…], …}).
-      configDr: null, grilles: null},
+      // « First, make a Random dr to determine one of the two Mapboard
+      // Configurations » : le livret ne dit pas quel dr donne A ou B.
+      // Convention de VASLweb (décision de Pierre, 13/12/2026), dite au journal.
+      configDr: [['1-3', 'A'], ['4-6', 'B']], configDrConvention: true,
+      // Schémas de la mission (nord en haut) : A, deux boards debout (grand
+      // côté nord-sud) côte à côte d'ouest en est ; B, deux boards couchés
+      // l'un au-dessus de l'autre, nord-sud. Le livret ne dit pas quel board
+      // va où : ordre du tirage, le 1er à l'ouest (A) ou au nord (B).
+      // « plan » : place de chaque board dans le repère de la mission.
+      plans: {A: [{ouest: 0, nord: 0}, {ouest: 1, nord: 0}], B: [{ouest: 0, nord: 0}, {ouest: 0, nord: 1}]},
+      // Où est le nord de la mission sur l'écran VASL (boards en paysage) :
+      // A, à gauche (le FBE, bord ouest, est en bas, comme dans les
+      // exemples du Chapitre S) ; B, en haut (sinon les boards seraient
+      // debout, ce que VASL ne fait pas), FBE à gauche.
+      nordEcran: {A: 'gauche', B: 'haut'}},
     vpo: null,
     suspects: {method: '4.1e', minimum: 15, onFail: 'redo_all'},
     sequence: {suspectsFirst: true, friendly: 'offboard, entrée par le FBE à partir du tour 1', firstMover: 'FRIENDLY'},

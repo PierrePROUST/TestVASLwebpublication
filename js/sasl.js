@@ -207,11 +207,18 @@ function _saslRejouer(w, texte, nom){
   let j;
   try { j = saslMoteur.lireJournal(texte); }
   catch(e){ _saslEtat(w, e.message); return; }
+  // Journal d'un générateur plus ancien : ses dés ne suivent plus le même
+  // ordre (ex. : dr de configuration ajouté en version 2) ; on le dit au
+  // lieu de signaler des différences.
+  const ancien = j.generateur < saslMoteur.GENERATEUR;
+  const avis = `journal d'une version antérieure (générateur ${j.generateur}, actuel ${saslMoteur.GENERATEUR})`;
+  if(ancien) rapport(`SASL — rejeu de « ${nom} » : ${avis} ; les dés relus peuvent ne plus tomber aux mêmes étapes.`);
   const g = _saslLancer(w, j.params, j.des.length ? j.des : null);
-  if(!g) return;
+  if(!g){ if(ancien) _saslEtat(w, `Rejeu de « ${nom} » : ${avis}, rejeu impossible.`); return; }
   _sasl.derniere = g;
   _saslFicheInfo(g);
   _saslAfficher(w);
+  if(ancien){ _saslEtat(w, `Rejeu de « ${nom} » : ${avis}.`); return; }
   // Le journal relu, comparé ligne à ligne à celui qui vient d'être refait.
   const d = saslMoteur.comparer(j.rangs, g.journal);
   const ok = !d.length;

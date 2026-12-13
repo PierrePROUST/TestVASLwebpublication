@@ -33,26 +33,34 @@ Règle suivie : ne rien inventer. Chaque point ci-dessous a reçu une solution p
 7. **Données en `.js`, pas en `.json`.** Les tables sont dans `js/donnees/sasl-tables.js` (objets au format JSON des instructions), comme les autres données du projet (`js/donnees/`). Un `fetch` de `.json` ne marche pas quand la page est ouverte en `file://`.
 8. **Roster : affichage seulement.** Le panneau montre le roster rempli d'après la mission : Attitude, AC#, RE# des deux camps, S? de nationalité dans la case ENEMY. Rien n'est encore écrit dans le .vsav (pions sur la carte « SASL Campaign Roster »). Il faut d'abord vérifier, dans VASL avec l'extension chargée, qu'un .vsav écrit par VASLweb y place bien ces pions. La case FRIENDLY (un pion allemand) est laissée au joueur : le choix du pion vient avec l'OB (étape 6).
 
-## Étape 2 : boards (A8, A9, 13.2) — questions ouvertes
-Ce qui est fait : la sous-table A8 de la mission (A8a pour la Mission 2) donne la colonne ; A9 donne le board, avec un dr quand la case se partage ([1-3]/[4-6], [1-4]/[5-6]) ; 13.22 relance ; un dr d'alignement 13.23 par board. Les boards tirés vont dans le dialogue des boards de VASLweb (BoardSwapper), pré-rempli comme « Depuis un PDF… », et le joueur valide par Ok. Les 12 × 5 cases de A9 donnent toutes un board qui existe dans VASL (essai).
+## Étape 2 : boards (A8, A9, 13.2) — tranché par Pierre
+Ce qui est fait : la sous-table A8 de la mission (A8a pour la Mission 2) donne la colonne ; A9 donne le board, avec un dr quand la case se partage ([1-3]/[4-6], [1-4]/[5-6]) ; 13.22 relance ; un dr d'alignement 13.23 par board. Les boards tirés vont dans le dialogue des boards de VASLweb (BoardSwapper), placés et orientés selon la configuration ; le joueur valide par Ok. Les 12 × 5 cases de A9 donnent toutes un board qui existe dans VASL (essai).
 
-À trancher ou à transcrire :
-1. **Mission 2, configurations A et B.** Quel dr choisit A ou B ? Où va chaque board dans chaque configuration (côte à côte ouest-est, l'un au-dessus de l'autre…) ? Tant que ce n'est pas transcrit (`mapboards.configDr`, `mapboards.grilles`), le journal écrit « tirage non transcrit » et les boards sont posés en rangée, dans l'ordre du tirage.
-2. **13.23, sens des boards dans VASL.** Dans VASL, le numéro d'un board est imprimé sur le **petit côté ouest** (vu sur l'image de bd40, à l'endroit). Un numéro « vers le nord » ne se lit donc que si le livret pose les boards dans le sens nord-sud, ou si le nord de la mission n'est pas le haut de la carte VASL. Pour faire le lien avec le « flip » de VASL (180°) et la rotation de la vue, il me faut :
-   - le texte de 13.23 ;
-   - ce qui se passe sur un dr > 3 (le journal écrit pour l'instant « pas d'alignement imposé ») ;
-   - où est le nord de la mission par rapport au FBE.
-   En attendant, aucun board n'est retourné d'office : l'avis donne l'alignement tiré de chaque board.
-3. **13.22, relance.** Quand le board manque à VASL ou est déjà en jeu, je relance **le DR de A9, dans la même colonne**, sans refaire A8. À confirmer.
-4. **A9, ligne 1.** Un DR ne descend pas sous 2 : la ligne 1 de A9 suppose un drm. Lequel, et dans quel cas ? Aucun n'est appliqué pour l'instant.
-5. **Ponts et cours d'eau (13.4-13.6, A9a-d)** : pas encore faits.
-6. **Ordre des jets.** La configuration est tirée avant les boards. Chaque board suit l'ordre A8, A9 (puis sous-dr), puis alignement. À confirmer contre l'ordre du livret.
+1. **Mission 2, configurations.** Texte : « First, make a Random dr to determine one of the two Mapboard Configurations… [EXC to 13.23: if Configuration B, board number placed to the east on a dr ≤ 3.] Two mapboards by separate DR each {A8a}. No additional mapboards may be activated during play. »
+   - A : deux boards debout (grand côté nord-sud), côte à côte d'ouest en est. B : deux boards couchés (grand côté est-ouest), l'un au nord de l'autre.
+   - **Le dr de configuration n'est pas chiffré dans le livret.** Convention de VASLweb, proposée par Pierre : 1-3 → A, 4-6 → B. Le journal l'écrit (« convention VASLweb … (le livret ne le dit pas) »).
+   - Ordre des boards = ordre du tirage : en A, le 1er va à l'ouest (côté FBE) ; en B, le 1er va au nord.
+2. **13.23.** « Make a random dr to determine each mapboard's alignment. On a dr of ≤ 3 the board number is placed towards the north. » Sur dr > 3, l'alignement opposé (sud ; en configuration B : est sur dr ≤ 3, ouest sinon). Le FBE est toujours le bord ouest, l'EBE le bord est.
+   - Dans VASL (numéro imprimé sur le petit côté gauche du board non retourné) :
+     - Config A : nord = gauche de l'écran, FBE = bas. Boards empilés, celui de l'ouest en bas. dr ≤ 3 → sens normal ; dr > 3 → retourné (180°).
+     - Config B : nord = haut, FBE = gauche. Boards empilés, celui du nord en haut. dr ≤ 3 (est) → retourné ; dr > 3 (ouest) → sens normal.
+   - L'avis au chat nomme le bord FBE à l'écran.
+3. **13.22 / 13.3** : on relance le DR de A9 dans la même colonne, sans refaire A8 (« reroll for a different board using the same {A9} Terrain Column »). Confirmé.
+4. **A9, ligne 1** : pas de drm. La ligne reste dans les données, aucun drm n'est inventé.
+5. **Ponts et cours d'eau** : A9a-d transcrites dans `sasl-tables.js` (pas encore utilisées, étape suivante) :
+   - 13.4 : profondeur et courant selon B20.4 et B21.121-.122 ; direction du courant au hasard.
+   - 13.5 (pont d'un hex) : A9c (dr ≤ 4 intact, ≥ 5 détruit, décombres au niveau Depression), puis A9d (≤ 2 Two-lane stone, 3 One-lane stone, 4 Two-lane wooden, ≥ 5 One-lane wooden ; drm −1 board v, −2 board c). 13.2311 : un pont du Road Network est intact d'office.
+   - 13.6 (boards de rivière 7, 8, 40) : A9a (1 I/Y/AA* et Q, 2 I/Y/AA*, 3 I, 4 Q, ≥ 5 pas de pont ; * I sur 40, Y sur 8, AA sur 7), puis A9b (≤ 1 Two-lane stone, 2 Two-lane wooden, 3 One-lane stone, 4 One-lane wooden, 5 Vehicular Pontoon, 6 Foot bridge ; drm −1 par trois hex de longueur, FRD).
+   - 14.12 : un pont de plusieurs hex intact devient le premier VPO du board (pas en Mission 2, qui n'a pas de VPO).
+6. **Rejeu** : le journal exporté porte `generateur=N` en tête (2 depuis le dr de configuration ; sans ce champ, 1). Un journal plus ancien est annoncé « journal d'une version antérieure » au lieu d'une liste de différences.
+
+Encore à voir : une mission dont le tirage de configuration n'est pas transcrit laisse « à saisir » et pose les boards en rangée, non retournés, avec un avis.
 
 ## Lectures du livret à vérifier
 - **Mission 2, ENEMY SAN** : la ligne « 2 → 7 » est rangée sous `le2`, puisque DR 2 est le minimum.
 - **Mission 2, champ `partisan: true`** : sans effet en 1939, car 12.21 ne vaut que pour un FRIENDLY allemand en 1942-44. Le journal écrit « sans objet ».
 - **ELR** : seules les deux valeurs données sont saisies (German 9/39-12/40 = 3 ; Allied Minor non italien = 3).
-- **A8, A9, A9e, A6** : saisis dans `sasl-tables.js` mais pas encore utilisés (étapes 2 et 3).
+- **A9a-d, A9e, A6** : saisis dans `sasl-tables.js` mais pas encore utilisés (étape 3).
 
 ## Manque pour finir la génération (étape 1 → 2)
 - **EC, force du vent, météo** (12.3 : B25.5, B25.63, E3) : aucune table transcrite. Le résumé l'affiche dans « À saisir ».

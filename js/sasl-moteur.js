@@ -219,7 +219,8 @@ function nomBoardVASL(numero){
   const n = String(numero).replace(/^[cvw]/, '');
   return /^\d$/.test(n) ? '0' + n : n;
 }
-const _ALIGN = {nord: 'numéro vers le nord', est: 'numéro vers l\'est'};
+const _ALIGN = {nord: 'numéro vers le nord', sud: 'numéro vers le sud', est: 'numéro vers l\'est', ouest: 'numéro vers l\'ouest'};
+const _OPPOSE = {nord: 'sud', sud: 'nord', est: 'ouest', ouest: 'est'};
 
 function tirerBoards(mis, des, J, R, dispo){
   const mb = mis.mapboards;
@@ -233,7 +234,8 @@ function tirerBoards(mis, des, J, R, dispo){
       const l = ligne(mb.configDr, j.final);
       R.configuration = l.valeur;
       J.ajouter({etape: 'Configuration des boards', regle: 'S13 (mission)', table: `Mission ${mis.id} [${l.cle}]`,
-        de: 'dr', cat: 'Other', bruts: j.bruts, final: j.final, resultat: `configuration ${l.valeur}`});
+        de: 'dr', cat: 'Other', bruts: j.bruts, final: j.final, resultat: `configuration ${l.valeur}`,
+        effet: mb.configDrConvention ? `convention VASLweb : ${mb.configDr.map(([k, c]) => `${k} ${c}`).join(' / ')} (le livret ne le dit pas)` : ''});
     } else {
       J.ajouter({etape: 'Configuration des boards', regle: 'S13 (mission)', table: `Mission ${mis.id}`,
         resultat: `${mb.configurations.join(' ou ')} : tirage non transcrit`, effet: 'à saisir'});
@@ -277,14 +279,17 @@ function tirerBoards(mis, des, J, R, dispo){
     // 4. 13.23 Alignement : dr <= 3, le numéro va vers le nord (ou la
     // direction que donne la mission pour sa configuration).
     const ja = _jet(des, 'dr', 'Other');
+    // dr > 3 : l'alignement inverse (sud ; ouest quand la mission met
+    // l'est sur dr <= 3).
     const exc = mb.alignementParConfig || {};
+    const sens = d => ja.final <= 3 ? d : _OPPOSE[d];
     let res;
-    if(ja.final > 3) { b.alignement = 'libre'; res = 'dr > 3 : pas d\'alignement imposé'; }
-    else if(R.configuration !== undefined) { b.alignement = exc[R.configuration] || 'nord'; res = _ALIGN[b.alignement]; }
-    else {
-      b.alignement = Object.keys(exc).length ? null : 'nord';
-      res = b.alignement ? _ALIGN.nord
-        : `${_ALIGN.nord}, sauf configuration ${Object.entries(exc).map(([c, d]) => `${c} : ${_ALIGN[d]}`).join(', ')}`;
+    if(R.configuration !== undefined || !Object.keys(exc).length){
+      b.alignement = sens(exc[R.configuration] || 'nord');
+      res = _ALIGN[b.alignement];
+    } else {
+      b.alignement = null;
+      res = `${_ALIGN[sens('nord')]}, sauf configuration ${Object.entries(exc).map(([c, d]) => `${c} : ${_ALIGN[sens(d)]}`).join(', ')}`;
     }
     J.ajouter({etape: `Board ${i} alignement`, regle: '13.23', table: '—', de: 'dr', cat: 'Other',
       bruts: ja.bruts, final: ja.final, resultat: res, effet: b.alignement === null ? 'selon la configuration' : ''});
@@ -293,22 +298,51 @@ function tirerBoards(mis, des, J, R, dispo){
   }
 }
 
-// Les boards tirés, prêts pour le BoardSwapper (js/boards.js) : place
-// {col, row} de la grille que donne la mission pour sa configuration ;
-// tant qu'elle n'est pas transcrite, une rangée dans l'ordre du tirage, et
-// un avis. Aucun board n'est retourné d'office : le lien entre 13.23
-// (numéro vers le nord / l'est) et le « flip » de VASL reste à établir
-// (DOUTES.md) ; l'avis dit l'alignement tiré de chacun.
+// Les boards tirés, prêts pour le BoardSwapper (js/boards.js).
+// Repère : le nord de la mission est d'un côté de l'écran (nordEcran de
+// la mission pour sa configuration) ; le FBE est toujours le bord ouest
+// (glossaire SASL). Dans VASL, les boards sont en paysage et le numéro est
+// imprimé sur le petit côté gauche : un numéro à gauche de l'écran = sens
+// normal, à droite = board retourné (flip, 180°) ; en haut ou en bas,
+// impossible dans VASL.
+const _ECRAN = ['haut', 'droite', 'bas', 'gauche'];
+const _BOUSSOLE = ['nord', 'est', 'sud', 'ouest'];
+function ecranDe(direction, nordEcran){
+  const k = _ECRAN.indexOf(nordEcran);
+  return _ECRAN[(k + _BOUSSOLE.indexOf(direction)) % 4];
+}
 function boardsPourBoardSwapper(R){
   if(!R.boards || !R.boards.length) return null;
   const mb = R.mapboards || {};
-  const grille = mb.grilles && R.configuration !== undefined ? mb.grilles[R.configuration] : null;
+  const c = R.configuration;
+  const plan = mb.plans && c !== undefined ? mb.plans[c] : null;
+  const nordEcran = mb.nordEcran && c !== undefined ? mb.nordEcran[c] : null;
   const avis = [];
-  if(!grille) avis.push(`disposition ${R.configuration !== undefined ? 'de la configuration ' + R.configuration + ' ' : ''}non transcrite : boards posés en rangée, dans l'ordre du tirage`);
-  const boards = R.boards.map((b, i) => ({nom: b.nom, reversed: false,
-    col: grille && grille[i] ? grille[i].col : i, row: grille && grille[i] ? grille[i].row : 0}));
-  for(const b of R.boards) avis.push(`board ${b.nom} : ${b.alignementTexte} (13.23) — sens à régler dans la grille`);
-  return {boards, avis};
+  if(!plan || !nordEcran){
+    avis.push(`disposition ${c !== undefined ? 'de la configuration ' + c + ' ' : ''}non transcrite : boards posés en rangée, dans l'ordre du tirage`);
+    const boards = R.boards.map((b, i) => ({nom: b.nom, reversed: false, col: i, row: 0}));
+    for(const b of R.boards) avis.push(`board ${b.nom} : ${b.alignementTexte} (13.23) — sens à régler dans la grille`);
+    return {boards, avis};
+  }
+  // Place à l'écran de chaque board : ses pas vers l'est et vers le sud
+  // dans le repère de la mission, tournés comme le nord à l'écran.
+  const pas = {haut: [0, -1], droite: [1, 0], bas: [0, 1], gauche: [-1, 0]};
+  const est = pas[ecranDe('est', nordEcran)], sud = pas[ecranDe('sud', nordEcran)];
+  const places = R.boards.map((b, i) => {
+    const p = plan[i] || {ouest: i, nord: 0};
+    return [p.ouest * est[0] + p.nord * sud[0], p.ouest * est[1] + p.nord * sud[1]];
+  });
+  const x0 = Math.min(...places.map(p => p[0])), y0 = Math.min(...places.map(p => p[1]));
+  const fbe = ecranDe('ouest', nordEcran);
+  avis.push(`configuration ${c} : nord ${{haut: 'en haut', bas: 'en bas', gauche: 'à gauche', droite: 'à droite'}[nordEcran]}, FBE = ${fbe}`);
+  const boards = R.boards.map((b, i) => {
+    const ecran = b.alignement ? ecranDe(b.alignement, nordEcran) : null;
+    if(ecran === 'haut' || ecran === 'bas') throw new Error(`board ${b.nom} : numéro ${ecran === 'haut' ? 'en haut' : 'en bas'} de l'écran, impossible dans VASL`);
+    const reversed = ecran === 'droite';
+    avis.push(`board ${b.nom} : ${b.alignementTexte} → numéro ${ecran === 'droite' ? 'à droite (retourné)' : 'à gauche'}`);
+    return {nom: b.nom, reversed, col: places[i][0] - x0, row: places[i][1] - y0};
+  });
+  return {boards, avis, fbe};
 }
 
 // ── La fiche INFO de VASL (ScenInfo : SAN et pièges, Axis / Allied)
@@ -354,7 +388,11 @@ const COLONNES = ['#', 'Étape', 'Règle', 'Table', 'Dé', 'Cat.', 'Dés bruts',
 const _cellules = e => [e.n, e.etape, e.regle, e.table, e.de, e.cat, e.bruts.join('+'),
   e.drm ? (e.drm > 0 ? '+' : '') + e.drm + (e.drmOrigine ? ' (' + e.drmOrigine + ')' : '') : '0',
   e.final === null ? '' : e.final, e.resultat, e.effet];
-const _entete = p => `# SASL v1 ; friendly=${p.friendly} ; enemy=${p.enemy} ; date=${p.date} ; posture=${p.postureDemandee || p.posture}`
+// Version du générateur : à augmenter quand les jets changent (tables,
+// ordre, étapes). 1 : A7 et paramètres ; 2 : + configuration, boards et
+// alignement (étape 2). Un journal sans « generateur= » est de la version 1.
+const GENERATEUR = 2;
+const _entete = p => `# SASL v1 ; generateur=${GENERATEUR} ; friendly=${p.friendly} ; enemy=${p.enemy} ; date=${p.date} ; posture=${p.postureDemandee || p.posture}`
   + (p.missionImposee ? ` ; mission=${p.missionImposee}` : '');
 
 function versTexte(g){
@@ -378,6 +416,7 @@ function lireJournal(texte){
   }
   const p = {friendly: params.friendly, enemy: params.enemy, date: params.date, posture: params.posture,
              missionImposee: params.mission ? +params.mission : null};
+  const generateur = params.generateur ? +params.generateur : 1;
   const sep = lignes.some(l => l.startsWith('#;') || l.startsWith('"#";')) ? ';' : '|';
   const des = [], rangs = [];
   for(const l of lignes){
@@ -389,7 +428,7 @@ function lireJournal(texte){
     if(de !== 'DR' && de !== 'dr') continue;
     des.push({type: de, valeurs: bruts.split('+').map(Number)});
   }
-  return {params: p, des, rangs};
+  return {params: p, des, rangs, generateur};
 }
 function _csv(l){
   const r = []; let cur = '', q = false;
@@ -444,6 +483,6 @@ function comparer(a, b){
 }
 
 return {borne, ligne, mois, elr, choisirMission, genererMission, placementsRoster, ficheInfo, nomBoardVASL, boardsPourBoardSwapper, versTexte, versCSV, lireJournal,
-        lireDesImposes, desImposes, comparer, COLONNES, POSTURES, DATES_V1};
+        lireDesImposes, desImposes, comparer, GENERATEUR, ecranDe, COLONNES, POSTURES, DATES_V1};
 })();
 if(typeof module === 'object' && module.exports) module.exports = saslMoteur;
