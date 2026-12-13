@@ -137,7 +137,14 @@ const SASL_MISSIONS = {
       friendlyRE: {die: 'dr', rows: [['1', '5/6'], ['2-3', '4/5'], ['ge4', '3/4']]},
       boobytrap:  {die: 'dr', rows: [['1', 'A'], ['2-3', 'B'], ['4', 'C'], ['ge5', null]]}},
     mapboards: {table: 'A8a', configurations: ['A', 'B'], initialCount: 2, activationDuringPlay: false,
-      exc: "config B: numéro vers l'est sur dr<=3"},
+      exc: "config B: numéro vers l'est sur dr<=3",
+      // 13.23 : sur dr <= 3, le numéro va vers le nord, sauf exception de
+      // la mission (configuration B : vers l'est).
+      alignementParConfig: {B: 'est'},
+      // À transcrire depuis la page de la mission (DOUTES.md) : le dr qui
+      // choisit la configuration ([[« 1-3 », « A »], …]) et la place de
+      // chaque board dans chaque configuration ({A: [{col, row}…], …}).
+      configDr: null, grilles: null},
     vpo: null,
     suspects: {method: '4.1e', minimum: 15, onFail: 'redo_all'},
     sequence: {suspectsFirst: true, friendly: 'offboard, entrée par le FBE à partir du tour 1', firstMover: 'FRIENDLY'},

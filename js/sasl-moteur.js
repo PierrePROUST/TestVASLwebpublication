@@ -17,6 +17,8 @@ const saslMoteur = (() => {
 const _T = typeof SASL_TABLES !== 'undefined' ? SASL_TABLES : require('./donnees/sasl-tables.js').SASL_TABLES;
 const _ROSTER = typeof SASL_ROSTER !== 'undefined' ? SASL_ROSTER : require('./donnees/sasl-tables.js').SASL_ROSTER;
 const _CAMPS = typeof SASL_CAMPS_VASL !== 'undefined' ? SASL_CAMPS_VASL : require('./donnees/sasl-tables.js').SASL_CAMPS_VASL;
+// Boards de VASL (boards/v5boardVersions.xml, js/donnees/boards-vasl.js).
+const _BOARDS = () => typeof BOARDS_VASL !== 'undefined' ? BOARDS_VASL : require('./donnees/boards-vasl.js');
 const _M = typeof SASL_MISSIONS !== 'undefined' ? SASL_MISSIONS : require('./donnees/sasl-tables.js').SASL_MISSIONS;
 
 // « le3 », « ge11 », « 6-8 », « 4 » → [min, max].
@@ -203,9 +205,110 @@ function _generer(p, des, J){
     J.ajouter({etape: `ELR ${camp}`, regle: '12.4', table: `Chapter H (${NATIONALITES[nat] || nat})`,
       resultat: v === null ? 'non saisi' : `ELR ${v}`, effet: v === null ? 'à saisir' : ''});
   }
+  // Étape 3 : les boards (S13, A8, A9).
+  if(mis && mis.mapboards) tirerBoards(mis, des, J, R, p.boardsVASL || _BOARDS());
   // EC, vent, météo (12.3 : B25.5, B25.63, E3) : tables non transcrites.
   R.aSaisir.push('EC, force du vent et météo (12.3 : B25.5, B25.63, E3) : tables non transcrites');
   return {params: p, journal: J.lignes, resume: R};
+}
+
+// ── Étape 3 : boards de la mission (S13, A8, A9).
+// Numéro de A9 → nom du board VASL : sans le préfixe de type (c City,
+// v Village, w Woods), sur deux chiffres comme VASL (« 6 » → « 06 »).
+function nomBoardVASL(numero){
+  const n = String(numero).replace(/^[cvw]/, '');
+  return /^\d$/.test(n) ? '0' + n : n;
+}
+const _ALIGN = {nord: 'numéro vers le nord', est: 'numéro vers l\'est'};
+
+function tirerBoards(mis, des, J, R, dispo){
+  const mb = mis.mapboards;
+  const enJeu = new Set();
+  R.boards = [];
+  // 1. Configuration, quand la mission en propose plusieurs.
+  R.configuration = mb.configurations && mb.configurations.length === 1 ? mb.configurations[0] : undefined;
+  if(mb.configurations && mb.configurations.length > 1){
+    if(mb.configDr){
+      const j = _jet(des, 'dr', 'Other');
+      const l = ligne(mb.configDr, j.final);
+      R.configuration = l.valeur;
+      J.ajouter({etape: 'Configuration des boards', regle: 'S13 (mission)', table: `Mission ${mis.id} [${l.cle}]`,
+        de: 'dr', cat: 'Other', bruts: j.bruts, final: j.final, resultat: `configuration ${l.valeur}`});
+    } else {
+      J.ajouter({etape: 'Configuration des boards', regle: 'S13 (mission)', table: `Mission ${mis.id}`,
+        resultat: `${mb.configurations.join(' ou ')} : tirage non transcrit`, effet: 'à saisir'});
+      R.aSaisir.push(`Mission ${mis.id} : dr de la configuration (${mb.configurations.join('/')}) et place des boards`);
+    }
+  }
+  const sousA8 = _T.A8[mb.table];
+  if(!sousA8) throw new Error(`table ${mb.table} absente`);
+  for(let i = 1; i <= mb.initialCount; i++){
+    // 2. A8 : la colonne de terrain.
+    const j8 = _jet(des, 'DR', 'Other');
+    const l8 = ligne(sousA8, j8.final);
+    const col = l8.valeur;
+    J.ajouter({etape: `Board ${i} colonne`, regle: '13.21', table: `${mb.table} [${_plage(l8.cle)}]`, de: 'DR', cat: 'Other',
+      bruts: j8.bruts, final: j8.final, resultat: col});
+    // 3. A9 : le board ; 13.22, relancé s'il manque à VASL ou s'il est déjà en jeu.
+    let b = null;
+    for(let essai = 0; essai < 50 && !b; essai++){
+      const j9 = _jet(des, 'DR', 'Other');
+      let cell = _T.A9[col][Math.min(12, Math.max(1, j9.final))];
+      const e = J.ajouter({etape: `Board ${i} numéro`, regle: '13.22', table: `A9 ${col}`, de: 'DR', cat: 'Other',
+        bruts: j9.bruts, final: j9.final});
+      if(Array.isArray(cell)){
+        e.resultat = cell.map(([k, x]) => `${k} ${x}`).join(' / ');
+        e.effet = '→ jet suivant';
+        const s = _jet(des, 'dr', 'Other');
+        const ls = ligne(cell, s.final);
+        cell = ls.valeur;
+        J.ajouter({etape: `Board ${i} numéro (sous-dr)`, regle: '13.22', table: `A9 ${col} [${ls.cle}]`, de: 'dr', cat: 'Other',
+          bruts: s.bruts, final: s.final, resultat: cell});
+      } else e.resultat = cell;
+      const nom = nomBoardVASL(cell);
+      const fin = J.lignes[J.lignes.length - 1];
+      if(!dispo.includes(nom)){ fin.effet = `relance : board ${nom} absent de VASL (13.22)`; fin.relance = true; continue; }
+      if(enJeu.has(nom)){ fin.effet = `relance : board ${nom} déjà en jeu (13.22, 13.3)`; fin.relance = true; continue; }
+      fin.effet = `board ${nom}`;
+      b = {rang: i, colonne: col, numero: cell, nom};
+    }
+    if(!b) throw new Error(`Board ${i} : trop de relances (13.22)`);
+    enJeu.add(b.nom);
+    // 4. 13.23 Alignement : dr <= 3, le numéro va vers le nord (ou la
+    // direction que donne la mission pour sa configuration).
+    const ja = _jet(des, 'dr', 'Other');
+    const exc = mb.alignementParConfig || {};
+    let res;
+    if(ja.final > 3) { b.alignement = 'libre'; res = 'dr > 3 : pas d\'alignement imposé'; }
+    else if(R.configuration !== undefined) { b.alignement = exc[R.configuration] || 'nord'; res = _ALIGN[b.alignement]; }
+    else {
+      b.alignement = Object.keys(exc).length ? null : 'nord';
+      res = b.alignement ? _ALIGN.nord
+        : `${_ALIGN.nord}, sauf configuration ${Object.entries(exc).map(([c, d]) => `${c} : ${_ALIGN[d]}`).join(', ')}`;
+    }
+    J.ajouter({etape: `Board ${i} alignement`, regle: '13.23', table: '—', de: 'dr', cat: 'Other',
+      bruts: ja.bruts, final: ja.final, resultat: res, effet: b.alignement === null ? 'selon la configuration' : ''});
+    b.alignementTexte = res;
+    R.boards.push(b);
+  }
+}
+
+// Les boards tirés, prêts pour le BoardSwapper (js/boards.js) : place
+// {col, row} de la grille que donne la mission pour sa configuration ;
+// tant qu'elle n'est pas transcrite, une rangée dans l'ordre du tirage, et
+// un avis. Aucun board n'est retourné d'office : le lien entre 13.23
+// (numéro vers le nord / l'est) et le « flip » de VASL reste à établir
+// (DOUTES.md) ; l'avis dit l'alignement tiré de chacun.
+function boardsPourBoardSwapper(R){
+  if(!R.boards || !R.boards.length) return null;
+  const mb = R.mapboards || {};
+  const grille = mb.grilles && R.configuration !== undefined ? mb.grilles[R.configuration] : null;
+  const avis = [];
+  if(!grille) avis.push(`disposition ${R.configuration !== undefined ? 'de la configuration ' + R.configuration + ' ' : ''}non transcrite : boards posés en rangée, dans l'ordre du tirage`);
+  const boards = R.boards.map((b, i) => ({nom: b.nom, reversed: false,
+    col: grille && grille[i] ? grille[i].col : i, row: grille && grille[i] ? grille[i].row : 0}));
+  for(const b of R.boards) avis.push(`board ${b.nom} : ${b.alignementTexte} (13.23) — sens à régler dans la grille`);
+  return {boards, avis};
 }
 
 // ── La fiche INFO de VASL (ScenInfo : SAN et pièges, Axis / Allied)
@@ -340,7 +443,7 @@ function comparer(a, b){
   return diffs;
 }
 
-return {borne, ligne, mois, elr, choisirMission, genererMission, placementsRoster, ficheInfo, versTexte, versCSV, lireJournal,
+return {borne, ligne, mois, elr, choisirMission, genererMission, placementsRoster, ficheInfo, nomBoardVASL, boardsPourBoardSwapper, versTexte, versCSV, lireJournal,
         lireDesImposes, desImposes, comparer, COLONNES, POSTURES, DATES_V1};
 })();
 if(typeof module === 'object' && module.exports) module.exports = saslMoteur;

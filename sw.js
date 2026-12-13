@@ -40,6 +40,7 @@ const APP = [
   './js/donnees/ssr.js?v=sasl-1',
   './js/donnees/overlays-ext.js?v=sasl-1',
   './js/donnees/mouvement.js?v=sasl-1',
+  './js/donnees/boards-vasl.js?v=sasl-1',
   './js/langue.js?v=sasl-1',
   './js/noyau.js?v=sasl-1',
   './js/fichiers.js?v=sasl-1',

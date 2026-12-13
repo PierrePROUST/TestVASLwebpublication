@@ -7,7 +7,11 @@ const assert = require('assert');
 
 let n = 0;
 const essai = (nom, f) => { f(); n++; console.log('ok', nom); };
-const gen = (p, des) => S.genererMission(p, S.desImposes(S.lireDesImposes(des), null));
+// Après les dés imposés, une suite fixe (les boards de l'étape 3 quand
+// l'essai ne les impose pas) : toujours la même, sans hasard.
+const suiteFixe = () => { let a = 0, b = 0; return {DR: () => { a++; return [1 + a % 6, 1 + (a * 5 + 2) % 6]; }, dr: () => [1 + b++ % 6]}; };
+const gen = (p, des, secours = suiteFixe()) => S.genererMission(p, S.desImposes(S.lireDesImposes(des), secours));
+const genStrict = (p, des) => S.genererMission(p, S.desImposes(S.lireDesImposes(des), null));
 const etapes = g => g.journal.map(e => e.etape);
 
 essai('bornes de table', () => {
@@ -39,11 +43,11 @@ essai('A7 Off. DR 5 → Pockets (2) ; paramètres de la Mission 2', () => {
   assert.strictEqual(r.attitude, 'Hold');
   assert.strictEqual(r.elrFRIENDLY, 3);
   assert.strictEqual(r.elrENEMY, 3);
-  assert.deepStrictEqual(etapes(g), ['Choix mission (Off.)', 'Partisan possible', 'ENEMY SAN', 'FRIENDLY SAN',
+  assert.deepStrictEqual(etapes(g).slice(0, 10), ['Choix mission (Off.)', 'Partisan possible', 'ENEMY SAN', 'FRIENDLY SAN',
     'ENEMY AC#', 'ENEMY RE Numbers', 'FRIENDLY RE Numbers', 'Boobytrap Level', 'ELR FRIENDLY', 'ELR ENEMY']);
   assert.strictEqual(g.journal[2].cat, 'ENEMY Other');
   assert.strictEqual(g.journal[3].cat, 'Other');
-  assert.deepStrictEqual(g.journal.filter(e => e.de !== '—').map(e => [e.etape, e.cat]), [
+  assert.deepStrictEqual(g.journal.filter(e => e.de !== '—').slice(0, 7).map(e => [e.etape, e.cat]), [
     ['Choix mission (Off.)', 'Other'], ['ENEMY SAN', 'ENEMY Other'], ['FRIENDLY SAN', 'Other'],
     ['ENEMY AC#', 'ENEMY Other'], ['ENEMY RE Numbers', 'ENEMY Other'], ['FRIENDLY RE Numbers', 'Other'],
     ['Boobytrap Level', 'ENEMY Other']]);
@@ -104,13 +108,14 @@ essai('ELR : 3 pour German 9/39-12/40 et Allied Minor', () => {
 });
 
 essai('dés imposés : mauvais type ou file épuisée → erreur', () => {
-  assert.throws(() => gen({posture: 'offense'}, '5'), /dr donné, DR attendu/);
-  assert.throws(() => gen({posture: 'offense'}, '2+3'), /plus de dés imposés/);
+  assert.throws(() => genStrict({posture: 'offense'}, '5'), /dr donné, DR attendu/);
+  assert.throws(() => genStrict({posture: 'offense'}, '2+3'), /plus de dés imposés/);
   assert.throws(() => S.lireDesImposes('7'), /illisible/);
 });
 
 essai('rejeu : export texte et CSV relus → même journal', () => {
-  const g = gen({posture: 'hasard'}, '6 1+2 3+3 1+1 3+4 5');
+  const g = gen({posture: 'hasard', missionImposee: 2}, '1 2+2 1+1 5 3 1 6 4+5 6+6 2 3+3 1+1 5');
+  assert.strictEqual(g.resume.boards.length, 2);
   for(const exp of [S.versTexte(g), S.versCSV(g)]){
     const j = S.lireJournal(exp);
     assert.strictEqual(j.params.posture, 'hasard');
@@ -190,6 +195,70 @@ essai('A9 : v23 en City 12 ; exposants et renvois saisis', () => {
   assert.deepStrictEqual(T.A9.exposants.cases.Hills[12], ['1-3']);
   for(const col of Object.values(T.A9.exposants.cases))
     for(const l of Object.values(col)) for(const x of l) for(const k of x.split('-')) assert.ok(T.A9.renvois[k], x);
+});
+
+const M2 = '2+3 2+2 1+1 5 3 1 6';   // A7 → Mission 2, puis ses paramètres
+essai('Boards : A8a DR 9 → Rural, A9 Rural DR 12 → 40, alignement dr 2 → nord, sauf config B (est)', () => {
+  // Board 1 : 4+5 = 9 Rural ; 6+6 = 12 → 40 ; dr 2. Board 2 : 1+1 = 2 City ; 3+3 = 6 → c23 [1-3] / c49 [4-6], dr 5 → c49 ; dr 6.
+  const g = gen({posture: 'offense'}, M2 + ' 4+5 6+6 2 1+1 3+3 5 6', null);
+  const b = g.resume.boards;
+  assert.deepStrictEqual(b.map(x => [x.colonne, x.numero, x.nom]), [['Rural', '40', '40'], ['City', 'c49', '49']]);
+  assert.strictEqual(b[0].alignement, null);        // configuration non tirée : nord, ou est en B
+  assert.strictEqual(b[1].alignement, 'libre');
+  const al = g.journal.find(e => e.etape === 'Board 1 alignement');
+  assert.match(al.resultat, /^numéro vers le nord, sauf configuration B : numéro vers l'est$/);
+  const conf = g.journal.find(e => e.etape === 'Configuration des boards');
+  assert.strictEqual(conf.effet, 'à saisir');
+  assert.ok(g.resume.aSaisir.some(x => /configuration/.test(x)));
+  const sous = g.journal.find(e => e.etape === 'Board 2 numéro (sous-dr)');
+  assert.strictEqual(sous.table, 'A9 City [4-6]');
+});
+essai('Boards : 13.22, board déjà en jeu → relance gardée au journal', () => {
+  // Board 1 : Rural, 40. Board 2 : Rural (4+5), 40 (6+6) → relance ; 1+1 = 2 → 37.
+  const g = gen({posture: 'offense'}, M2 + ' 4+5 6+6 5 4+5 6+6 1+1 5', null);
+  assert.deepStrictEqual(g.resume.boards.map(x => x.nom), ['40', '37']);
+  const r = g.journal.filter(e => e.relance && /déjà en jeu/.test(e.effet));
+  assert.strictEqual(r.length, 1);
+});
+essai('Boards : 13.22, board absent de VASL → relance', () => {
+  const dispo = require('../js/donnees/boards-vasl.js').filter(x => x !== '40');
+  const g = S.genererMission({posture: 'offense', boardsVASL: dispo},
+    S.desImposes(S.lireDesImposes(M2 + ' 4+5 6+6 1+1 5 4+5 1+2 5'), null));
+  assert.deepStrictEqual(g.resume.boards.map(x => x.nom), ['37', '18']);
+  assert.match(g.journal.find(e => e.relance && /absent/.test(e.effet)).effet, /board 40 absent de VASL/);
+});
+essai('Boards : configuration tirée quand la mission la transcrit (données de test)', () => {
+  const {SASL_MISSIONS: MI} = require('../js/donnees/sasl-tables.js');
+  const mb = MI[2].mapboards, avant = mb.configDr;
+  mb.configDr = [['1-3', 'A'], ['4-6', 'B']];
+  try {
+    // config dr 5 → B ; board 1 alignement dr 1 → est ; board 2 dr 3 → est.
+    const g = gen({posture: 'offense'}, M2 + ' 5 4+5 6+6 1 1+1 1+1 3', null);
+    assert.strictEqual(g.resume.configuration, 'B');
+    assert.deepStrictEqual(g.resume.boards.map(x => x.alignement), ['est', 'est']);
+  } finally { mb.configDr = avant; }
+});
+essai('A9 : chaque case donne un board connu de VASL', () => {
+  const dispo = require('../js/donnees/boards-vasl.js');
+  for(const [col, cases] of Object.entries(T.A9)){
+    if(['exposants', 'renvois', 'source'].includes(col)) continue;
+    for(const c of Object.values(cases))
+      for(const x of Array.isArray(c) ? c.map(y => y[1]) : [c]) assert.ok(dispo.includes(S.nomBoardVASL(x)), `${col} ${x}`);
+  }
+});
+
+essai('BoardSwapper : rangée dans l\'ordre du tirage tant que la disposition n\'est pas transcrite, rien de retourné', () => {
+  const g = gen({posture: 'offense'}, M2 + ' 4+5 6+6 2 1+1 3+3 5 6', null);
+  const bs = S.boardsPourBoardSwapper(g.resume);
+  assert.deepStrictEqual(bs.boards, [{nom: '40', reversed: false, col: 0, row: 0}, {nom: '49', reversed: false, col: 1, row: 0}]);
+  assert.match(bs.avis[0], /non transcrite/);
+  assert.strictEqual(bs.avis.length, 3);
+  // Disposition transcrite (données de test) : la grille de la configuration.
+  const R = {...g.resume, configuration: 'B', mapboards: {...g.resume.mapboards, grilles: {B: [{col: 0, row: 1}, {col: 0, row: 0}]}}};
+  const b2 = S.boardsPourBoardSwapper(R);
+  assert.deepStrictEqual(b2.boards.map(b => [b.nom, b.col, b.row]), [['40', 0, 1], ['49', 0, 0]]);
+  assert.strictEqual(b2.avis.length, 2);
+  assert.strictEqual(S.boardsPourBoardSwapper({}), null);
 });
 
 console.log(`${n} essais réussis`);

@@ -81,6 +81,7 @@ function ouvrirSasl(){
         <button type="button" class="saslVoirJournal">Journal des jets</button>
         <button type="button" class="saslExpTxt">Exporter (texte)</button>
         <button type="button" class="saslExpCsv">Exporter (CSV)</button>
+        <button type="button" class="saslBoards" title="Ouvre le dialogue des boards (BoardSwapper) avec les boards tirés">Poser les boards…</button>
         <button type="button" class="saslRejouer">Rejouer avec ces dés…</button>
         <button type="button" class="saslRecommencer">Recommencer</button>
         <input type="file" class="saslFichier" accept=".txt,.csv,text/plain,text/csv" hidden>
@@ -99,6 +100,7 @@ function ouvrirSasl(){
   q('.saslExpTxt').addEventListener('click', () => _saslExporter('txt'));
   q('.saslExpCsv').addEventListener('click', () => _saslExporter('csv'));
   q('.saslRejouer').addEventListener('click', () => q('.saslFichier').click());
+  q('.saslBoards').addEventListener('click', () => _saslPoserBoards(w));
   q('.saslFichier').addEventListener('change', async e => {
     const f = e.target.files[0];
     e.target.value = '';
@@ -238,6 +240,29 @@ function _saslFicheInfo(g){
     + ` (FRIENDLY ${g.resume.friendly}, ENEMY ${g.resume.enemy})`);
 }
 
+// ── Étape 3 : les boards tirés vont dans le dialogue des boards de
+// VASLweb (BoardSwapper de VASL, js/boards.js), pré-rempli comme le fait
+// « Depuis un PDF… » : le joueur vérifie, règle le sens, puis Ok. Sans
+// partie ouverte, c'est une nouvelle partie (modèle VASL) ; sinon, la
+// partie en cours change de boards.
+async function _saslPoserBoards(w){
+  const g = _sasl.derniere;
+  const bs = g && saslMoteur.boardsPourBoardSwapper(g.resume);
+  if(!bs) return;
+  if(_net){ chatLog('⚠️ SASL : la génération se fait en local seulement, pas pendant une partie à distance.'); return; }
+  if(_bp){ chatLog('⚠️ SASL : le dialogue des boards est déjà ouvert.'); return; }
+  if(!_source) await nouvellePartie(); else ouvrirChoixBoards();
+  if(!_bp) return;
+  _bpPoserBoards(bs.boards.map(b => Object.assign(_boardNeuf(b.nom), {reversed: b.reversed, col: b.col, row: b.row})));
+  _bpRendre();
+  // La ligne d'état du dialogue change au chargement des aperçus : l'avis
+  // reste aussi au journal et dans le panneau.
+  _bpEtat(`SASL, mission ${g.resume.mission} : ` + bs.avis.join(' ; '));
+  rapport(`SASL — boards de la mission ${g.resume.mission} dans le dialogue des boards : ${bs.boards.map(b => b.nom).join(', ')}`);
+  for(const a of bs.avis) chatLog('🗺️ SASL : ' + a);
+  _saslEtat(w, 'Dialogue des boards ouvert. ' + bs.avis.join(' ; ') + '.');
+}
+
 function _saslExporter(fmt){
   const g = _sasl.derniere;
   if(!g){ chatLog('⚠️ SASL : aucun journal à exporter.'); return; }
@@ -251,6 +276,7 @@ function _saslAfficher(w){
   const g = _sasl.derniere;
   const res = w.querySelector('.saslResume'), jou = w.querySelector('.saslJournal');
   for(const b of w.querySelectorAll('.saslExpTxt, .saslExpCsv')) b.disabled = !g;
+  w.querySelector('.saslBoards').disabled = !(g && g.resume.boards && g.resume.boards.length);
   if(!g){
     res.innerHTML = '<p class="saslVide">Aucune mission générée.</p>'; jou.innerHTML = '';
     w.querySelector('.saslRoster').hidden = true;
@@ -274,8 +300,9 @@ function _saslAfficher(w){
   if(r.transcrite){
     const mb = r.mapboards;
     lignes.push(
-      ['Boards', mb ? `${mb.initialCount} board(s), table ${_esc(mb.table)}, configuration ${mb.configurations.map(_esc).join(' ou ')}`
-        + (mb.exc ? ` — ${_esc(mb.exc)}` : '') + ' <i>(tirés à l\'étape suivante)</i>' : v(undefined)],
+      ['Boards', !mb ? v(undefined) : `table ${_esc(mb.table)}, configuration `
+        + (r.configuration !== undefined ? _esc(r.configuration) : mb.configurations.map(_esc).join(' ou ') + ' <i>(tirage à saisir)</i>')
+        + (r.boards || []).map(b => `<br><b>${_esc(b.nom)}</b> (${_esc(b.colonne)}, A9 ${_esc(b.numero)}) — ${_esc(b.alignementTexte)}`).join('')],
       ['VPO', r.vpo ? _esc(JSON.stringify(r.vpo)) : 'aucun'],
       ['S?', r.suspects ? `méthode ${_esc(r.suspects.method)}, au moins ${r.suspects.minimum}` : v(undefined)],
       ['Séquence', r.sequence ? _esc(`${r.sequence.suspectsFirst ? 'S? d\'abord ; ' : ''}FRIENDLY ${r.sequence.friendly} ; premier : ${r.sequence.firstMover}`) : v(undefined)],

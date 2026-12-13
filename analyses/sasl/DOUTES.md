@@ -33,6 +33,21 @@ Règle suivie : ne rien inventer. Chaque point ci-dessous a reçu une solution p
 7. **Données en `.js`, pas en `.json`.** Les tables sont dans `js/donnees/sasl-tables.js` (objets au format JSON des instructions), comme les autres données du projet (`js/donnees/`). Un `fetch` de `.json` ne marche pas quand la page est ouverte en `file://`.
 8. **Roster : affichage seulement.** Le panneau montre le roster rempli d'après la mission : Attitude, AC#, RE# des deux camps, S? de nationalité dans la case ENEMY. Rien n'est encore écrit dans le .vsav (pions sur la carte « SASL Campaign Roster »). Il faut d'abord vérifier, dans VASL avec l'extension chargée, qu'un .vsav écrit par VASLweb y place bien ces pions. La case FRIENDLY (un pion allemand) est laissée au joueur : le choix du pion vient avec l'OB (étape 6).
 
+## Étape 2 : boards (A8, A9, 13.2) — questions ouvertes
+Ce qui est fait : la sous-table A8 de la mission (A8a pour la Mission 2) donne la colonne ; A9 donne le board, avec un dr quand la case se partage ([1-3]/[4-6], [1-4]/[5-6]) ; 13.22 relance ; un dr d'alignement 13.23 par board. Les boards tirés vont dans le dialogue des boards de VASLweb (BoardSwapper), pré-rempli comme « Depuis un PDF… », et le joueur valide par Ok. Les 12 × 5 cases de A9 donnent toutes un board qui existe dans VASL (essai).
+
+À trancher ou à transcrire :
+1. **Mission 2, configurations A et B.** Quel dr choisit A ou B ? Où va chaque board dans chaque configuration (côte à côte ouest-est, l'un au-dessus de l'autre…) ? Tant que ce n'est pas transcrit (`mapboards.configDr`, `mapboards.grilles`), le journal écrit « tirage non transcrit » et les boards sont posés en rangée, dans l'ordre du tirage.
+2. **13.23, sens des boards dans VASL.** Dans VASL, le numéro d'un board est imprimé sur le **petit côté ouest** (vu sur l'image de bd40, à l'endroit). Un numéro « vers le nord » ne se lit donc que si le livret pose les boards dans le sens nord-sud, ou si le nord de la mission n'est pas le haut de la carte VASL. Pour faire le lien avec le « flip » de VASL (180°) et la rotation de la vue, il me faut :
+   - le texte de 13.23 ;
+   - ce qui se passe sur un dr > 3 (le journal écrit pour l'instant « pas d'alignement imposé ») ;
+   - où est le nord de la mission par rapport au FBE.
+   En attendant, aucun board n'est retourné d'office : l'avis donne l'alignement tiré de chaque board.
+3. **13.22, relance.** Quand le board manque à VASL ou est déjà en jeu, je relance **le DR de A9, dans la même colonne**, sans refaire A8. À confirmer.
+4. **A9, ligne 1.** Un DR ne descend pas sous 2 : la ligne 1 de A9 suppose un drm. Lequel, et dans quel cas ? Aucun n'est appliqué pour l'instant.
+5. **Ponts et cours d'eau (13.4-13.6, A9a-d)** : pas encore faits.
+6. **Ordre des jets.** La configuration est tirée avant les boards. Chaque board suit l'ordre A8, A9 (puis sous-dr), puis alignement. À confirmer contre l'ordre du livret.
+
 ## Lectures du livret à vérifier
 - **Mission 2, ENEMY SAN** : la ligne « 2 → 7 » est rangée sous `le2`, puisque DR 2 est le minimum.
 - **Mission 2, champ `partisan: true`** : sans effet en 1939, car 12.21 ne vaut que pour un FRIENDLY allemand en 1942-44. Le journal écrit « sans objet ».

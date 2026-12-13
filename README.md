@@ -294,7 +294,13 @@ ENEMY Allied Minor polonais, en 9/39 ou 10/39. Le joueur choisit la posture
    pièges vont dans la fiche « SAN et pièges » de VASL, chacun dans le camp
    (Axis / Allied) de sa nationalité ; le Boobytrap Level est une capacité
    de l'ENEMY.
-3. **Résumé** dans le panneau.
+3. **Boards** (S13) : la sous-table A8 de la mission donne la colonne de
+   terrain, A9 le board (relancé s'il manque à VASL ou s'il est déjà en
+   jeu, 13.22), puis un dr d'alignement par board (13.23). « Poser les
+   boards… » ouvre le dialogue des boards (BoardSwapper), pré-rempli avec
+   eux ; sans partie ouverte, c'est une nouvelle partie. Le joueur vérifie,
+   règle le sens, puis Ok.
+4. **Résumé** dans le panneau.
 
 Chaque jet passe par les dés de VASLweb, avec les catégories de `SASLDice`
 de VASL. Chaque décision est écrite au chat (`* SASL #n …`), donc au
@@ -316,8 +322,9 @@ contrôles d'activation, et ses tables forment l'onglet « SASL Charts » de
 la QRDC. L'ancienne extension SASLDice n'est pas lue : VASL l'a intégrée.
 
 Seule la Mission 2 (Pockets) est transcrite ; une autre mission s'arrête à
-son nom, avec « à saisir ». Les cartes, VPO, S? et OB sont les étapes
-suivantes. Les documents de travail, les doutes et les choix à confirmer
+son nom, avec « à saisir ». Sa disposition des boards (configurations A et
+B) reste à transcrire : en attendant, les boards sont posés en rangée. VPO,
+S? et OB sont les étapes suivantes. Les documents de travail, les doutes et les choix à confirmer
 sont dans `analyses/sasl/` (`DOUTES.md`).
 
 | Fichier | Rôle |
