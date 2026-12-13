@@ -11,6 +11,16 @@ Règle suivie : ne rien inventer. Chaque point ci-dessous a reçu une solution p
 - `SASLDice` : la catégorie est le **dernier** argument de `CreateChatterDiceButton`. Les jets FRIENDLY s'écrivent donc `CMD` et `RE`, et non « FRIENDLY CMD » ; les ENEMY s'écrivent `ENEMY Other`, `ENEMY IFT`, `ENEMY AC`, `ENEMY Action`, etc.
 - Format d'une ligne de dé au chat (ASLDiceBot / ASLChatter) : `*** (<cat> DR) a,b ***   <joueur> …`. VASLweb l'écrit déjà ainsi (`lancerDR` / `lancerdr`).
 
+## Extensions VASL fournies par Pierre (13/12/2026)
+- **SASL Campaign Roster 4.1** (Gordon Molek, janvier 2026) : identique à celle du dépôt d'extensions de VASLweb (`PierrePROUST/vasl`, branche VASLweb). VASLweb la lit désormais (`js/extensions.js`). Elle apporte :
+  - la carte **« SASL Campaign Roster »**. Son board « Campaign Settings » porte la piste AC# (régions `igAC2`…`igAC5`), la piste RE# (`igRe2-3T`…`igRe6-7T` en haut pour le FRIENDLY, `…B` en bas pour l'ENEMY), le marqueur ENEMY Attitude (Hold/Advance), les marqueurs A1 DRM, A5, A11 et X9 cdrm, et les cases de nationalité `FrNat`, `AlNat1`, `AlNat2`, `Enemy`. Le second board s'appelle « Retained and Elminated » (sic) ;
+  - l'onglet **« SASL Charts »** des tables QRDC (Activation, A2 à A4, A5, A6, A11, CMD#, CC) en images.
+- **`SASLActivationChecker` de VASL n'agit que si cette carte existe** (`isSaslExtensionPresent` cherche une carte nommée « SASL Campaign Roster »). Il lit les nationalités sur les pions posés **exactement à l'origine** des régions `FrNat`, `AlNat1`, `AlNat2` (propriété Nationality) et `Enemy` (propriété `SuspectNationality`). Cela répond à la question « régions FrNat/AlNat : où ? » du document niveau 2 : elles sont sur le roster, pas sur les boards.
+- **SASLDice 1.1** (juin 2023) : **obsolète**. L'aide du Roster dit que VASL 6.7.2 beta 2 et suivants l'intègrent (`VASL.build.module.SASLDice`, case « Show SASL dice » dans les préférences du chat) et qu'il faut retirer l'ancienne extension. VASLweb ne la lit donc pas. Ses catégories (`EP`, `AC`, `E RE`, `F RE`, `CMD`) restent lisibles dans un vieux .vlog, puisque le chat décode toute catégorie. Le panneau SASL a les **16 boutons de dés SASL de VASL**, avec les catégories actuelles.
+- **S? noir (362) ou S? à nationalité (15580) ?** Le Roster tranche, avec sa méthode 1 : les S? de la carte restent **noirs (362, S4.1)**, et un S? « Allied Minors » (15580) est posé dans la case `Enemy` du roster. C'est ce que montre le roster rempli par VASLweb.
+
+- **Les images de « SASL Charts »** (A2, A3a-d, A4a-c, A5, A6, A11, Activation, CMD#, CC) sont une seconde source pour relire nos transcriptions. Exemple : l'image A2 concorde avec la transcription A2a/A2b du document niveau 2 (Panic : Elite ≥ 10, 1st Line ≥ 6, 2nd Line/Partisan ≥ 4, Conscript/Green ≥ 2, ce qui revient à « tous les doubles »).
+
 ## Choix provisoires (étape 1)
 1. **Catégorie des jets de génération.** SASLDice n'a pas de catégorie « FRIENDLY Other ». Les jets sur une table ENEMY (ENEMY SAN, ENEMY AC#, ENEMY RE Numbers) passent en `ENEMY Other`. Tous les autres (A7, FRIENDLY SAN, FRIENDLY RE Numbers, Boobytrap, posture au hasard) passent en `Other`, la catégorie des boutons DR/dr ordinaires. À confirmer.
 2. **Posture « Au hasard ».** Le livret laisse le choix au joueur. Le tirage « dr 1-3 Offense / 4-6 Defense » est une convention de VASLweb, hors règle, et le journal le dit.
@@ -18,6 +28,8 @@ Règle suivie : ne rien inventer. Chaque point ci-dessous a reçu une solution p
 4. **Mission imposée (mode test).** On saute A7 pour essayer une mission transcrite (seule la Mission 2 l'est, et A7 ne la donne qu'à Offense, DR 5). Le journal porte « mission imposée : A7 non tiré ».
 5. **Données en `.js`, pas en `.json`.** Les tables sont dans `js/donnees/sasl-tables.js` (objets au format JSON des instructions), comme les autres données du projet (`js/donnees/`). Un `fetch` de `.json` ne marche pas quand la page est ouverte en `file://`.
 6. **Boobytrap Level, SAN : rien n'est reporté dans la fiche INFO de VASL** (SAN Axis / Allied, pièges). C'est faisable (FRIENDLY allemand = Axis, ENEMY polonais = Allied), mais à quel camp s'applique le Boobytrap Level ? À trancher avant de le faire.
+
+7. **Roster : affichage seulement.** Le panneau montre le roster rempli d'après la mission : Attitude, AC#, RE# des deux camps, S? de nationalité dans la case ENEMY. Rien n'est encore écrit dans le .vsav (pions sur la carte « SASL Campaign Roster »). Il faut d'abord vérifier, dans VASL avec l'extension chargée, qu'un .vsav écrit par VASLweb y place bien ces pions. La case FRIENDLY (un pion allemand) est laissée au joueur : le choix du pion vient avec l'OB (étape 6).
 
 ## Lectures du livret à vérifier
 - **A7** : transcrit depuis les instructions. À relire sur la page Tables, surtout les crochets [1-3]/[4-6] des lignes 6, 7, 8 et ≥ 11 (Offense) et de la ligne 7 (Defense).

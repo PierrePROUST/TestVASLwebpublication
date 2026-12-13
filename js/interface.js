@@ -456,9 +456,11 @@ function rendreAction(id, forme = 'icone'){
 // Carte.
 const ICONE_PION = {gpid: '3b5:8394', nom: 'Monclar'};
 const ICONE_NORTH = {gpid: '291', ico: '🗺'};
-const _modelesIconePion = new Map();     // gpid → Promise<modèle | null>
+const _modelesIconePion = new Map();     // gpid (et face) → Promise<modèle | null>
 function _composerIconePion(spec = ICONE_PION){
-  if(!_modelesIconePion.has(spec.gpid)) _modelesIconePion.set(spec.gpid, chargerBDD().then(async bdd => {
+  // Un même pion peut servir sous deux faces (image, brk, nom).
+  const cle = [spec.gpid, spec.image || '', spec.brk ? 'brk' : '', spec.nom || ''].join('|');
+  if(!_modelesIconePion.has(cle)) _modelesIconePion.set(cle, chargerBDD().then(async bdd => {
     const x = bdd.parGpid.get(spec.gpid);
     const def = x && developperDefinition(x.cmd);
     if(!def) return null;
@@ -502,7 +504,7 @@ function _composerIconePion(spec = ICONE_PION){
     cache.remove();
     return m;
   }).catch(() => null));
-  return _modelesIconePion.get(spec.gpid);
+  return _modelesIconePion.get(cle);
 }
 function iconePion(spec = ICONE_PION){
   const b = document.createElement('span');

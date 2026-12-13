@@ -302,6 +302,16 @@ permet d'imposer les dés et la mission ; les dés imposés sont écrits au chat
 comme tels, jamais comme un jet du DiceBot. Il n'y a pas de génération
 pendant une partie à distance.
 
+Le panneau a aussi les boutons de **dés SASL** de VASL (FRIENDLY CMD et
+RE en vert ; ENEMY DR, IFT, TH, TK, MC, TC, Rally, CC, dr, SA, RS, AC, Action,
+RE en gris), et montre le **Campaign Game Roster** de l'extension VASL
+« SASL Campaign Roster » rempli d'après la mission : Attitude ENEMY, AC#,
+RE# des deux camps, S? de nationalité dans la case ENEMY (affichage
+seulement). VASLweb lit cette extension (`js/extensions.js`) : sa carte
+« SASL Campaign Roster » est celle sans laquelle VASL ne fait pas ses
+contrôles d'activation, et ses tables forment l'onglet « SASL Charts » de
+la QRDC. L'ancienne extension SASLDice n'est pas lue : VASL l'a intégrée.
+
 Seule la Mission 2 (Pockets) est transcrite ; une autre mission s'arrête à
 son nom, avec « à saisir ». Les cartes, VPO, S? et OB sont les étapes
 suivantes. Les documents de travail, les doutes et les choix à confirmer
@@ -313,6 +323,7 @@ sont dans `analyses/sasl/` (`DOUTES.md`).
 | `js/sasl-moteur.js` | Génération (fonctions pures), export, relecture d'un journal, dés imposés |
 | `js/sasl.js` | Bouton, panneau, dés de VASLweb, chat |
 | `outils/test-sasl.js` | Essais sous Node à dés imposés (`node outils/test-sasl.js`) |
+| `outils/sasl-roster-regions.txt` | Régions de la carte « SASL Campaign Roster » (extension 4.1), pour les essais |
 
 ## Extension VASL « Rubble Generation »
 

@@ -143,4 +143,28 @@ essai('suivi : chaque ligne émise avant le jet suivant', () => {
   assert.strictEqual(ordre.filter(x => x.startsWith('ligne')).length, 6);
 });
 
+essai('Campaign Game Roster : Attitude, AC#, RE# des deux camps, S? Allied Minors en case ENEMY', () => {
+  const g = gen({posture: 'offense'}, '2+3 2+2 1+1 5 3 1 6');
+  const r = S.placementsRoster(g.resume);
+  assert.strictEqual(r.carte, 'SASL Campaign Roster');
+  const par = Object.fromEntries(r.placements.map(x => [x.pile || x.gpid, x]));
+  assert.strictEqual(par.asEnemyAttitude.image, 'EnemyAttitudeHold');
+  assert.strictEqual(par['asAC#'].region, 'igAC4');
+  assert.strictEqual(par.asFriendlyRE.region, 'igRe5-6T');
+  assert.strictEqual(par.asEnemyRE.region, 'igRe3-4B');
+  assert.strictEqual(par['15580'].region, 'Enemy');
+  assert.ok(r.manque.some(m => /FrNat/.test(m)));
+});
+essai('Roster : toutes les régions de la Mission 2 existent dans l\'extension', () => {
+  const fs = require('fs'), path = require('path');
+  const bf = path.join(__dirname, 'sasl-roster-regions.txt');
+  const noms = fs.readFileSync(bf, 'utf8').split('\n').map(l => l.trim()).filter(l => l && !l.startsWith('#'));
+  for(const ac of [3, 4]) assert.ok(noms.includes('igAC' + ac));
+  for(const re of ['5/6', '4/5', '3/4', '2/3']){
+    assert.ok(noms.includes('igRe' + re.replace('/', '-') + 'T'), re);
+    assert.ok(noms.includes('igRe' + re.replace('/', '-') + 'B'), re);
+  }
+  assert.ok(noms.includes('Enemy') && noms.includes('FrNat'));
+});
+
 console.log(`${n} essais réussis`);

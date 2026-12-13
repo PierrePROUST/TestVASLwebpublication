@@ -19,6 +19,29 @@ Object.assign(ACTIONS, {
          faire: () => basculerSasl(), allume: () => !!document.getElementById('fenSasl')}
 });
 
+// Boutons de dés SASL de VASL (VASL.build.module.SASLDice, VASL 6.7.2
+// beta 2 et suivants ; ils remplacent l'ancienne extension SASLDice, dont
+// les catégories étaient EP, AC, E RE, F RE). Catégorie = dernier argument
+// de CreateChatterDiceButton ; vert pour le FRIENDLY, gris pour l'ENEMY.
+const SASL_DES = [
+  {lib: 'CMD', titre: 'FRIENDLY CMD DR', type: 'DR', cat: 'CMD', camp: 'f'},
+  {lib: 'RE', titre: 'FRIENDLY RE DR', type: 'DR', cat: 'RE', camp: 'f'},
+  {lib: 'DR', titre: 'ENEMY DR', type: 'DR', cat: 'ENEMY Other', camp: 'e'},
+  {lib: 'IFT', titre: 'ENEMY IFT attack DR', type: 'DR', cat: 'ENEMY IFT', camp: 'e'},
+  {lib: 'TH', titre: 'ENEMY To Hit DR', type: 'DR', cat: 'ENEMY TH', camp: 'e'},
+  {lib: 'TK', titre: 'ENEMY To Kill DR', type: 'DR', cat: 'ENEMY TK', camp: 'e'},
+  {lib: 'MC', titre: 'ENEMY Morale Check DR', type: 'DR', cat: 'ENEMY MC', camp: 'e'},
+  {lib: 'TC', titre: 'ENEMY Task Check DR', type: 'DR', cat: 'ENEMY TC', camp: 'e'},
+  {lib: 'Rally', titre: 'ENEMY Rally DR', type: 'DR', cat: 'ENEMY Rally', camp: 'e'},
+  {lib: 'CC', titre: 'ENEMY Close Combat DR', type: 'DR', cat: 'ENEMY CC', camp: 'e'},
+  {lib: 'dr', titre: 'ENEMY dr', type: 'dr', cat: 'ENEMY Other', camp: 'e'},
+  {lib: 'SA', titre: 'ENEMY Sniper Activation dr', type: 'dr', cat: 'ENEMY SA', camp: 'e'},
+  {lib: 'RS', titre: 'ENEMY Random Selection dr', type: 'dr', cat: 'ENEMY RS', camp: 'e'},
+  {lib: 'AC', titre: 'ENEMY AC dr', type: 'dr', cat: 'ENEMY AC', camp: 'e'},
+  {lib: 'ACT', titre: 'ENEMY Action DR', type: 'DR', cat: 'ENEMY Action', camp: 'e'},
+  {lib: 'RE', titre: 'ENEMY RE DR', type: 'DR', cat: 'ENEMY RE', camp: 'e'}
+];
+
 function basculerSasl(){
   const w = document.getElementById('fenSasl');
   if(w){ w.remove(); rafraichirActions(['sasl']); return; }
@@ -52,6 +75,7 @@ function ouvrirSasl(){
             Les dés imposés sont écrits au chat comme tels, jamais comme un jet du DiceBot.</div>
         </details>
       </fieldset>
+      <div class="saslDesSasl" role="toolbar" aria-label="Dés SASL"></div>
       <div class="saslBoutons">
         <button type="button" class="saslGenerer">Générer la mission</button>
         <button type="button" class="saslVoirJournal">Journal des jets</button>
@@ -63,6 +87,7 @@ function ouvrirSasl(){
       </div>
       <div class="saslEtat" role="status"></div>
       <div class="saslResume"></div>
+      <div class="saslRoster" hidden></div>
       <div class="saslJournal" hidden></div>
     </div>`;
   document.body.appendChild(w);
@@ -83,6 +108,17 @@ function ouvrirSasl(){
     _sasl.derniere = null;
     _saslAfficher(w);
     _saslEtat(w, 'Journal et résumé effacés.');
+  });
+  const barre = q('.saslDesSasl');
+  SASL_DES.forEach((d, i) => {
+    if(i === 2){ const t = document.createElement('span'); t.className = 'sep'; barre.appendChild(t); }
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'saslDe ' + d.camp;
+    b.textContent = d.lib;
+    b.title = d.titre;
+    b.addEventListener('click', () => d.type === 'DR' ? lancerDR(d.cat) : lancerdr(d.cat));
+    barre.appendChild(b);
   });
   _saslAfficher(w);
   rafraichirActions(['sasl']);
@@ -193,7 +229,11 @@ function _saslAfficher(w){
   const g = _sasl.derniere;
   const res = w.querySelector('.saslResume'), jou = w.querySelector('.saslJournal');
   for(const b of w.querySelectorAll('.saslExpTxt, .saslExpCsv')) b.disabled = !g;
-  if(!g){ res.innerHTML = '<p class="saslVide">Aucune mission générée.</p>'; jou.innerHTML = ''; return; }
+  if(!g){
+    res.innerHTML = '<p class="saslVide">Aucune mission générée.</p>'; jou.innerHTML = '';
+    w.querySelector('.saslRoster').hidden = true;
+    return;
+  }
   const r = g.resume;
   const v = x => x === undefined ? '<i>à saisir</i>' : x === null ? 'aucun' : _esc(x);
   const lignes = [
@@ -221,11 +261,92 @@ function _saslAfficher(w){
       ['VP', r.vp ? r.vp.map(_esc).join('<br>') : v(undefined)],
       ['MSR', r.msr && r.msr.length ? r.msr.map(_esc).join('<br>') : 'aucune']);
   }
+  const ro = saslMoteur.placementsRoster(r);
+  if(ro.manque.length) lignes.push(['Roster : à poser', ro.manque.map(_esc).join('<br>')]);
   if(r.aSaisir.length) lignes.push(['À saisir', r.aSaisir.map(_esc).join('<br>')]);
   res.innerHTML = '<table class="saslTable">' + lignes.map(([k, x]) => `<tr><th>${k}</th><td>${x}</td></tr>`).join('') + '</table>';
+  _saslRoster(w.querySelector('.saslRoster'), ro);
   const C = saslMoteur.COLONNES;
   jou.innerHTML = '<table class="saslTable saslJ"><thead><tr>' + C.map(c => `<th>${_esc(c)}</th>`).join('') + '</tr></thead><tbody>'
     + g.journal.map(e => `<tr${e.relance ? ' class="relance"' : ''}>` + [e.n, e.etape, e.regle, e.table, e.de, e.cat,
         e.bruts.join('+'), e.drm || 0, e.final === null ? '' : e.final, e.resultat, e.effet].map(x => `<td>${_esc(x)}</td>`).join('') + '</tr>').join('')
     + '</tbody></table>';
+}
+
+// ── Le Campaign Game Roster : la carte « SASL Campaign Roster » de
+// l'extension VASL du même nom, board « Campaign Settings », lue dans la
+// base (_bdd.annexes : image, régions, piles de départ). Chaque pion y
+// est la vignette de son PieceSlot, à sa place : la pile de départ, ou
+// la région que donne la mission. Affichage seulement : rien n'est
+// encore écrit dans le .vsav (voir analyses/sasl/DOUTES.md).
+async function _saslRoster(boite, ro){
+  boite.hidden = false;
+  boite.replaceChildren();
+  let bdd;
+  try { bdd = await chargerBDD(); } catch(e){ bdd = null; }
+  const carte = bdd && bdd.annexes && bdd.annexes.get(ro.carte);
+  const board = carte && carte.boards.find(b => b.nom === ro.board);
+  if(!board){
+    boite.innerHTML = `<p class="saslVide">Roster indisponible : extension « ${_esc(ro.carte)} » non lue.</p>`;
+    return;
+  }
+  const titre = document.createElement('div');
+  titre.className = 'saslRosterTitre';
+  titre.textContent = `${ro.carte} — ${ro.board}`;
+  const cadre = document.createElement('div');
+  cadre.className = 'saslRosterCadre';
+  const plan = document.createElement('div');
+  plan.className = 'saslRosterPlan';
+  const img = document.createElement('img');
+  img.alt = ro.board;
+  plan.appendChild(img);
+  cadre.appendChild(plan);
+  boite.append(titre, cadre);
+  const url = await _imageExtension(board.image);
+  if(url) img.src = url;
+  await new Promise(r => { if(img.complete && img.naturalWidth) r(); else { img.onload = r; img.onerror = r; } });
+  const W = img.naturalWidth || 800, H = img.naturalHeight || 485;
+  plan.style.width = W + 'px'; plan.style.height = H + 'px';
+  // Les pions : ceux des piles de départ, déplacés ou non, puis ceux de
+  // la palette.
+  const poser = (spec, x, y, titreP) => {
+    const p = iconePion(spec);
+    p.classList.add('saslRosterPion');
+    p.style.left = x + 'px'; p.style.top = y + 'px';
+    p.title = titreP;
+    plan.appendChild(p);
+  };
+  const lieu = (region, pile) => {
+    const rg = region ? carte.regions.get(region) : null;
+    if(rg && rg.board === board.nom) return rg;
+    if(pile){ const rp = pile.lieu && carte.regions.get(pile.lieu); return pile.grille && rp ? rp : {x: pile.x, y: pile.y}; }
+    return null;
+  };
+  const absents = [];
+  for(const pile of carte.piles){
+    if(!pile.gpid) continue;
+    const pl = ro.placements.find(x => x.pile === pile.nom);
+    if(pl && pl.region && !carte.regions.has(pl.region)) absents.push(pl.region);
+    const o = lieu(pl && pl.region, pile);
+    poser({gpid: pile.gpid, image: pl && pl.image, ico: ''}, o.x, o.y, pl ? pl.quoi : pile.pion);
+  }
+  for(const pl of ro.placements.filter(x => x.gpid)){
+    const o = lieu(pl.region, null);
+    if(!o){ absents.push(pl.region); continue; }
+    poser({gpid: pl.gpid, ico: ''}, o.x, o.y, pl.quoi);
+  }
+  if(absents.length){
+    const a = document.createElement('p');
+    a.className = 'saslVide';
+    a.textContent = '⚠️ Régions absentes du roster : ' + absents.join(', ');
+    boite.appendChild(a);
+  }
+  // Le plan garde ses pixels VASL ; il est réduit à la largeur du panneau.
+  const ajuster = () => {
+    const k = Math.min(1, cadre.clientWidth / W) || 1;
+    plan.style.transform = `scale(${k})`;
+    cadre.style.height = Math.round(H * k) + 'px';
+  };
+  ajuster();
+  if(typeof ResizeObserver === 'function') new ResizeObserver(ajuster).observe(cadre);
 }

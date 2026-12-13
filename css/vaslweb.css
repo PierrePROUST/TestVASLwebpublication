@@ -1036,3 +1036,16 @@ body[data-terminal=tactile] .fenSasl{left:2vw;top:8vh;width:96vw;height:84vh}
 .saslJ{font-size:12px}
 .saslJ tr.relance td{color:var(--menu-doux);text-decoration:line-through}
 .saslJ tr.relance td:last-child{text-decoration:none}
+.fenSasl .saslDesSasl{display:flex;flex-wrap:wrap;gap:3px;margin:6px 0;align-items:center}
+.fenSasl .saslDesSasl .sep{width:8px}
+.fenSasl .saslDe{padding:3px 8px;min-width:34px;color:#111;border-color:#222}
+.fenSasl .saslDe.f{background:rgb(82,165,82)}
+.fenSasl .saslDe.e{background:rgb(165,165,165)}
+.fenSasl .saslRosterTitre{font-weight:700;margin:8px 0 4px}
+.fenSasl .saslRosterCadre{position:relative;width:100%;overflow:hidden}
+.fenSasl .saslRosterPlan{position:absolute;left:0;top:0;transform-origin:0 0}
+.fenSasl .saslRosterPlan img{display:block}
+/* Les vignettes (48 px) à la taille des pions de VASL (environ 60 px). */
+.fenSasl .saslRosterPion{position:absolute;width:48px;height:48px;transform:translate(-50%,-50%) scale(1.25);
+  overflow:visible}
+.fenSasl .saslRosterPion .modelePion{transform:none}

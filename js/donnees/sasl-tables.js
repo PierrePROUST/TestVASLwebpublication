@@ -91,6 +91,24 @@ const SASL_TABLES = {
              ['4', 'chaque niveau [sauf toit et égout]'], ['5', '2nd Level'], ['ge6', 'Ground + 2nd Level']]}
 };
 
+// ── Campaign Game Roster : la carte « SASL Campaign Roster » de
+// l'extension VASL du même nom (v4.1). Les noms viennent de son
+// buildFile : SetupStack (asAC#…), régions (igAC2…igAC5, piste AC# 5.1 ;
+// igRe2-3T…igRe6-7T en haut pour le FRIENDLY, …B en bas pour l'ENEMY,
+// piste RE# 2.11 ; FrNat, AlNat1, AlNat2, Enemy), faces du marqueur
+// d'Attitude (images EnemyAttitudeHold / EnemyAttitudeAdvance). Son aide
+// (SASLCRhelp.txt) : un S? à nationalité dans la case ENEMY sert de
+// nationalité à tous les S? sans nationalité propre.
+const SASL_ROSTER = {carte: 'SASL Campaign Roster', board: 'Campaign Settings',
+  attitude: {pile: 'asEnemyAttitude', images: {Hold: 'EnemyAttitudeHold', Advance: 'EnemyAttitudeAdvance'}},
+  ac: {pile: 'asAC#', region: n => 'igAC' + n},
+  reFriendly: {pile: 'asFriendlyRE', region: re => 'igRe' + re.replace('/', '-') + 'T'},
+  reEnemy: {pile: 'asEnemyRE', region: re => 'igRe' + re.replace('/', '-') + 'B'},
+  // Les autres piles de la carte restent à leur place de départ.
+  // S? à nationalité de VASL (PieceSlot « Suspect », SuspectNationality).
+  suspectNationalite: {Poland: {gpid: '15580', nationalite: 'Allied Minors'}, German: {gpid: '15584', nationalite: 'Germany'}},
+  enemy: 'Enemy', friendly: 'FrNat'};
+
 // ── Missions (S12, section « MISSION TABLES » de chacune), une par
 // numéro. Seule la Mission 2 est transcrite (depuis l'image de la page,
 // Missions p.2) ; les autres restent à saisir dans le même format.
@@ -116,4 +134,4 @@ const SASL_MISSIONS = {
     source: 'Missions p.2'}
 };
 
-if(typeof module === 'object' && module.exports) module.exports = {SASL_TABLES, SASL_MISSIONS};
+if(typeof module === 'object' && module.exports) module.exports = {SASL_TABLES, SASL_MISSIONS, SASL_ROSTER};

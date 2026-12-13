@@ -15,6 +15,7 @@
 // ═══════════════════════════════════════════════════════════════
 const saslMoteur = (() => {
 const _T = typeof SASL_TABLES !== 'undefined' ? SASL_TABLES : require('./donnees/sasl-tables.js').SASL_TABLES;
+const _ROSTER = typeof SASL_ROSTER !== 'undefined' ? SASL_ROSTER : require('./donnees/sasl-tables.js').SASL_ROSTER;
 const _M = typeof SASL_MISSIONS !== 'undefined' ? SASL_MISSIONS : require('./donnees/sasl-tables.js').SASL_MISSIONS;
 
 // « le3 », « ge11 », « 6-8 », « 4 » → [min, max].
@@ -204,6 +205,25 @@ function _generer(p, des, J){
   return {params: p, journal: J.lignes, resume: R};
 }
 
+// ── Le Campaign Game Roster rempli d'après le résumé : où va chaque
+// pion de la carte « SASL Campaign Roster ». {pile} : une pile de départ
+// de la carte (SetupStack), déplacée dans {region} si elle est donnée ;
+// {gpid} : un pion de la palette posé dans {region} ; {image} : la face
+// à montrer. manque : ce qui reste à poser par le joueur.
+function placementsRoster(R){
+  const out = [], manque = [];
+  if(R.attitude) out.push({pile: _ROSTER.attitude.pile, image: _ROSTER.attitude.images[R.attitude], quoi: `Attitude ${R.attitude}`});
+  if(R.enemyAC !== undefined) out.push({pile: _ROSTER.ac.pile, region: _ROSTER.ac.region(R.enemyAC), quoi: `AC# ${R.enemyAC}`});
+  if(R.friendlyRE) out.push({pile: _ROSTER.reFriendly.pile, region: _ROSTER.reFriendly.region(R.friendlyRE), quoi: `FRIENDLY RE# ${R.friendlyRE}`});
+  if(R.enemyRE) out.push({pile: _ROSTER.reEnemy.pile, region: _ROSTER.reEnemy.region(R.enemyRE), quoi: `ENEMY RE# ${R.enemyRE}`});
+  const s = _ROSTER.suspectNationalite[R.enemy];
+  if(s) out.push({gpid: s.gpid, region: _ROSTER.enemy, quoi: `S? ${s.nationalite} (nationalité ENEMY)`});
+  else manque.push(`S? de nationalité ${R.enemy} dans la case ENEMY`);
+  manque.push(`un pion ${R.friendly} (SMC ou MMC) dans la case FRIENDLY (${_ROSTER.friendly}), pour l'activation (S2.7)`);
+  if(!R.transcrite) manque.push('Attitude, AC# et RE# : mission non transcrite');
+  return {carte: _ROSTER.carte, board: _ROSTER.board, placements: out, manque};
+}
+
 // ── Journal : export texte et CSV, et relecture des dés pour le rejeu.
 const COLONNES = ['#', 'Étape', 'Règle', 'Table', 'Dé', 'Cat.', 'Dés bruts', 'drm', 'Final', 'Résultat', 'Effet'];
 const _cellules = e => [e.n, e.etape, e.regle, e.table, e.de, e.cat, e.bruts.join('+'),
@@ -298,7 +318,7 @@ function comparer(a, b){
   return diffs;
 }
 
-return {borne, ligne, mois, elr, choisirMission, genererMission, versTexte, versCSV, lireJournal,
+return {borne, ligne, mois, elr, choisirMission, genererMission, placementsRoster, versTexte, versCSV, lireJournal,
         lireDesImposes, desImposes, comparer, COLONNES, POSTURES, DATES_V1};
 })();
 if(typeof module === 'object' && module.exports) module.exports = saslMoteur;
