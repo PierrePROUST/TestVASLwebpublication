@@ -280,6 +280,40 @@ préparée d'après un PDF, et le panneau de l'OB a aussi un bouton
 | `js/pdftovasl.js` | Accueil, choix du PDF, fin (fichier enregistré, rappel du Rubble Generation Check) |
 | `outils/test-pdftovasl.js` | Essais sous Node : titre et nom du `.vsav`, place des piles, scripts de la page |
 
+## SASL : générer une mission (Solitaire ASL, étape 1)
+
+Le bouton **S?** (le pion Suspect noir de VASL, gpid 362), à côté des dés,
+ouvre le panneau SASL. Cette v1 se joue avec un FRIENDLY allemand contre un
+ENEMY Allied Minor polonais, en 9/39 ou 10/39. Le joueur choisit la posture
+(Offense, Defense, ou au hasard), puis clique « Générer la mission » :
+
+1. **A7** (S12.2) donne la mission. Une Human Wave est relancée contre la
+   Pologne, et la relance reste au journal.
+2. **Paramètres de la mission** (12.32) : ENEMY et FRIENDLY SAN, ENEMY AC#,
+   RE Numbers des deux camps, Boobytrap Level. Puis l'ELR (12.4).
+3. **Résumé** dans le panneau.
+
+Chaque jet passe par les dés de VASLweb, avec les catégories de `SASLDice`
+de VASL. Chaque décision est écrite au chat (`* SASL #n …`), donc au
+`.vlog`. Le **journal des jets** s'exporte en texte ou en CSV. « Rejouer
+avec ces dés… » relit un journal exporté, refait la mission et dit si le
+journal obtenu est identique (test de non-régression). Le **mode test**
+permet d'imposer les dés et la mission ; les dés imposés sont écrits au chat
+comme tels, jamais comme un jet du DiceBot. Il n'y a pas de génération
+pendant une partie à distance.
+
+Seule la Mission 2 (Pockets) est transcrite ; une autre mission s'arrête à
+son nom, avec « à saisir ». Les cartes, VPO, S? et OB sont les étapes
+suivantes. Les documents de travail, les doutes et les choix à confirmer
+sont dans `analyses/sasl/` (`DOUTES.md`).
+
+| Fichier | Rôle |
+|---|---|
+| `js/donnees/sasl-tables.js` | Tables A6, A7, A8, A9, A9e, ELR et Mission 2, saisies comme données |
+| `js/sasl-moteur.js` | Génération (fonctions pures), export, relecture d'un journal, dés imposés |
+| `js/sasl.js` | Bouton, panneau, dés de VASLweb, chat |
+| `outils/test-sasl.js` | Essais sous Node à dés imposés (`node outils/test-sasl.js`) |
+
 ## Extension VASL « Rubble Generation »
 
 Le bouton « Rubble Generation » existe aussi pour VASL lui-même : une

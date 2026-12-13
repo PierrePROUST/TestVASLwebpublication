@@ -1018,3 +1018,21 @@ body:not([data-terminal=pc]) .fenObSens .osTours button{min-height:44px;font-siz
 .fenPdftovasl .ptvEtapes{margin:0 0 10px;padding-left:22px}
 .fenPdftovasl .ptvEtapes li{margin-bottom:4px}
 .fenPdftovasl a{color:var(--accent,#2f6f4e)}
+/* Panneau SASL (js/sasl.js) : fenêtre flottante, comme les tables QRDC. */
+.fenSasl{width:min(96vw,760px);height:min(78vh,620px);left:60px;top:130px}
+body[data-terminal=tactile] .fenSasl{left:2vw;top:8vh;width:96vw;height:84vh}
+.fenSasl .saslParams{margin:8px 0;border:1px solid var(--bord);border-radius:4px;display:flex;flex-direction:column;gap:6px}
+.fenSasl .saslPosture{display:flex;flex-wrap:wrap;gap:4px 14px}
+.fenSasl .saslTest input[type=text]{width:min(100%,320px);background:var(--champ);color:var(--texte);border:1px solid var(--bord);padding:3px 6px}
+.fenSasl .saslTest label{display:block;margin:4px 0}
+.fenSasl .saslAide{color:var(--menu-doux);font-size:12px}
+.fenSasl .saslBoutons{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+.fenSasl .saslEtat{min-height:1.3em;color:var(--accent);margin:4px 0}
+.fenSasl .saslVide{color:var(--menu-doux)}
+.fenSasl .saslSrc{color:var(--menu-doux);font-size:12px}
+.saslTable{border-collapse:collapse;width:100%;margin:6px 0}
+.saslTable th,.saslTable td{border:1px solid var(--bord);padding:3px 6px;text-align:left;vertical-align:top}
+.saslTable th{background:#262626;white-space:nowrap}
+.saslJ{font-size:12px}
+.saslJ tr.relance td{color:var(--menu-doux);text-decoration:line-through}
+.saslJ tr.relance td:last-child{text-decoration:none}

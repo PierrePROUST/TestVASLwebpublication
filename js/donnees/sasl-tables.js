@@ -1,0 +1,119 @@
+// ═══════════════════════════════════════════════════════════════
+// SASL — TABLES ET MISSIONS, SAISIES COMME DONNÉES
+// Rien n'est dérivé ici : chaque valeur vient du livret SASL, transcrite
+// dans les documents de Pierre (instructions_sasl_generation_mission.md,
+// 13/12/2026) depuis « SASL complet OCR.pdf » / les images des pages.
+// Les doutes de lecture sont dans analyses/sasl/DOUTES.md.
+//
+// Lignes de table : [clé, valeur]. La clé est une borne du résultat final :
+//   « le3 » : 3 ou moins ; « ge11 » : 11 ou plus ; « 6-8 » : de 6 à 8 ;
+//   « 4 » : 4 seulement.
+// ═══════════════════════════════════════════════════════════════
+const SASL_TABLES = {
+
+  // A6 Random Number Tables (dr → nombre).
+  A6: {source: 'Tables, A6',
+    a: [['le1', 4], ['2-3', 3], ['ge4', 2]],
+    b: [['le3', 3], ['4-5', 2], ['ge6', 1]],
+    c: [['le2', 3], ['3-4', 2], ['ge5', 1]],
+    d: [['le1', 3], ['2-3', 2], ['ge4', 1]],
+    e: [['le3', 2], ['ge4', 1]],
+    f: [['le1', 3], ['2-5', 2], ['ge6', 1]],
+    g: [['le2', 2], ['ge3', 1]],
+    h: [['le2', 0], ['3-5', 1], ['ge6', 2]]},
+
+  // A7 Mission Selection (S12.2) : DR sur la colonne de la posture du
+  // FRIENDLY. « m » : numéro de mission ; « sous » : un dr séparé, [1-3] /
+  // [4-6] ; « relance » : la règle qui fait relancer.
+  A7: {source: 'Tables, A7 ; règle S12.2',
+    offense: [
+      ['le3', {m: 4}],
+      ['4', {m: 18}],
+      ['5', {m: 2}],
+      ['6', {sous: [['1-3', 5], ['4-6', 1]]}],
+      ['7', {sous: [['1-3', 15], ['4-6', 6]]}],
+      ['8', {sous: [['1-3', 3], ['4-6', 8]]}],
+      ['9', {m: 7}],
+      ['10', {m: 17}],
+      ['ge11', {sous: [['1-3', 20], ['4-6', 16]]}]],
+    defense: [
+      ['le3', {m: 14, relance: 'humanWave'}],
+      ['4', {m: 21}],
+      ['5', {m: 19}],
+      ['6', {m: 13}],
+      ['7', {sous: [['1-3', 18], ['4-6', 8]]}],
+      ['8', {m: 9}],
+      ['9', {m: 10}],
+      ['10', {m: 11}],
+      ['ge11', {m: 12}]],
+    // * Human Wave : relancer si l'ENEMY n'est ni russe, ni chinois, ni japonais.
+    humanWave: {nationalites: ['Russia', 'China', 'Japan']}},
+
+  // Noms des 21 missions, d'après A7.
+  MISSIONS: {1: 'Cautious Advance', 2: 'Pockets', 3: 'Recon', 4: 'Bunker Busting', 5: 'Take the Highway',
+    6: 'The Fortress', 7: 'Block Party', 8: 'Patrol', 9: 'Enemy Offensive', 10: 'Hold the Line',
+    11: 'Tank Attack', 12: 'Besieged', 13: 'The Bridge', 14: 'Human Wave', 15: 'Pursuit',
+    16: 'Airlanding', 17: 'River Assault', 18: 'Bridgehead', 19: 'Escape', 20: 'Amphibious Assault',
+    21: 'Beach Defense'},
+
+  // ELR (S12.4, Chapter H) : lectures de table, sans dé. Seules les
+  // périodes données par Pierre sont saisies ; une autre date n'a pas d'ELR.
+  ELR: {source: 'S12.4, Chapter H',
+    German: [{de: '9/39', a: '12/40', elr: 3}],
+    'Allied Minor': [{de: null, a: null, elr: 3, note: 'Allied Minor non italien'}]},
+
+  // A8 Terrain (S13.21) : sous-table → colonne de A9.
+  A8: {source: 'Tables, A8',
+    A8a: [['2', 'City'], ['3-5', 'Village'], ['6-7', 'Farmland'], ['8-9', 'Rural'], ['ge10', 'Hills']],
+    A8b: [['le5', 'City'], ['ge6', 'Village']],
+    A8c: [['le6', 'Farmland'], ['7-9', 'Rural'], ['ge10', 'Hills']],
+    A8d: [['le5', 'Village'], ['6-8', 'Rural'], ['ge9', 'Farmland']],
+    A8e: [['le4', 'Village'], ['5-7', 'Farmland'], ['8-9', 'Rural'], ['ge10', 'Hills']]},
+
+  // A9 Mapboard (S13.22) : DR dans la colonne de A8 → board. Un tableau
+  // [[« 1-3 », b], [« 4-6 », b]] demande un dr. Préfixes c / v / w : type
+  // de board ; seul le numéro sert à charger le board VASL.
+  A9: {source: 'Tables, A9',
+    City:     {1: 'c1', 2: 'c22', 3: 'c1', 4: 'c45', 5: 'c20', 6: [['1-3', 'c23'], ['4-6', 'c49']], 7: 'c22', 8: 'c21',
+               9: 'c51', 10: 'c20', 11: 'c45', 12: 'v23'},
+    Village:  {1: 'v46', 2: 'v24', 3: [['1-4', 'v10'], ['5-6', 'v46']], 4: 'v12', 5: 'v48', 6: '17', 7: 'v3', 8: 'v42',
+               9: 'v12', 10: 'v41', 11: 'v15', 12: 'v8'},
+    Farmland: {1: '19', 2: 'v48', 3: '17', 4: '43', 5: '6', 6: [['1-3', '4'], ['4-6', '44']], 7: '16', 8: '33',
+               9: '11', 10: '13', 11: '35', 12: '7'},
+    Rural:    {1: '43', 2: '37', 3: '18', 4: '14', 5: '13', 6: 'w32', 7: '19', 8: 'w5', 9: 'w34', 10: '17',
+               11: '38', 12: '40'},
+    Hills:    {1: '50', 2: '9', 3: 'w47', 4: '50', 5: '18', 6: '11', 7: '2', 8: 'v15', 9: 'w39', 10: '9',
+               11: 'w36', 12: 'v8'}},
+
+  // A9e Built-Up Map S? Placement (S4.12), Final dr ; drm -1 sur un board « v ».
+  A9e: {source: 'Tables, A9e', drm: [{si: 'board v', drm: -1}],
+    lignes: [['le0', 'Ground + 1st Level'], ['1', 'Ground'], ['2', '1st Level'], ['3', 'aucun'],
+             ['4', 'chaque niveau [sauf toit et égout]'], ['5', '2nd Level'], ['ge6', 'Ground + 2nd Level']]}
+};
+
+// ── Missions (S12, section « MISSION TABLES » de chacune), une par
+// numéro. Seule la Mission 2 est transcrite (depuis l'image de la page,
+// Missions p.2) ; les autres restent à saisir dans le même format.
+const SASL_MISSIONS = {
+  2: {id: 2, name: 'Pockets', partisan: true,
+    attitude: 'Hold',
+    tables: {
+      enemySAN:   {die: 'DR', rows: [['le2', 7], ['3-4', 6], ['5-8', 5], ['ge9', 4]]},
+      friendlySAN:{die: 'DR', rows: [['2', 4], ['3-5', 3], ['ge6', 2]]},
+      enemyAC:    {die: 'dr', rows: [['le4', 3], ['ge5', 4]]},
+      enemyRE:    {die: 'dr', rows: [['1', '5/6'], ['2', '4/5'], ['3-4', '3/4'], ['ge5', '2/3']]},
+      friendlyRE: {die: 'dr', rows: [['1', '5/6'], ['2-3', '4/5'], ['ge4', '3/4']]},
+      boobytrap:  {die: 'dr', rows: [['1', 'A'], ['2-3', 'B'], ['4', 'C'], ['ge5', null]]}},
+    mapboards: {table: 'A8a', configurations: ['A', 'B'], initialCount: 2, activationDuringPlay: false,
+      exc: "config B: numéro vers l'est sur dr<=3"},
+    vpo: null,
+    suspects: {method: '4.1e', minimum: 15, onFail: 'redo_all'},
+    sequence: {suspectsFirst: true, friendly: 'offboard, entrée par le FBE à partir du tour 1', firstMover: 'FRIENDLY'},
+    end: {minTurns: 'ceil(S?_initiaux/3)', check: 'dr<=2 à la fin de chaque Player Turn à partir de ce tour'},
+    vp: ['Casualty VP pour chaque camp', 'ENEMY : 2 VP par S? encore sur la carte en fin de mission',
+         'ENEMY : Casualty VP de chaque unité ou Gun ENEMY sur la carte (Gun possédé, véhicule non choqué et armé)'],
+    msr: ['Un RE ENEMY peut survenir même sans unité ENEMY activée'],
+    source: 'Missions p.2'}
+};
+
+if(typeof module === 'object' && module.exports) module.exports = {SASL_TABLES, SASL_MISSIONS};

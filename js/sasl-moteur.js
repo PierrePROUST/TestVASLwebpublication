@@ -1,0 +1,304 @@
+// ═══════════════════════════════════════════════════════════════
+// SASL — MOTEUR DE GÉNÉRATION D'UNE MISSION (v1 : FRIENDLY allemand,
+// ENEMY Allied Minor polonais, 9/39 ou 10/39)
+// Fonctions pures : des paramètres et une source de dés donnent un
+// journal (une ligne par jet ou par lecture de table) et un résumé.
+// Aucune règle n'est inventée : les tables viennent de
+// js/donnees/sasl-tables.js ; ce qui n'y est pas est signalé « à saisir ».
+//
+// Source de dés : {DR(cat) → [a, b], dr(cat) → [d]}. Les catégories sont
+// celles de VASL.build.module.SASLDice / ASLDiceBot : « Other » pour un
+// jet de génération du joueur, « ENEMY Other » pour un jet sur une table
+// ENEMY (voir analyses/sasl/DOUTES.md).
+// Étape v1 (ordre de livraison §6.1) : A7 + paramètres de la mission →
+// résumé. Cartes, VPO, S? et OB viendront ensuite.
+// ═══════════════════════════════════════════════════════════════
+const saslMoteur = (() => {
+const _T = typeof SASL_TABLES !== 'undefined' ? SASL_TABLES : require('./donnees/sasl-tables.js').SASL_TABLES;
+const _M = typeof SASL_MISSIONS !== 'undefined' ? SASL_MISSIONS : require('./donnees/sasl-tables.js').SASL_MISSIONS;
+
+// « le3 », « ge11 », « 6-8 », « 4 » → [min, max].
+function borne(cle){
+  let m;
+  if((m = /^le(-?\d+)$/.exec(cle))) return [-Infinity, +m[1]];
+  if((m = /^ge(-?\d+)$/.exec(cle))) return [+m[1], Infinity];
+  if((m = /^(-?\d+)-(-?\d+)$/.exec(cle))) return [+m[1], +m[2]];
+  if(/^-?\d+$/.test(cle)) return [+cle, +cle];
+  throw new Error('borne de table illisible : ' + cle);
+}
+// La ligne d'une table [[clé, valeur]…] qui contient v ; null si aucune.
+function ligne(rows, v){
+  for(const [k, x] of rows){ const [a, b] = borne(k); if(v >= a && v <= b) return {cle: k, valeur: x}; }
+  return null;
+}
+
+// « 9/39 » → 1939 * 12 + 9 (mois comparables).
+function mois(d){
+  const m = /^(\d{1,2})\/(\d{2})$/.exec(d || '');
+  return m ? (1900 + +m[2]) * 12 + +m[1] : null;
+}
+
+const POSTURES = {offense: 'FRIENDLY on Offense', defense: 'FRIENDLY on Defense'};
+const NATIONALITES = {German: 'German', Poland: 'Allied Minor'};  // nationalité → ligne ELR
+const DATES_V1 = ['9/39', '10/39'];
+
+// ── Le journal : une entrée par jet ou par lecture.
+// suivi(e) : appelé pour chaque ligne une fois complète, juste avant le
+// jet suivant (le chat alterne ainsi jet et décision).
+function _journal(suivi){
+  const lignes = [];
+  let emises = 0;
+  return {
+    lignes,
+    vider(){ while(emises < lignes.length){ const e = lignes[emises++]; if(suivi) suivi(e); } },
+    ajouter(e){
+      const x = Object.assign({n: lignes.length + 1, etape: '', regle: '', table: '', de: '—', cat: '',
+                               bruts: [], drm: 0, drmOrigine: '', final: null, resultat: '', effet: ''}, e);
+      lignes.push(x);
+      return x;
+    }
+  };
+}
+
+// Un jet : DR (2 dés) ou dr (1 dé), drm compris.
+function _jet(des, type, cat, drm = 0){
+  const b = type === 'DR' ? des.DR(cat) : des.dr(cat);
+  const v = b.map(Number);
+  if(v.length !== (type === 'DR' ? 2 : 1) || v.some(x => !(x >= 1 && x <= 6) || x !== Math.floor(x)))
+    throw new Error(`dés invalides pour un ${type} : ${b.join(',')}`);
+  return {bruts: v, final: v.reduce((s, x) => s + x, 0) + drm};
+}
+const _plage = (cle) => cle.replace(/^le(-?\d+)$/, '≤$1').replace(/^ge(-?\d+)$/, '≥$1');
+
+// ── Étape 1 : choix de la mission (S12.2, A7).
+function choisirMission(p, des, J){
+  const col = _T.A7[p.posture];
+  const nomCol = p.posture === 'offense' ? 'A7 Off.' : 'A7 Déf.';
+  for(let essai = 0; essai < 50; essai++){
+    const j = _jet(des, 'DR', 'Other');
+    const l = ligne(col, j.final);
+    const e = J.ajouter({etape: `Choix mission (${p.posture === 'offense' ? 'Off.' : 'Déf.'})`, regle: '12.2',
+      table: nomCol, de: 'DR', cat: 'Other', bruts: j.bruts, final: j.final});
+    if(l.valeur.sous){
+      e.resultat = l.valeur.sous.map(([k, m]) => `${k} ${_T.MISSIONS[m]}`).join(' / ');
+      e.effet = '→ jet suivant';
+      const s = _jet(des, 'dr', 'Other');
+      const ls = ligne(l.valeur.sous, s.final);
+      const m = ls.valeur;
+      J.ajouter({etape: 'Choix mission (sous-dr)', regle: '12.2', table: `A7 [${ls.cle}]`, de: 'dr', cat: 'Other',
+        bruts: s.bruts, final: s.final, resultat: `${_T.MISSIONS[m]} (${m})`, effet: `Mission ${m}`});
+      return m;
+    }
+    const m = l.valeur.m;
+    e.resultat = `${_T.MISSIONS[m]} (${m})`;
+    if(l.valeur.relance === 'humanWave' && !_T.A7.humanWave.nationalites.includes(p.enemy)){
+      e.effet = `relance : Human Wave impossible contre ${p.enemy === 'Poland' ? 'la Pologne' : p.enemy} (ENEMY ni russe, ni chinois, ni japonais)`;
+      e.relance = true;
+      continue;
+    }
+    e.effet = `Mission ${m}`;
+    return m;
+  }
+  throw new Error('A7 : trop de relances');
+}
+
+// ── Étape 2 : paramètres de la mission (S12.3, 12.4, tables de la mission).
+const PARAMS = [
+  ['enemySAN', 'ENEMY SAN', 'ENEMY Other', v => `SAN ${v}`],
+  ['friendlySAN', 'FRIENDLY SAN', 'Other', v => `SAN ${v}`],
+  ['enemyAC', 'ENEMY AC#', 'ENEMY Other', v => `AC# ${v}`],
+  ['enemyRE', 'ENEMY RE Numbers', 'ENEMY Other', v => `RE ${v}`],
+  ['friendlyRE', 'FRIENDLY RE Numbers', 'Other', v => `RE ${v}`],
+  ['boobytrap', 'Boobytrap Level', 'Other', v => v === null ? 'aucun' : `Level ${v}`]
+];
+
+function parametresMission(mis, p, des, J, R){
+  for(const [cle, nom, cat, txt] of PARAMS){
+    const t = mis.tables && mis.tables[cle];
+    if(!t){
+      J.ajouter({etape: nom, regle: '12.32', table: `Mission ${mis.id}`, resultat: 'table absente de la mission', effet: 'à vérifier'});
+      R[cle] = undefined;
+      continue;
+    }
+    const j = _jet(des, t.die, cat);
+    const l = ligne(t.rows, j.final);
+    if(!l) throw new Error(`Mission ${mis.id}, ${nom} : aucune ligne pour ${j.final}`);
+    R[cle] = l.valeur;
+    J.ajouter({etape: nom, regle: '12.32', table: `Mission ${mis.id} [${_plage(l.cle)}]`, de: t.die, cat,
+      bruts: j.bruts, final: j.final, resultat: txt(l.valeur)});
+  }
+}
+
+// ELR (12.4) : lecture de table, sans dé.
+function elr(nat, date){
+  const lig = _T.ELR[NATIONALITES[nat] || nat];
+  if(!lig) return null;
+  const d = mois(date);
+  for(const x of lig)
+    if((!x.de || d >= mois(x.de)) && (!x.a || d <= mois(x.a))) return x.elr;
+  return null;
+}
+
+// ── La génération entière (étapes v1).
+//   p : {friendly: 'German', enemy: 'Poland', date: '9/39', posture: 'offense' | 'defense' | 'hasard',
+//        missionImposee: n | null (mode test : saute A7)}
+function genererMission(p, desSource, suivi){
+  p = Object.assign({friendly: 'German', enemy: 'Poland', date: '9/39', posture: 'hasard', missionImposee: null}, p);
+  if(!DATES_V1.includes(p.date)) throw new Error('date hors v1 : ' + p.date);
+  if(!['offense', 'defense', 'hasard'].includes(p.posture)) throw new Error('posture inconnue : ' + p.posture);
+  const J = _journal(suivi);
+  const des = {DR: c => (J.vider(), desSource.DR(c)), dr: c => (J.vider(), desSource.dr(c))};
+  try { return _generer(p, des, J); } finally { J.vider(); }
+}
+function _generer(p, des, J){
+  const R = {friendly: p.friendly, enemy: p.enemy, date: p.date, aSaisir: []};
+  p.postureDemandee = p.posture;
+  let posture = p.posture;
+  if(posture === 'hasard'){
+    // Tirage au sort du joueur, hors règle : dr 1-3 Offense, 4-6 Defense.
+    const j = _jet(des, 'dr', 'Other');
+    posture = j.final <= 3 ? 'offense' : 'defense';
+    J.ajouter({etape: 'Posture (au hasard)', regle: '12.2, choix du joueur', table: 'dr 1-3 Off. / 4-6 Déf.',
+      de: 'dr', cat: 'Other', bruts: j.bruts, final: j.final, resultat: POSTURES[posture]});
+  }
+  p.posture = posture;
+  R.posture = POSTURES[posture];
+
+  let m;
+  if(p.missionImposee){
+    m = +p.missionImposee;
+    J.ajouter({etape: 'Choix mission', regle: '12.2', table: 'mode test', resultat: `${_T.MISSIONS[m]} (${m})`,
+      effet: 'mission imposée : A7 non tiré'});
+  } else m = choisirMission(p, des, J);
+  R.mission = m;
+  R.nom = _T.MISSIONS[m];
+
+  // 12.21 Partisan possible : FRIENDLY allemand et 1942-44 seulement.
+  const an = Math.floor(mois(p.date) / 12);
+  const partisanPossible = p.friendly === 'German' && an >= 1942 && an <= 1944;
+  if(!partisanPossible)
+    J.ajouter({etape: 'Partisan possible', regle: '12.21', table: '—', resultat: 'sans objet',
+      effet: `FRIENDLY ${p.friendly} en ${p.date} : aucun jet`});
+
+  const mis = _M[m];
+  R.transcrite = !!mis;
+  if(!mis){
+    J.ajouter({etape: 'Paramètres de la mission', regle: '12.3', table: `Mission ${m}`,
+      resultat: 'mission non transcrite', effet: 'à saisir depuis le livret (js/donnees/sasl-tables.js)'});
+    R.aSaisir.push(`Mission ${m} (${R.nom}) : section MISSION TABLES non transcrite`);
+  } else {
+    R.attitude = mis.attitude;
+    parametresMission(mis, p, des, J, R);
+    R.mapboards = mis.mapboards; R.vpo = mis.vpo; R.suspects = mis.suspects; R.sequence = mis.sequence;
+    R.end = mis.end; R.vp = mis.vp; R.msr = mis.msr; R.source = mis.source;
+  }
+  // ELR : lectures de table.
+  for(const [camp, nat] of [['FRIENDLY', p.friendly], ['ENEMY', p.enemy]]){
+    const v = elr(nat, p.date);
+    R['elr' + camp] = v;
+    J.ajouter({etape: `ELR ${camp}`, regle: '12.4', table: `Chapter H (${NATIONALITES[nat] || nat})`,
+      resultat: v === null ? 'non saisi' : `ELR ${v}`, effet: v === null ? 'à saisir' : ''});
+  }
+  // EC, vent, météo (12.3 : B25.5, B25.63, E3) : tables non transcrites.
+  R.aSaisir.push('EC, force du vent et météo (12.3 : B25.5, B25.63, E3) : tables non transcrites');
+  return {params: p, journal: J.lignes, resume: R};
+}
+
+// ── Journal : export texte et CSV, et relecture des dés pour le rejeu.
+const COLONNES = ['#', 'Étape', 'Règle', 'Table', 'Dé', 'Cat.', 'Dés bruts', 'drm', 'Final', 'Résultat', 'Effet'];
+const _cellules = e => [e.n, e.etape, e.regle, e.table, e.de, e.cat, e.bruts.join('+'),
+  e.drm ? (e.drm > 0 ? '+' : '') + e.drm + (e.drmOrigine ? ' (' + e.drmOrigine + ')' : '') : '0',
+  e.final === null ? '' : e.final, e.resultat, e.effet];
+const _entete = p => `# SASL v1 ; friendly=${p.friendly} ; enemy=${p.enemy} ; date=${p.date} ; posture=${p.postureDemandee || p.posture}`
+  + (p.missionImposee ? ` ; mission=${p.missionImposee}` : '');
+
+function versTexte(g){
+  return [_entete(g.params), COLONNES.join(' | '), ...g.journal.map(e => _cellules(e).join(' | '))].join('\n') + '\n';
+}
+function versCSV(g){
+  const q = v => { const s = String(v); return /[";\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+  return [_entete(g.params), COLONNES.map(q).join(';'), ...g.journal.map(e => _cellules(e).map(q).join(';'))].join('\n') + '\n';
+}
+
+// Relit un journal exporté (texte ou CSV) : les paramètres et la suite
+// des dés, dans l'ordre.
+function lireJournal(texte){
+  const lignes = texte.replace(/\r/g, '').split('\n').filter(l => l.trim());
+  const tete = lignes.find(l => l.startsWith('# SASL'));
+  if(!tete) throw new Error('journal SASL illisible : en-tête « # SASL » absent');
+  const params = {};
+  for(const morceau of tete.replace(/^# SASL v\d+\s*;?/, '').split(';')){
+    const m = /^\s*(\w+)=(.*?)\s*$/.exec(morceau);
+    if(m) params[m[1]] = m[2];
+  }
+  const p = {friendly: params.friendly, enemy: params.enemy, date: params.date, posture: params.posture,
+             missionImposee: params.mission ? +params.mission : null};
+  const sep = lignes.some(l => l.startsWith('#;') || l.startsWith('"#";')) ? ';' : '|';
+  const des = [], rangs = [];
+  for(const l of lignes){
+    if(l.startsWith('#')) continue;
+    const c = sep === '|' ? l.split(' | ') : _csv(l);
+    if(!/^\d+$/.test(String(c[0]).trim())) continue;
+    rangs.push(c.map(x => String(x).trim()).join(' | '));
+    const de = String(c[4]).trim(), bruts = String(c[6]).trim();
+    if(de !== 'DR' && de !== 'dr') continue;
+    des.push({type: de, valeurs: bruts.split('+').map(Number)});
+  }
+  return {params: p, des, rangs};
+}
+function _csv(l){
+  const r = []; let cur = '', q = false;
+  for(let i = 0; i < l.length; i++){
+    const ch = l[i];
+    if(q){ if(ch === '"' && l[i + 1] === '"'){ cur += '"'; i++; } else if(ch === '"') q = false; else cur += ch; }
+    else if(ch === '"') q = true;
+    else if(ch === ';'){ r.push(cur); cur = ''; }
+    else cur += ch;
+  }
+  r.push(cur);
+  return r;
+}
+
+// Source de dés imposés : une file (« 3+4 5 2,2 » ou la liste d'un
+// journal) ; ensuite, la source de secours (null : erreur).
+function lireDesImposes(s){
+  return (s || '').split(/[\s;]+/).filter(Boolean).map(t => {
+    const v = t.split(/[+,]/).map(Number);
+    if(v.some(x => !(x >= 1 && x <= 6))) throw new Error('dé imposé illisible : ' + t);
+    if(v.length > 2) throw new Error('dé imposé illisible : ' + t);
+    return {type: v.length === 2 ? 'DR' : 'dr', valeurs: v};
+  });
+}
+function desImposes(file, secours, surImpose){
+  let i = 0;
+  const tirer = (type, cat) => {
+    if(i < file.length){
+      const x = file[i++];
+      if(x.type !== type) throw new Error(`dé imposé n° ${i} : ${x.type} donné, ${type} attendu (${cat})`);
+      if(surImpose) surImpose(type, cat, x.valeurs);
+      return x.valeurs.slice();
+    }
+    if(!secours) throw new Error(`plus de dés imposés : ${type} attendu (${cat})`);
+    return secours[type](cat);
+  };
+  return {DR: cat => tirer('DR', cat), dr: cat => tirer('dr', cat), utilises: () => i};
+}
+
+// Compare deux journaux, ligne par ligne (rejeu = non-régression). Un
+// journal est une liste d'entrées, ou les lignes relues d'un export
+// (lireJournal(...).rangs).
+const _rang = e => typeof e === 'string' ? e : _cellules(e).map(x => String(x).trim()).join(' | ');
+function comparer(a, b){
+  const diffs = [];
+  const n = Math.max(a.length, b.length);
+  for(let i = 0; i < n; i++){
+    const x = a[i] ? _rang(a[i]) : '(absent)', y = b[i] ? _rang(b[i]) : '(absent)';
+    if(x !== y) diffs.push({n: i + 1, avant: x, apres: y});
+  }
+  return diffs;
+}
+
+return {borne, ligne, mois, elr, choisirMission, genererMission, versTexte, versCSV, lireJournal,
+        lireDesImposes, desImposes, comparer, COLONNES, POSTURES, DATES_V1};
+})();
+if(typeof module === 'object' && module.exports) module.exports = saslMoteur;

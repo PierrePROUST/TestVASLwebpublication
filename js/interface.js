@@ -652,7 +652,9 @@ const DISPOSITIONS = {
     // La barre QC de VASL (Quick Counters) : marqueurs à tirer sur la carte.
     barreQC: true,
     // Les dés restent à portée, en boutons sous la barre d'icônes.
-    barreDes: [...DES.filter(d => d.id.startsWith('DR_')).map(d => d.id), '|', ...DES.filter(d => d.id.startsWith('dr_')).map(d => d.id)],
+    barreDes: [...DES.filter(d => d.id.startsWith('DR_')).map(d => d.id), '|', ...DES.filter(d => d.id.startsWith('dr_')).map(d => d.id),
+               // Le bouton SASL (js/sasl.js), à côté des dés.
+               '|', 'sasl'],
     // Ni onglet Pile ni onglet Dés : la pile se gère comme au doigt
     // (barre de pile, éventail au double-clic), les dés sont dans la barre
     // et le menu Dés, SAN et pièges dans leur feuille. Reste la palette.
@@ -940,7 +942,7 @@ DISPOSITIONS.tactile = {
     // bas, ◀, la position et ▶. ⏭, ◀ et ▶ ne sont présents que pendant une
     // relecture. Au pied, un menu fixe (RAIL_FIXE) : carte, chat,
     // LOS, carte avec ou sans pions.
-    const premieres = ['all', 'unmoved', 'sniper', 'brises', ...DES.map(d => d.id), 'sanPieges', 'ouvrir', 'vsav', 'log', 'nouvelle', 'boards', 'couche_overlay', 'undo'];
+    const premieres = ['all', 'unmoved', 'sniper', 'brises', ...DES.map(d => d.id), 'sasl', 'sanPieges', 'ouvrir', 'vsav', 'log', 'nouvelle', 'boards', 'couche_overlay', 'undo'];
     const ids = [...premieres, ...RAIL_TACTILE.filter(x => !premieres.includes(x) && !RAIL_FIXE.includes(x))]
                    .flatMap(x => x === 'ouvrir' ? [x, 'relectureFin'] : [x]).concat([
                  'coteColonne', 'config', 'relectureRail']);
