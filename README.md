@@ -290,7 +290,10 @@ ENEMY Allied Minor polonais, en 9/39 ou 10/39. Le joueur choisit la posture
 1. **A7** (S12.2) donne la mission. Une Human Wave est relancée contre la
    Pologne, et la relance reste au journal.
 2. **Paramètres de la mission** (12.32) : ENEMY et FRIENDLY SAN, ENEMY AC#,
-   RE Numbers des deux camps, Boobytrap Level. Puis l'ELR (12.4).
+   RE Numbers des deux camps, Boobytrap Level. Puis l'ELR (12.4). SAN et
+   pièges vont dans la fiche « SAN et pièges » de VASL, chacun dans le camp
+   (Axis / Allied) de sa nationalité ; le Boobytrap Level est une capacité
+   de l'ENEMY.
 3. **Résumé** dans le panneau.
 
 Chaque jet passe par les dés de VASLweb, avec les catégories de `SASLDice`

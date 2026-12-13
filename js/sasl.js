@@ -195,6 +195,7 @@ function _saslGenerer(w){
   const g = _saslLancer(w, _saslParams(w), file);
   if(!g) return;
   _sasl.derniere = g;
+  _saslFicheInfo(g);
   _saslAfficher(w);
   _saslEtat(w, `Mission ${g.resume.mission} (${g.resume.nom}) : ${g.journal.length} lignes au journal.`);
 }
@@ -207,6 +208,7 @@ function _saslRejouer(w, texte, nom){
   const g = _saslLancer(w, j.params, j.des.length ? j.des : null);
   if(!g) return;
   _sasl.derniere = g;
+  _saslFicheInfo(g);
   _saslAfficher(w);
   // Le journal relu, comparé ligne à ligne à celui qui vient d'être refait.
   const d = saslMoteur.comparer(j.rangs, g.journal);
@@ -214,6 +216,26 @@ function _saslRejouer(w, texte, nom){
   _saslEtat(w, `Rejeu de « ${nom} » : ` + (ok ? 'même mission, même journal.' : 'différences — voir le chat.'));
   rapport(`SASL — rejeu de « ${nom} » : ` + (ok ? 'journal identique' : 'journal différent'));
   for(const x of d.slice(0, 5)) chatLog(`⚠️ SASL rejeu, ligne ${x.n} : ${x.apres}`);
+}
+
+// SAN et pièges de la mission dans la fiche INFO de VASL (comme une
+// saisie dans « SAN et pièges » : SetInfo au log et au réseau). Les
+// annonces SAN et Booby Trap du chat suivent alors la mission.
+function _saslFicheInfo(g){
+  let fi;
+  try { fi = saslMoteur.ficheInfo(g.resume); }
+  catch(e){ chatLog('⚠️ SASL, fiche INFO : ' + e.message); return; }
+  if(!fi) return;
+  _avantAction();
+  _infoFixer(INFO_SAN_AXIS, String(fi.sanAxis));
+  _infoFixer(INFO_SAN_ALLIED, String(fi.sanAllied));
+  _infoFixer(INFO_BB_AXIS, fi.bbAxis);
+  _infoFixer(INFO_BB_ALLIED, fi.bbAllied);
+  _infoModifiee = true;
+  _logCmd('INFO\t' + _infoEtat);
+  majChampsInfo();
+  rapport(`SASL — fiche INFO : SAN Axis ${fi.sanAxis} · Allied ${fi.sanAllied} — pièges Axis ${fi.bbAxis} · Allied ${fi.bbAllied}`
+    + ` (FRIENDLY ${g.resume.friendly}, ENEMY ${g.resume.enemy})`);
 }
 
 function _saslExporter(fmt){

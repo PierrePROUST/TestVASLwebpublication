@@ -43,6 +43,10 @@ essai('A7 Off. DR 5 → Pockets (2) ; paramètres de la Mission 2', () => {
     'ENEMY AC#', 'ENEMY RE Numbers', 'FRIENDLY RE Numbers', 'Boobytrap Level', 'ELR FRIENDLY', 'ELR ENEMY']);
   assert.strictEqual(g.journal[2].cat, 'ENEMY Other');
   assert.strictEqual(g.journal[3].cat, 'Other');
+  assert.deepStrictEqual(g.journal.filter(e => e.de !== '—').map(e => [e.etape, e.cat]), [
+    ['Choix mission (Off.)', 'Other'], ['ENEMY SAN', 'ENEMY Other'], ['FRIENDLY SAN', 'Other'],
+    ['ENEMY AC#', 'ENEMY Other'], ['ENEMY RE Numbers', 'ENEMY Other'], ['FRIENDLY RE Numbers', 'Other'],
+    ['Boobytrap Level', 'ENEMY Other']]);
 });
 
 essai('Mission 2, bornes : ENEMY SAN DR 2 → 7, DR 9 → 4 ; Boobytrap dr 1 → A, dr 4 → C', () => {
@@ -165,6 +169,27 @@ essai('Roster : toutes les régions de la Mission 2 existent dans l\'extension',
     assert.ok(noms.includes('igRe' + re.replace('/', '-') + 'B'), re);
   }
   assert.ok(noms.includes('Enemy') && noms.includes('FrNat'));
+});
+
+essai('fiche INFO : SAN FRIENDLY allemand en Axis, SAN et pièges ENEMY polonais en Allied', () => {
+  let fi = S.ficheInfo(gen({posture: 'offense'}, '2+3 1+1 3+3 4 5 4 1').resume);
+  assert.deepStrictEqual(fi, {sanAxis: 2, sanAllied: 7, bbAllied: 'A', bbAxis: '?'});
+  fi = S.ficheInfo(gen({posture: 'offense'}, '2+3 2+2 1+1 5 3 1 6').resume);
+  assert.deepStrictEqual(fi, {sanAxis: 4, sanAllied: 6, bbAllied: '?', bbAxis: '?'});
+});
+essai('fiche INFO : le camp vient de la nationalité, pas du rôle (joueur polonais)', () => {
+  const R = gen({posture: 'offense'}, '2+3 1+1 3+3 4 5 4 1').resume;
+  const inverse = {...R, friendly: 'Poland', enemy: 'German'};
+  assert.deepStrictEqual(S.ficheInfo(inverse), {sanAllied: 2, sanAxis: 7, bbAxis: 'A', bbAllied: '?'});
+  assert.throws(() => S.ficheInfo({...R, enemy: 'Bulgaria'}), /camp VASL inconnu/);
+  assert.throws(() => S.ficheInfo({...R, enemy: 'German'}), /même camp/);
+  assert.strictEqual(S.ficheInfo({...R, transcrite: false}), null);
+});
+essai('A9 : v23 en City 12 ; exposants et renvois saisis', () => {
+  assert.strictEqual(T.A9.City[12], 'v23');
+  assert.deepStrictEqual(T.A9.exposants.cases.Hills[12], ['1-3']);
+  for(const col of Object.values(T.A9.exposants.cases))
+    for(const l of Object.values(col)) for(const x of l) for(const k of x.split('-')) assert.ok(T.A9.renvois[k], x);
 });
 
 console.log(`${n} essais réussis`);

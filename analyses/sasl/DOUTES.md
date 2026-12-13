@@ -21,22 +21,22 @@ Règle suivie : ne rien inventer. Chaque point ci-dessous a reçu une solution p
 
 - **Les images de « SASL Charts »** (A2, A3a-d, A4a-c, A5, A6, A11, Activation, CMD#, CC) sont une seconde source pour relire nos transcriptions. Exemple : l'image A2 concorde avec la transcription A2a/A2b du document niveau 2 (Panic : Elite ≥ 10, 1st Line ≥ 6, 2nd Line/Partisan ≥ 4, Conscript/Green ≥ 2, ce qui revient à « tous les doubles »).
 
-## Choix provisoires (étape 1)
-1. **Catégorie des jets de génération.** SASLDice n'a pas de catégorie « FRIENDLY Other ». Les jets sur une table ENEMY (ENEMY SAN, ENEMY AC#, ENEMY RE Numbers) passent en `ENEMY Other`. Tous les autres (A7, FRIENDLY SAN, FRIENDLY RE Numbers, Boobytrap, posture au hasard) passent en `Other`, la catégorie des boutons DR/dr ordinaires. À confirmer.
-2. **Posture « Au hasard ».** Le livret laisse le choix au joueur. Le tirage « dr 1-3 Offense / 4-6 Defense » est une convention de VASLweb, hors règle, et le journal le dit.
-3. **Dés imposés (mode test et rejeu).** Ils ne passent **jamais** par le DiceBot : un dé choisi ne doit pas ressembler à un vrai jet dans le .vlog. Au chat, ils s'écrivent `* SASL — dés imposés (mode test) : (cat DR) a,b`.
-4. **Mission imposée (mode test).** On saute A7 pour essayer une mission transcrite (seule la Mission 2 l'est, et A7 ne la donne qu'à Offense, DR 5). Le journal porte « mission imposée : A7 non tiré ».
-5. **Données en `.js`, pas en `.json`.** Les tables sont dans `js/donnees/sasl-tables.js` (objets au format JSON des instructions), comme les autres données du projet (`js/donnees/`). Un `fetch` de `.json` ne marche pas quand la page est ouverte en `file://`.
-6. **Boobytrap Level, SAN : rien n'est reporté dans la fiche INFO de VASL** (SAN Axis / Allied, pièges). C'est faisable (FRIENDLY allemand = Axis, ENEMY polonais = Allied), mais à quel camp s'applique le Boobytrap Level ? À trancher avant de le faire.
+## Points tranchés par Pierre (13/12/2026)
+1. **Catégorie des jets de génération.** SASLDice n'a, côté FRIENDLY, que CMD et RE : un jet de génération qui n'est pas ENEMY va en `Other`. Vont en `ENEMY Other` : ENEMY SAN, ENEMY AC# (et non `ENEMY AC`, qui est l'Activation Check d'un S? en cours de partie), ENEMY RE Numbers **et Boobytrap Level**. Vont en `Other` : A7, FRIENDLY SAN, FRIENDLY RE Numbers et la posture au hasard.
+2. **Posture « Au hasard ».** Gardée. La règle 12.2 laisse le joueur choisir la colonne de A7, ou même la mission. Le tirage dr 1-3 Offense / 4-6 Defense est une convention de VASLweb (catégorie `Other`), et le journal le dit.
+3. **Boobytrap Level : capacité du camp ENEMY.** Le Chapitre S ne le dit pas. Mais les RE « Boobytrap! » (RE #12 et l'entrée « dr 2-5 ») frappent toujours une unité FRIENDLY dans un bâtiment, et en ASLRB (B28.9) ce sont les TC de l'autre camp qui déclenchent l'attaque. Après la génération, VASLweb remplit la fiche INFO de VASL (SetInfo, au log et au réseau) : SAN de chaque camp, et pièges du camp de l'ENEMY (« ? » pour l'autre). Le camp VASL (Axis / Allied) **se déduit de la nationalité** (`SASL_CAMPS_VASL`), jamais du rôle FRIENDLY/ENEMY. En v1 : Axis = SAN allemand ; Allied = SAN polonais et pièges.
+4. **Relectures du livret.** A7 est identique au scan, crochets et renvoi Human Wave compris. A9 City 12 = `v23`. Les exposants de A9 sont saisis (`SASL_TABLES.A9.exposants`, `renvois`) ; « ¹⁻³ » (Hills 12, v8) est gardé tel qu'imprimé.
 
-7. **Roster : affichage seulement.** Le panneau montre le roster rempli d'après la mission : Attitude, AC#, RE# des deux camps, S? de nationalité dans la case ENEMY. Rien n'est encore écrit dans le .vsav (pions sur la carte « SASL Campaign Roster »). Il faut d'abord vérifier, dans VASL avec l'extension chargée, qu'un .vsav écrit par VASLweb y place bien ces pions. La case FRIENDLY (un pion allemand) est laissée au joueur : le choix du pion vient avec l'OB (étape 6).
+## Autres choix
+5. **Dés imposés (mode test et rejeu).** Ils ne passent **jamais** par le DiceBot : un dé choisi ne doit pas ressembler à un vrai jet dans le .vlog. Au chat, ils s'écrivent `* SASL — dés imposés (mode test) : (cat DR) a,b`.
+6. **Mission imposée (mode test).** On saute A7 pour essayer une mission transcrite (seule la Mission 2 l'est, et A7 ne la donne qu'à Offense, DR 5). Le journal porte « mission imposée : A7 non tiré ».
+7. **Données en `.js`, pas en `.json`.** Les tables sont dans `js/donnees/sasl-tables.js` (objets au format JSON des instructions), comme les autres données du projet (`js/donnees/`). Un `fetch` de `.json` ne marche pas quand la page est ouverte en `file://`.
+8. **Roster : affichage seulement.** Le panneau montre le roster rempli d'après la mission : Attitude, AC#, RE# des deux camps, S? de nationalité dans la case ENEMY. Rien n'est encore écrit dans le .vsav (pions sur la carte « SASL Campaign Roster »). Il faut d'abord vérifier, dans VASL avec l'extension chargée, qu'un .vsav écrit par VASLweb y place bien ces pions. La case FRIENDLY (un pion allemand) est laissée au joueur : le choix du pion vient avec l'OB (étape 6).
 
 ## Lectures du livret à vérifier
-- **A7** : transcrit depuis les instructions. À relire sur la page Tables, surtout les crochets [1-3]/[4-6] des lignes 6, 7, 8 et ≥ 11 (Offense) et de la ligne 7 (Defense).
 - **Mission 2, ENEMY SAN** : la ligne « 2 → 7 » est rangée sous `le2`, puisque DR 2 est le minimum.
 - **Mission 2, champ `partisan: true`** : sans effet en 1939, car 12.21 ne vaut que pour un FRIENDLY allemand en 1942-44. Le journal écrit « sans objet ».
 - **ELR** : seules les deux valeurs données sont saisies (German 9/39-12/40 = 3 ; Allied Minor non italien = 3).
-- **A9** : ligne 12 de la colonne City (`v23` ?), et exposants de chaque case (non saisis).
 - **A8, A9, A9e, A6** : saisis dans `sasl-tables.js` mais pas encore utilisés (étapes 2 et 3).
 
 ## Manque pour finir la génération (étape 1 → 2)

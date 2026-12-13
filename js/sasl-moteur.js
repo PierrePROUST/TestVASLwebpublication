@@ -16,6 +16,7 @@
 const saslMoteur = (() => {
 const _T = typeof SASL_TABLES !== 'undefined' ? SASL_TABLES : require('./donnees/sasl-tables.js').SASL_TABLES;
 const _ROSTER = typeof SASL_ROSTER !== 'undefined' ? SASL_ROSTER : require('./donnees/sasl-tables.js').SASL_ROSTER;
+const _CAMPS = typeof SASL_CAMPS_VASL !== 'undefined' ? SASL_CAMPS_VASL : require('./donnees/sasl-tables.js').SASL_CAMPS_VASL;
 const _M = typeof SASL_MISSIONS !== 'undefined' ? SASL_MISSIONS : require('./donnees/sasl-tables.js').SASL_MISSIONS;
 
 // « le3 », « ge11 », « 6-8 », « 4 » → [min, max].
@@ -110,7 +111,9 @@ const PARAMS = [
   ['enemyAC', 'ENEMY AC#', 'ENEMY Other', v => `AC# ${v}`],
   ['enemyRE', 'ENEMY RE Numbers', 'ENEMY Other', v => `RE ${v}`],
   ['friendlyRE', 'FRIENDLY RE Numbers', 'Other', v => `RE ${v}`],
-  ['boobytrap', 'Boobytrap Level', 'Other', v => v === null ? 'aucun' : `Level ${v}`]
+  // Capacité du camp ENEMY : les RE « Boobytrap! » frappent une unité
+  // FRIENDLY (décision de Pierre, 13/12/2026, d'après les RE et B28.9).
+  ['boobytrap', 'Boobytrap Level', 'ENEMY Other', v => v === null ? 'aucun' : `Level ${v}`]
 ];
 
 function parametresMission(mis, p, des, J, R){
@@ -203,6 +206,25 @@ function _generer(p, des, J){
   // EC, vent, météo (12.3 : B25.5, B25.63, E3) : tables non transcrites.
   R.aSaisir.push('EC, force du vent et météo (12.3 : B25.5, B25.63, E3) : tables non transcrites');
   return {params: p, journal: J.lignes, resume: R};
+}
+
+// ── La fiche INFO de VASL (ScenInfo : SAN et pièges, Axis / Allied)
+// d'après le résumé. Le camp VASL de chacun se déduit de sa nationalité
+// (SASL_CAMPS_VASL), jamais « FRIENDLY = Axis » : SAN FRIENDLY et SAN
+// ENEMY dans leur camp, Boobytrap Level dans celui de l'ENEMY, « ? »
+// (aucun piège) dans l'autre. null : rien à reporter (mission non
+// transcrite) ; erreur si un camp manque ou si les deux sont du même camp.
+function ficheInfo(R){
+  if(!R.transcrite) return null;
+  const f = _CAMPS[R.friendly], e = _CAMPS[R.enemy];
+  if(!f || !e) throw new Error(`camp VASL inconnu pour ${!f ? R.friendly : R.enemy}`);
+  if(f === e) throw new Error(`FRIENDLY ${R.friendly} et ENEMY ${R.enemy} du même camp VASL (${f})`);
+  const fi = {};
+  fi['san' + f] = R.friendlySAN;
+  fi['san' + e] = R.enemySAN;
+  fi['bb' + e] = R.boobytrap === null || R.boobytrap === undefined ? '?' : R.boobytrap;
+  fi['bb' + f] = '?';
+  return fi;
 }
 
 // ── Le Campaign Game Roster rempli d'après le résumé : où va chaque
@@ -318,7 +340,7 @@ function comparer(a, b){
   return diffs;
 }
 
-return {borne, ligne, mois, elr, choisirMission, genererMission, placementsRoster, versTexte, versCSV, lireJournal,
+return {borne, ligne, mois, elr, choisirMission, genererMission, placementsRoster, ficheInfo, versTexte, versCSV, lireJournal,
         lireDesImposes, desImposes, comparer, COLONNES, POSTURES, DATES_V1};
 })();
 if(typeof module === 'object' && module.exports) module.exports = saslMoteur;

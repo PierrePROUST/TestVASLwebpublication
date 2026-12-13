@@ -83,13 +83,27 @@ const SASL_TABLES = {
     Rural:    {1: '43', 2: '37', 3: '18', 4: '14', 5: '13', 6: 'w32', 7: '19', 8: 'w5', 9: 'w34', 10: '17',
                11: '38', 12: '40'},
     Hills:    {1: '50', 2: '9', 3: 'w47', 4: '50', 5: '18', 6: '11', 7: '2', 8: 'v15', 9: 'w39', 10: '9',
-               11: 'w36', 12: 'v8'}},
+               11: 'w36', 12: 'v8'},
+    // Exposants, relus par Pierre sur le scan (13/12/2026). « 1-3 » est
+    // gardé tel qu'imprimé (v8¹⁻³, Hills 12).
+    exposants: {
+      entetes: {City: ['1'], Village: ['1'], Farmland: [], Rural: ['*'], Hills: ['*']},
+      cases: {Farmland: {2: ['1'], 12: ['3']}, Village: {10: ['2'], 12: ['3']}, Rural: {12: ['3']},
+              Hills: {8: ['1'], 12: ['1-3']}}},
+    renvois: {'1': 'voir 4.12',
+              '2': 'si la mission se passe en Russie, tous les bâtiments sont en bois et toutes les routes sans revêtement',
+              '3': 'voir 13.6 et 14.12',
+              '*': 'voir 13.7-.71 pour le PTO Terrain'}},
 
   // A9e Built-Up Map S? Placement (S4.12), Final dr ; drm -1 sur un board « v ».
   A9e: {source: 'Tables, A9e', drm: [{si: 'board v', drm: -1}],
     lignes: [['le0', 'Ground + 1st Level'], ['1', 'Ground'], ['2', '1st Level'], ['3', 'aucun'],
              ['4', 'chaque niveau [sauf toit et égout]'], ['5', '2nd Level'], ['ge6', 'Ground + 2nd Level']]}
 };
+
+// ── Camp de la fiche INFO de VASL (ScenInfo : SAN et pièges Axis /
+// Allied) de chaque nationalité de SASL. Seules celles de la v1.
+const SASL_CAMPS_VASL = {German: 'Axis', Poland: 'Allied'};
 
 // ── Campaign Game Roster : la carte « SASL Campaign Roster » de
 // l'extension VASL du même nom (v4.1). Les noms viennent de son
@@ -134,4 +148,4 @@ const SASL_MISSIONS = {
     source: 'Missions p.2'}
 };
 
-if(typeof module === 'object' && module.exports) module.exports = {SASL_TABLES, SASL_MISSIONS, SASL_ROSTER};
+if(typeof module === 'object' && module.exports) module.exports = {SASL_TABLES, SASL_MISSIONS, SASL_ROSTER, SASL_CAMPS_VASL};
