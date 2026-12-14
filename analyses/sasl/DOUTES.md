@@ -95,6 +95,17 @@ Absent de VASL (vérifié dans le buildFile : les panneaux « DYO » ne sont que
 4. **ELR et SAN de la mission** : rien à ajouter, déjà tirés (12.32, 12.4).
 5. **Pose (SEQUENCE)** : Mission 2 = hors carte, entrée par le FBE à partir du tour 1. Il faudra savoir si l'OB est posé sur la carte (zone hors carte près du FBE) ou seulement listé au panneau.
 
+Apport de `js/donnees/asl-tables.js` (eASLRB v3.15, annexe 7, ajouté sur la branche) :
+- **H1.82** (p. 710) : leader selon le DR, colonne Standard pour les Allemands (2 → 10-3 … 9 → 8-0, 10-11 → aucun, 12 → 6+1*). C'est la table de qualité des leaders du DYO. Il manque encore la règle qui dit **combien** de leaders on tire (Equivalency, H1.8-.81).
+- **H1.43** (p. 711) : un DRM par nationalité et par année (German 1939 : +2 ; Allied Minor 1939 : +3). Je ne sais pas à quel jet il s'applique (nombre de SW ? qualité ?). À préciser.
+- **ELR Chart** (p. 711) : German 9/39-12/40 = 3, Allied Minor = 3. Concorde avec `SASL_TABLES.ELR`.
+- **A18.2** (Leader Creation) : sert en partie (création de leader au combat), pas à l'achat.
+- Toujours absents : les **BPV** et la **disponibilité** de l'infanterie allemande (listing du Chapter H), H1.2-.26, H1.28, et le **nombre** de leaders et de SW (H1.8-.81, H1.83).
+
+Le même fichier contient aussi **B25.5 (EC et drm du mois), B25.63 (vent) et E3 (météo tempérée)**, qui manquaient à 12.3. Ils peuvent remplacer l'entrée « EC, force du vent et météo à saisir ». Deux réserves :
+- E3 porte une marque « verifier » (ordre des cases reconstitué, surtout DR 2 et 4) ;
+- il me faut le texte de 12.3 qui dit comment les tirer (DR + drm du mois pour l'EC ? un dr pour le vent ?).
+
 Proposition de format, sur le modèle de `sasl-tables.js` : `CHAPTER_H.German.infantry = [{unite, classe, bpv, de: 'mm/aa', a: 'mm/aa'}]` et `CHAPTER_H.equivalency = {…}`, avec la page source de chaque table. Aucune valeur ne sera saisie avant d'avoir le texte.
 
 ## Lectures du livret à vérifier
