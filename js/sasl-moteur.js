@@ -20,6 +20,10 @@ const _CAMPS = typeof SASL_CAMPS_VASL !== 'undefined' ? SASL_CAMPS_VASL : requir
 // Boards de VASL (boards/v5boardVersions.xml, js/donnees/boards-vasl.js).
 const _BOARDS = () => typeof BOARDS_VASL !== 'undefined' ? BOARDS_VASL : require('./donnees/boards-vasl.js');
 const _M = typeof SASL_MISSIONS !== 'undefined' ? SASL_MISSIONS : require('./donnees/sasl-tables.js').SASL_MISSIONS;
+const _PR = typeof SASL_PONTS_RIVIERE !== 'undefined' ? SASL_PONTS_RIVIERE : require('./donnees/sasl-tables.js').SASL_PONTS_RIVIERE;
+// Cours d'eau et ponts d'un hex des boards, lus dans les données LOS de
+// VASL (js/donnees/sasl-terrain.js, généré par outils/sasl-terrain.js).
+const _TERRAIN = () => typeof SASL_TERRAIN !== 'undefined' ? SASL_TERRAIN : require('./donnees/sasl-terrain.js').SASL_TERRAIN;
 
 // « le3 », « ge11 », « 6-8 », « 4 » → [min, max].
 function borne(cle){
@@ -206,10 +210,93 @@ function _generer(p, des, J){
       resultat: v === null ? 'non saisi' : `ELR ${v}`, effet: v === null ? 'à saisir' : ''});
   }
   // Étape 3 : les boards (S13, A8, A9).
-  if(mis && mis.mapboards) tirerBoards(mis, des, J, R, p.boardsVASL || _BOARDS());
+  if(mis && mis.mapboards){
+    tirerBoards(mis, des, J, R, p.boardsVASL || _BOARDS());
+    tirerEau(des, J, R, p.terrainBoards || _TERRAIN());
+  }
   // EC, vent, météo (12.3 : B25.5, B25.63, E3) : tables non transcrites.
   R.aSaisir.push('EC, force du vent et météo (12.3 : B25.5, B25.63, E3) : tables non transcrites');
   return {params: p, journal: J.lignes, resume: R};
+}
+
+// ── Cours d'eau et ponts des boards tirés (13.4, 13.5, 13.6, 14.12).
+// Pour chaque board, dans l'ordre du tirage : 13.4 (lecture), 13.5 (un
+// A9c puis, si intact, un A9d par pont d'un hex), 13.6 (A9a puis un A9b
+// par pont de rivière). Les hexes viennent des données LOS de VASL.
+const _typeBoard = numero => (/^([cvw])/.exec(String(numero)) || [])[1] || null;
+function tirerEau(des, J, R, terrain){
+  R.eau = [];
+  const riv = _T.A9a.boards.map(nomBoardVASL);
+  for(const b of R.boards){
+    const t = terrain[b.nom];
+    const E = {board: b.nom, cours: [], ponts: [], riviere: null};
+    R.eau.push(E);
+    if(!t){
+      J.ajouter({etape: `Board ${b.nom} cours d'eau et ponts`, regle: '13.4-13.6', table: '—',
+        resultat: 'terrain du board non lu', effet: 'à saisir (outils/sasl-terrain.js)'});
+      R.aSaisir.push(`Board ${b.nom} : cours d'eau et ponts (13.4-13.6) à relever sur le board`);
+      continue;
+    }
+    // 13.4 : profondeur (B20.4) et courant (B21.121-.122), direction au
+    // hasard. Ni ces règles ni la façon de tirer la direction ne sont
+    // transcrites : à saisir.
+    const estRiv = riv.includes(b.nom);
+    if(t.cours.length || estRiv){
+      E.cours = t.cours.slice();
+      const quoi = [t.cours.length ? `cours d'eau ${t.cours[0]}…${t.cours[t.cours.length - 1]} (${t.cours.length} hexes)` : '',
+                    estRiv ? 'rivière (13.6)' : ''].filter(Boolean).join(', ');
+      J.ajouter({etape: `Board ${b.nom} cours d'eau`, regle: '13.4', table: 'données LOS de VASL', resultat: quoi,
+        effet: 'profondeur et courant (B20.4, B21.121-.122), direction du courant au hasard : à saisir'});
+      R.aSaisir.push(`Board ${b.nom} : profondeur et courant de ${quoi} (13.4 : B20.4, B21.121-.122 ; direction au hasard)`);
+    }
+    // 13.5 : ponts d'un hex.
+    const tb = _typeBoard(b.numero);
+    const drmD = tb === 'v' ? -1 : tb === 'c' ? -2 : 0;
+    for(const pt of t.ponts){
+      const P = {hex: pt.hex, sur: pt.sur};
+      E.ponts.push(P);
+      const jc = _jet(des, 'dr', 'Other');
+      const lc = ligne(_T.A9c.lignes, jc.final);
+      P.intact = lc.cle === 'le4';
+      J.ajouter({etape: `Pont ${b.nom} ${pt.hex}`, regle: '13.5', table: `A9c [${_plage(lc.cle)}]`, de: 'dr', cat: 'Other',
+        bruts: jc.bruts, final: jc.final, resultat: lc.valeur,
+        effet: `pont d'un hex sur ${pt.sur || '?'} ; s'il est sur le Road Network : intact d'office (13.2311)`});
+      if(!P.intact) continue;
+      const jd = _jet(des, 'dr', 'Other', drmD);
+      const ld = ligne(_T.A9d.lignes, jd.final);
+      P.type = ld.valeur;
+      J.ajouter({etape: `Pont ${b.nom} ${pt.hex} type`, regle: '13.5', table: `A9d [${_plage(ld.cle)}]`, de: 'dr', cat: 'Other',
+        bruts: jd.bruts, drm: drmD, drmOrigine: drmD ? `board ${tb}` : '', final: jd.final, resultat: ld.valeur});
+    }
+    if(t.ponts.length) R.aSaisir.push(`Board ${b.nom} : ponts d'un hex sur le Road Network intacts d'office (13.2311), à vérifier`);
+    // 13.6 : board de rivière.
+    if(!estRiv) continue;
+    const ja = _jet(des, 'dr', 'Other');
+    const la = ligne(_T.A9a.lignes, ja.final);
+    const rangees = la.cle === 'ge5' ? [] : la.valeur.split(' et ').map(x => x.endsWith('*') ? _T.A9a.etoile[String(+b.nom)] : x);
+    E.riviere = {ponts: []};
+    J.ajouter({etape: `Board ${b.nom} ponts de rivière`, regle: '13.6', table: `A9a [${_plage(la.cle)}]`, de: 'dr', cat: 'Other',
+      bruts: ja.bruts, final: ja.final, resultat: rangees.length ? 'rangée ' + rangees.join(' et ') : la.valeur});
+    for(const r of rangees){
+      const vasl = (_PR[b.nom] || {})[r] || null;
+      const lg = vasl ? vasl.longueur : null;
+      const drm = lg ? -Math.floor(lg / 3) : 0;
+      const jb = _jet(des, 'dr', 'Other', drm);
+      const lb = ligne(_T.A9b.lignes, jb.final);
+      const P = {rangee: r, type: lb.valeur, vasl};
+      E.riviere.ponts.push(P);
+      const effets = [];
+      if(!vasl){
+        effets.push(`aucun overlay VASL de pont en rangée ${r} : longueur inconnue, drm de longueur non appliqué ; pont à poser à la main`);
+        R.aSaisir.push(`Board ${b.nom} : pont de rivière rangée ${r} (${lb.valeur}, sans drm de longueur) à poser à la main`);
+      }
+      // 14.12 : un pont intact de plusieurs hexes = premier VPO du board.
+      if(lg && lg > 1) effets.push(R.vpo ? 'premier VPO du board (14.12)' : '14.12 sans objet : mission sans VPO');
+      J.ajouter({etape: `Board ${b.nom} pont rangée ${r}`, regle: '13.6', table: `A9b [${_plage(lb.cle)}]`, de: 'dr', cat: 'Other',
+        bruts: jb.bruts, drm, drmOrigine: drm ? `${lg} hexes (${vasl.hexes}), FRD` : '', final: jb.final,
+        resultat: lb.valeur + (vasl ? ` ${vasl.hexes}` : ''), effet: effets.join(' ; ')});
+    }
+  }
 }
 
 // ── Étape 3 : boards de la mission (S13, A8, A9).
@@ -313,6 +400,27 @@ function ecranDe(direction, nordEcran){
 }
 function boardsPourBoardSwapper(R){
   if(!R.boards || !R.boards.length) return null;
+  const r = _boardsGrille(R);
+  _avisEau(R, r);
+  return r;
+}
+// Ponts et cours d'eau tirés : options Terrain SSR de VASL à cocher
+// (overlay de pont de rivière), et avis pour ce qui se pose à la main.
+function _avisEau(R, r){
+  r.options = [];
+  for(const E of R.eau || []){
+    for(const P of E.ponts)
+      r.avis.push(`board ${E.board} ${P.hex} : pont d'un hex ${P.intact ? 'intact, ' + P.type : 'détruit (décombres au niveau Depression)'} (13.5)`);
+    for(const P of (E.riviere ? E.riviere.ponts : [])){
+      if(P.vasl){
+        r.options.push({board: E.board, option: P.vasl.option, regle: P.vasl.regle});
+        r.avis.push(`board ${E.board} : pont de rivière ${P.vasl.hexes}, ${P.type} (13.6) — overlay VASL « ${P.vasl.option} »`);
+      } else r.avis.push(`board ${E.board} : pont de rivière rangée ${P.rangee}, ${P.type} (13.6) — aucun overlay VASL, à poser à la main`);
+    }
+    if(E.riviere && !E.riviere.ponts.length) r.avis.push(`board ${E.board} : aucun pont de rivière (13.6)`);
+  }
+}
+function _boardsGrille(R){
   const mb = R.mapboards || {};
   const c = R.configuration;
   const plan = mb.plans && c !== undefined ? mb.plans[c] : null;
@@ -391,7 +499,7 @@ const _cellules = e => [e.n, e.etape, e.regle, e.table, e.de, e.cat, e.bruts.joi
 // Version du générateur : à augmenter quand les jets changent (tables,
 // ordre, étapes). 1 : A7 et paramètres ; 2 : + configuration, boards et
 // alignement (étape 2). Un journal sans « generateur= » est de la version 1.
-const GENERATEUR = 2;
+const GENERATEUR = 3;   // 3 : ponts et cours d'eau (13.4-13.6)
 const _entete = p => `# SASL v1 ; generateur=${GENERATEUR} ; friendly=${p.friendly} ; enemy=${p.enemy} ; date=${p.date} ; posture=${p.postureDemandee || p.posture}`
   + (p.missionImposee ? ` ; mission=${p.missionImposee}` : '');
 

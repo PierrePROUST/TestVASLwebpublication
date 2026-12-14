@@ -144,6 +144,17 @@ Object.assign(SASL_TABLES, {
     lignes: [['le2', 'Two-lane stone'], ['3', 'One-lane stone'], ['4', 'Two-lane wooden'], ['ge5', 'One-lane wooden']]}
 });
 
+// Ponts de rivière (13.6) que VASL sait dessiner : options du fichier
+// SSRControls de l'archive du board (« Board 40 Special overlays »).
+// La longueur est celle que nomme l'overlay (I1-I4 : 4 hexes). Les
+// boards 7 et 8 n'ont aucun overlay de pont dans VASL : rien ici.
+const SASL_PONTS_RIVIERE = {
+  '40': {
+    I: {hexes: 'I1-I4', longueur: 4, option: 'Add I1-I4 Bridge', regle: 'BSO_40_I1-I4Bridge'},
+    Q: {hexes: 'Q1-Q4', longueur: 4, option: 'Add Q1-Q4 Bridge', regle: 'BSO_40_Q1-Q4Bridge'}
+  }
+};
+
 // ── Missions (S12, section « MISSION TABLES » de chacune), une par
 // numéro. Seule la Mission 2 est transcrite (depuis l'image de la page,
 // Missions p.2) ; les autres restent à saisir dans le même format.
@@ -187,4 +198,4 @@ const SASL_MISSIONS = {
     source: 'Missions p.2'}
 };
 
-if(typeof module === 'object' && module.exports) module.exports = {SASL_TABLES, SASL_MISSIONS, SASL_ROSTER, SASL_CAMPS_VASL};
+if(typeof module === 'object' && module.exports) module.exports = {SASL_TABLES, SASL_MISSIONS, SASL_ROSTER, SASL_CAMPS_VASL, SASL_PONTS_RIVIERE};

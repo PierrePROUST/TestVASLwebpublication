@@ -262,6 +262,21 @@ async function _saslPoserBoards(w){
   if(!_bp) return;
   _bpPoserBoards(bs.boards.map(b => Object.assign(_boardNeuf(b.nom), {reversed: b.reversed, col: b.col, row: b.row})));
   _bpRendre();
+  // Ponts de rivière que VASL dessine : l'option du board dans Terrain
+  // SSR, cochée comme le fait « Depuis un PDF… » pour un overlay de scénario.
+  if(bs.options.length){
+    try {
+      const boards = _bpBoardsControles();
+      const {ed} = await _teEditeur(boards);
+      for(const x of bs.options){
+        const o = ed.groupe.find(o => o.type === 'Checkbox' && o.rangBoard !== undefined
+          && boards[o.rangBoard] && boards[o.rangBoard].name === x.board && o.entrees.includes(x.option));
+        if(!o){ bs.avis.push(`⚠️ option « ${x.option} » du board ${x.board} introuvable dans Terrain SSR`); continue; }
+        o.activer(x.option, true);
+        _teAppliquerAuBoard(ed, o.rangBoard);
+      }
+    } catch(e){ bs.avis.push('⚠️ ponts de rivière non cochés : ' + e.message); }
+  }
   // La ligne d'état du dialogue change au chargement des aperçus : l'avis
   // reste aussi au journal et dans le panneau.
   _bpEtat(`SASL, mission ${g.resume.mission} : ` + bs.avis.join(' ; '));
@@ -310,6 +325,15 @@ function _saslAfficher(w){
       ['Boards', !mb ? v(undefined) : `table ${_esc(mb.table)}, configuration `
         + (r.configuration !== undefined ? _esc(r.configuration) : mb.configurations.map(_esc).join(' ou ') + ' <i>(tirage à saisir)</i>')
         + (r.boards || []).map(b => `<br><b>${_esc(b.nom)}</b> (${_esc(b.colonne)}, A9 ${_esc(b.numero)}) — ${_esc(b.alignementTexte)}`).join('')],
+      ['Cours d\'eau et ponts', !r.eau ? v(undefined) : r.eau.map(E => {
+        const t = [];
+        if(E.cours.length) t.push(`cours d'eau ${_esc(E.cours.join(' '))} <i>(profondeur et courant à saisir)</i>`);
+        for(const P of E.ponts) t.push(`pont ${_esc(P.hex)} : ${P.intact ? 'intact, ' + _esc(P.type) : 'détruit'}`);
+        if(E.riviere) t.push(E.riviere.ponts.length
+          ? E.riviere.ponts.map(P => `rivière, pont ${_esc(P.vasl ? P.vasl.hexes : 'rangée ' + P.rangee)} : ${_esc(P.type)}`).join(' ; ')
+          : 'rivière, aucun pont');
+        return `<b>${_esc(E.board)}</b> — ` + (t.length ? t.join(' ; ') : 'ni cours d\'eau ni pont');
+      }).join('<br>')],
       ['VPO', r.vpo ? _esc(JSON.stringify(r.vpo)) : 'aucun'],
       ['S?', r.suspects ? `méthode ${_esc(r.suspects.method)}, au moins ${r.suspects.minimum}` : v(undefined)],
       ['Séquence', r.sequence ? _esc(`${r.sequence.suspectsFirst ? 'S? d\'abord ; ' : ''}FRIENDLY ${r.sequence.friendly} ; premier : ${r.sequence.firstMover}`) : v(undefined)],

@@ -56,11 +56,36 @@ Ce qui est fait : la sous-table A8 de la mission (A8a pour la Mission 2) donne l
 
 Encore à voir : une mission dont le tirage de configuration n'est pas transcrit laisse « à saisir » et pose les boards en rangée, non retournés, avec un avis.
 
+## Étape 3 : cours d'eau et ponts (13.4-13.6) — questions ouvertes
+Ce qui est fait :
+- **Source des hexes : VASL.** Pour les 44 boards que A9 peut tirer, les hexes de cours d'eau (terrain de dépression « … Stream ») et les ponts d'un hex (terrain BRIDGE) sont lus dans le LOSData de chaque board, par le moteur LOS de VASLweb (portage de celui de VASL). `outils/sasl-terrain.js` écrit `js/donnees/sasl-terrain.js`. Exemple : bd40, cours d'eau C6…F9, pont d'un hex en C6.
+- **13.4** : chaque board avec un cours d'eau, et chaque board de rivière, a une ligne au journal et une entrée « à saisir » (profondeur et courant).
+- **13.5** : un dr A9c par pont d'un hex, puis, s'il est intact, un dr A9d (drm −1 board v, −2 board c, d'après le numéro de A9).
+- **13.6** : sur un board de rivière (7, 8, 40), un dr A9a, puis un dr A9b par pont.
+  - Board 40 : VASL a les overlays « Add I1-I4 Bridge » et « Add Q1-Q4 Bridge » (SSRControls du board). « Poser les boards » les coche dans Terrain SSR.
+  - VASL écrit alors aussi la règle de base « ETO terrain » (SwampToMarsh), comme quand on valide Terrain SSR dans VASL.
+- **14.12** : noté « sans objet » en Mission 2 (pas de VPO).
+- Le générateur passe à la version 3 (nouveaux jets).
+
+À trancher :
+1. **13.2311, Road Network.** Je n'ai pas la définition du Road Network. Je lance donc A9c pour **chaque** pont d'un hex. Le journal et « À saisir » rappellent qu'un pont du Road Network est intact d'office. Quelle est la définition, pour que le programme le décide ?
+2. **A9d après un pont détruit.** Je ne lance A9d que si le pont est intact (le type d'un pont détruit ne sert pas). À confirmer.
+3. **Ponts au-dessus d'un ravin.** VASL code 13 ponts d'un hex au-dessus d'un Gully (par exemple bd12 E9 et CC7, bd49 F4). Je les traite comme les autres (13.5). À confirmer.
+4. **Longueur d'un pont de rivière (drm de A9b).** L'overlay de VASL couvre I1-I4, soit 4 hexes → drm −1. Mais seuls I2 et I3 sont de l'eau ; avec 2 hexes, le drm serait 0. Qu'est-ce que le livret appelle la longueur ? J'ai pris celle de l'overlay.
+5. **Boards 7 et 8.** VASL n'a aucun overlay de pont pour ces boards (SSRControls : seulement « Hexrow 1/10 side is water », des SSO de scénario et, pour le 7, « River is Level 0 » et les îles). Un pont tiré sur 7 ou 8 :
+   - est lancé sur A9b **sans** drm de longueur ;
+   - est annoncé « à poser à la main ».
+   VASL a des pions de pont (Bridge 154, Foot 155, Heavy 156, Pontoon 157, Dstr Bridge 158) : faut-il les poser, et lesquels pour chaque type de A9b ?
+6. **A9a, lignes 2 et 3.** La ligne 3 donne « I » sans astérisque. Je l'ai lue telle quelle : la rangée I aussi sur les boards 7 et 8. Sur le board 40, les lignes 2 et 3 donnent alors le même pont. À vérifier sur le livret.
+7. **13.4, direction du courant « au hasard ».** Le livret ne dit pas comment la tirer (quel dé, quelles directions). Le programme ne fait aucun jet : c'est à saisir. Les textes de B20.4 et B21.121-.122 ne sont pas transcrits non plus.
+8. **Pont d'un hex détruit dans VASL.** Le résultat est annoncé au chat (« décombres au niveau Depression »). Rien n'est posé sur la carte : faut-il un pion Dstr Bridge (158 ou 189) ?
+9. **Ordre des jets.** Ils suivent l'ordre des boards. Pour chaque board : 13.4, puis 13.5 (ponts dans l'ordre des colonnes), puis 13.6. Tout cela vient après les alignements de tous les boards. À confirmer contre l'ordre du livret.
+
 ## Lectures du livret à vérifier
 - **Mission 2, ENEMY SAN** : la ligne « 2 → 7 » est rangée sous `le2`, puisque DR 2 est le minimum.
 - **Mission 2, champ `partisan: true`** : sans effet en 1939, car 12.21 ne vaut que pour un FRIENDLY allemand en 1942-44. Le journal écrit « sans objet ».
 - **ELR** : seules les deux valeurs données sont saisies (German 9/39-12/40 = 3 ; Allied Minor non italien = 3).
-- **A9a-d, A9e, A6** : saisis dans `sasl-tables.js` mais pas encore utilisés (étape 3).
+- **A9e, A6** : saisis dans `sasl-tables.js` mais pas encore utilisés.
 
 ## Manque pour finir la génération (étape 1 → 2)
 - **EC, force du vent, météo** (12.3 : B25.5, B25.63, E3) : aucune table transcrite. Le résumé l'affiche dans « À saisir ».

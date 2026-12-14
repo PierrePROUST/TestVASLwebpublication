@@ -1,0 +1,52 @@
+// GÉNÉRÉ par outils/sasl-terrain.js — ne pas modifier à la main.
+// Boards de A9 et A9a : hexes de cours d'eau (terrain de dépression
+// « … Stream » au centre de l'hex) et ponts d'un hex (terrain BRIDGE), lus
+// dans les données LOS de VASL (LOSData de chaque board, terrainTypes de
+// SharedBoardMetadata.xml).
+const SASL_TERRAIN = {
+  '10': {"cours":[],"ponts":[]},
+  '11': {"cours":[],"ponts":[]},
+  '12': {"cours":[],"ponts":[{"hex":"E9","terrain":"Single Hex Stone Bridge","sur":"Gully"},{"hex":"CC7","terrain":"Single Hex Stone Bridge","sur":"Gully"}]},
+  '13': {"cours":["G5","H5","I5","J5","K6","L6","M6","N6","O6","P4","P5","Q4","R4","S4","T4","U5","V5","V6","W7","W8","X8","Y8","Z7","AA8","BB6","BB7","CC5","CC6"],"ponts":[{"hex":"K6","terrain":"Single Hex Stone Bridge","sur":"Shallow Stream"},{"hex":"Y8","terrain":"Single Hex Stone Bridge","sur":"Shallow Stream"},{"hex":"CC5","terrain":"Single Hex Stone Bridge","sur":"Shallow Stream"}]},
+  '14': {"cours":[],"ponts":[]},
+  '15': {"cours":[],"ponts":[]},
+  '16': {"cours":[],"ponts":[]},
+  '17': {"cours":[],"ponts":[]},
+  '18': {"cours":["R5"],"ponts":[{"hex":"R5","terrain":"Single Hex Stone Bridge","sur":"Gully"}]},
+  '19': {"cours":[],"ponts":[]},
+  '20': {"cours":[],"ponts":[{"hex":"Q6","terrain":"Single Hex Stone Bridge","sur":"Gully"},{"hex":"T8","terrain":"Single Hex Stone Bridge","sur":"Gully"},{"hex":"U9","terrain":"Single Hex Stone Bridge","sur":"Gully"}]},
+  '21': {"cours":[],"ponts":[]},
+  '22': {"cours":["K1","K2","L2","M3","M4","N4","O5","O6","P6","Q7","R7","R8","S9","T8","U9","V9","W10"],"ponts":[{"hex":"K2","terrain":"Single Hex Stone Bridge","sur":"Shallow Stream"},{"hex":"R7","terrain":"Single Hex Stone Bridge","sur":"Shallow Stream"}]},
+  '23': {"cours":[],"ponts":[{"hex":"H4","terrain":"Single Hex Stone Bridge","sur":"Shallow Stream"},{"hex":"P7","terrain":"Single Hex Stone Bridge","sur":"Shallow Stream"},{"hex":"X3","terrain":"Single Hex Stone Bridge","sur":"Shallow Stream"},{"hex":"BB5","terrain":"Single Hex Stone Bridge","sur":"Shallow Stream"}]},
+  '24': {"cours":[],"ponts":[{"hex":"F6","terrain":"Single Hex Stone Bridge","sur":"Gully"}]},
+  '32': {"cours":["K10","L5","L7","L8","L9","M6","M7","N6","O7","O8","O10","P8","P9","Q9","R8","S4","S6","S9","T3","T6","T7","T8","U3","U4","V1","V2","V4","W1"],"ponts":[{"hex":"P9","terrain":"Single Hex Stone Bridge","sur":"Shallow Stream"},{"hex":"S6","terrain":"Single Hex Stone Bridge","sur":"Shallow Stream"}]},
+  '33': {"cours":[],"ponts":[]},
+  '34': {"cours":["U7","U8","V5","V6","V8","W1","W2","W3","W5","W8","W9","W10","X1","Y8"],"ponts":[{"hex":"V5","terrain":"Single Hex Stone Bridge","sur":"Shallow Stream"}]},
+  '35': {"cours":[],"ponts":[]},
+  '36': {"cours":["G2","H2","H3","H4","H5","H6","H7","I2","I8","I9","J1","J9","K1","K10","Q3","Q4","Q5","Q6","Q7","R4","R7","S2","S3","S4","S8","T1","T9","U2","U9","V1","V9","W1","W10","Z3","Z4","Z5","AA1","AA2"],"ponts":[{"hex":"H4","terrain":"Single Hex Stone Bridge","sur":"Shallow Stream"},{"hex":"Q6","terrain":"Single Hex Stone Bridge","sur":"Shallow Stream"},{"hex":"R4","terrain":"Single Hex Stone Bridge","sur":"Shallow Stream"},{"hex":"Z5","terrain":"Single Hex Stone Bridge","sur":"Shallow Stream"}]},
+  '37': {"cours":[],"ponts":[]},
+  '38': {"cours":[],"ponts":[]},
+  '39': {"cours":["P9"],"ponts":[{"hex":"P9","terrain":"Single Hex Stone Bridge","sur":"Gully"}]},
+  '40': {"cours":["C6","D6","D7","E8","E9","F9"],"ponts":[{"hex":"C6","terrain":"Single Hex Stone Bridge","sur":"Shallow Stream"}]},
+  '41': {"cours":["I6","T6","T7","T8","U4","U5","U6","U9","V2","V3","V9","W1","W2","W10"],"ponts":[{"hex":"I6","terrain":"Single Hex Stone Bridge","sur":"Gully"},{"hex":"U5","terrain":"Single Hex Stone Bridge","sur":"Shallow Stream"}]},
+  '42': {"cours":[],"ponts":[]},
+  '43': {"cours":[],"ponts":[]},
+  '44': {"cours":[],"ponts":[]},
+  '45': {"cours":[],"ponts":[]},
+  '46': {"cours":[],"ponts":[]},
+  '47': {"cours":["C5","D5","E6","F6","F8","G7","G8","H6","L5","M5","N4","O5","P5","Q6","R6","S6","T6","U6","V5","W6","W10","X5","X9","Y9","Z8","AA6","AA7","AA8"],"ponts":[{"hex":"H6","terrain":"Single Hex Stone Bridge","sur":"Shallow Stream"}]},
+  '48': {"cours":[],"ponts":[]},
+  '49': {"cours":[],"ponts":[{"hex":"F4","terrain":"Single Hex Stone Bridge","sur":"Gully"}]},
+  '50': {"cours":["K1","L1","M1","N1","O2","P2","Q2","R2","S3","T3","U4","V4","V5","V6","V7","W8","X8","Y9","Z9","AA10"],"ponts":[{"hex":"Q2","terrain":"Single Hex Stone Bridge","sur":"Shallow Stream"},{"hex":"V5","terrain":"Single Hex Stone Bridge","sur":"Shallow Stream"}]},
+  '51': {"cours":[],"ponts":[]},
+  '01': {"cours":[],"ponts":[]},
+  '02': {"cours":[],"ponts":[]},
+  '03': {"cours":[],"ponts":[]},
+  '04': {"cours":[],"ponts":[]},
+  '05': {"cours":[],"ponts":[{"hex":"Y8","terrain":"Single Hex Stone Bridge","sur":"Gully"},{"hex":"Z9","terrain":"Single Hex Stone Bridge","sur":"Gully"},{"hex":"EE2","terrain":"Single Hex Stone Bridge","sur":"Gully"}]},
+  '06': {"cours":[],"ponts":[]},
+  '07': {"cours":[],"ponts":[]},
+  '08': {"cours":[],"ponts":[]},
+  '09': {"cours":[],"ponts":[]}
+};
+if(typeof module !== 'undefined') module.exports = {SASL_TERRAIN};

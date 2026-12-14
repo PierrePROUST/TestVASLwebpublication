@@ -199,7 +199,7 @@ essai('A9 : v23 en City 12 ; exposants et renvois saisis', () => {
 
 const M2 = '2+3 2+2 1+1 5 3 1 6';   // A7 → Mission 2, puis ses paramètres
 essai('Boards : config dr 2 → A (convention VASLweb) ; A8a DR 9 → Rural, A9 12 → 40 ; dr 2 → nord ; City 6 [4-6] → 49 ; dr 6 → sud', () => {
-  const g = gen({posture: 'offense'}, M2 + ' 2 4+5 6+6 2 1+1 3+3 5 6', null);
+  const g = gen({posture: 'offense'}, M2 + ' 2 4+5 6+6 2 1+1 3+3 5 6');
   const conf = g.journal.find(e => e.etape === 'Configuration des boards');
   assert.strictEqual(conf.resultat, 'configuration A');
   assert.match(conf.effet, /^convention VASLweb : 1-3 A \/ 4-6 B/);
@@ -211,14 +211,14 @@ essai('Boards : config dr 2 → A (convention VASLweb) ; A8a DR 9 → Rural, A9 
   assert.ok(!g.resume.aSaisir.some(x => /configuration/.test(x)));
 });
 essai('Boards : config B (dr 5) ; dr ≤ 3 → est, dr > 3 → ouest', () => {
-  const g = gen({posture: 'offense'}, M2 + ' 5 4+5 6+6 1 4+5 1+1 4', null);
+  const g = gen({posture: 'offense'}, M2 + ' 5 4+5 6+6 1 4+5 1+1 4');
   assert.strictEqual(g.resume.configuration, 'B');
   assert.deepStrictEqual(g.resume.boards.map(x => x.alignement), ['est', 'ouest']);
   assert.strictEqual(g.journal.find(e => e.etape === 'Board 2 alignement').resultat, "numéro vers l'ouest");
 });
 essai('Boards : 13.22 / 13.3, board déjà en jeu → relance A9 dans la même colonne', () => {
   // Board 1 : Rural, 40. Board 2 : Rural (4+5), 40 (6+6) → relance ; 1+1 = 2 → 37.
-  const g = gen({posture: 'offense'}, M2 + ' 1 4+5 6+6 5 4+5 6+6 1+1 5', null);
+  const g = gen({posture: 'offense'}, M2 + ' 1 4+5 6+6 5 4+5 6+6 1+1 5');
   assert.deepStrictEqual(g.resume.boards.map(x => x.nom), ['40', '37']);
   const r = g.journal.filter(e => e.relance);
   assert.strictEqual(r.length, 1);
@@ -229,7 +229,7 @@ essai('Boards : 13.22 / 13.3, board déjà en jeu → relance A9 dans la même c
 essai('Boards : 13.22, board absent de VASL → relance', () => {
   const dispo = require('../js/donnees/boards-vasl.js').filter(x => x !== '40');
   const g = S.genererMission({posture: 'offense', boardsVASL: dispo},
-    S.desImposes(S.lireDesImposes(M2 + ' 1 4+5 6+6 1+1 5 4+5 1+2 5'), null));
+    S.desImposes(S.lireDesImposes(M2 + ' 1 4+5 6+6 1+1 5 4+5 1+2 5'), {DR: () => [3, 4], dr: () => [3]}));
   assert.deepStrictEqual(g.resume.boards.map(x => x.nom), ['37', '18']);
   assert.match(g.journal.find(e => e.relance && /absent/.test(e.effet)).effet, /board 40 absent de VASL/);
 });
@@ -238,7 +238,7 @@ essai('Boards : mission sans tirage de configuration transcrit → « à saisir 
   const mb = MI[2].mapboards, avant = mb.configDr;
   mb.configDr = null;
   try {
-    const g = gen({posture: 'offense'}, M2 + ' 4+5 6+6 2 1+1 3+3 5 6', null);
+    const g = gen({posture: 'offense'}, M2 + ' 4+5 6+6 2 1+1 3+3 5 6');
     assert.strictEqual(g.journal.find(e => e.etape === 'Configuration des boards').effet, 'à saisir');
     assert.strictEqual(g.resume.boards[0].alignement, null);
     assert.strictEqual(g.journal.find(e => e.etape === 'Board 1 alignement').resultat,
@@ -266,25 +266,73 @@ essai('Repère : nord à gauche (A) → FBE en bas, est en haut ; nord en haut (
   assert.strictEqual(S.ecranDe('est', 'haut'), 'droite');
 });
 essai('BoardSwapper, config A : boards empilés, l\'ouest (1er) en bas ; nord → normal, sud → retourné ; FBE = bas', () => {
-  const g = gen({posture: 'offense'}, M2 + ' 2 4+5 6+6 2 1+1 3+3 5 6', null);
+  const g = gen({posture: 'offense'}, M2 + ' 2 4+5 6+6 2 1+1 3+3 5 6');
   const bs = S.boardsPourBoardSwapper(g.resume);
   assert.deepStrictEqual(bs.boards, [{nom: '40', reversed: false, col: 0, row: 1}, {nom: '49', reversed: true, col: 0, row: 0}]);
   assert.strictEqual(bs.fbe, 'bas');
   assert.match(bs.avis[0], /configuration A : nord à gauche, FBE = bas/);
 });
 essai('BoardSwapper, config B : boards empilés, le nord (1er) en haut ; est → retourné, ouest → normal ; FBE = gauche', () => {
-  const g = gen({posture: 'offense'}, M2 + ' 5 4+5 6+6 1 4+5 1+1 4', null);
+  const g = gen({posture: 'offense'}, M2 + ' 5 4+5 6+6 1 4+5 1+1 4');
   const bs = S.boardsPourBoardSwapper(g.resume);
   assert.deepStrictEqual(bs.boards, [{nom: '40', reversed: true, col: 0, row: 0}, {nom: '37', reversed: false, col: 0, row: 1}]);
   assert.strictEqual(bs.fbe, 'gauche');
   assert.strictEqual(S.boardsPourBoardSwapper({}), null);
 });
 essai('Journal : version du générateur en tête ; un journal sans version est de la version 1', () => {
-  const g = gen({posture: 'offense'}, M2 + ' 2 4+5 6+6 2 1+1 3+3 5 6', null);
+  const g = gen({posture: 'offense'}, M2 + ' 2 4+5 6+6 2 1+1 3+3 5 6');
   const t = S.versTexte(g);
   assert.match(t.split('\n')[0], new RegExp('^# SASL v1 ; generateur=' + S.GENERATEUR + ' ; '));
   assert.strictEqual(S.lireJournal(t).generateur, S.GENERATEUR);
   assert.strictEqual(S.lireJournal(t.replace(/generateur=\d+ ; /, '')).generateur, 1);
+});
+
+// ── Étape 3 : cours d'eau et ponts (13.4-13.6).
+const B40_49 = M2 + ' 2 4+5 6+6 2 1+1 3+3 5 6';     // config A : 40 (Rural), 49 (City c49)
+essai('Terrain : données lues dans VASL (bd40 : cours d\'eau C6…F9, pont d\'un hex C6 sur Shallow Stream)', () => {
+  const {SASL_TERRAIN: TR} = require('../js/donnees/sasl-terrain.js');
+  assert.deepStrictEqual(TR['40'].cours, ['C6', 'D6', 'D7', 'E8', 'E9', 'F9']);
+  assert.deepStrictEqual(TR['40'].ponts, [{hex: 'C6', terrain: 'Single Hex Stone Bridge', sur: 'Shallow Stream'}]);
+  assert.strictEqual(TR['49'].ponts[0].sur, 'Gully');
+  // Chaque board de A9 et A9a est relevé.
+  for(const [col, cases] of Object.entries(T.A9)){
+    if(['exposants', 'renvois', 'source'].includes(col)) continue;
+    for(const c of Object.values(cases))
+      for(const x of Array.isArray(c) ? c.map(y => y[1]) : [c]) assert.ok(TR[S.nomBoardVASL(x)], x);
+  }
+});
+essai('13.5 / 13.6 : pont d\'un hex (A9c, A9d drm board c), rivière de bd40 (A9a, A9b drm −1 pour 4 hexes)', () => {
+  const g = gen({posture: 'offense'}, B40_49 + ' 3 5 1 2 4 1 3', null);
+  const [e40, e49] = g.resume.eau;
+  assert.deepStrictEqual(e40.ponts, [{hex: 'C6', sur: 'Shallow Stream', intact: true, type: 'One-lane wooden'}]);
+  assert.deepStrictEqual(e40.riviere.ponts.map(p => [p.rangee, p.type]), [['I', 'Two-lane stone'], ['Q', 'One-lane stone']]);
+  const b = g.journal.find(e => e.etape === 'Board 40 pont rangée I');
+  assert.strictEqual(b.drm, -1);
+  assert.match(b.effet, /14\.12 sans objet/);
+  const d49 = g.journal.find(e => e.etape === 'Pont 49 F4 type');
+  assert.deepStrictEqual([d49.drm, d49.final, d49.resultat], [-2, 1, 'Two-lane stone']);
+  assert.ok(g.journal.some(e => e.etape === 'Board 40 cours d\'eau' && /rivière/.test(e.resultat)));
+  assert.ok(g.resume.aSaisir.some(x => /13\.2311/.test(x)));
+  const bs = S.boardsPourBoardSwapper(g.resume);
+  assert.deepStrictEqual(bs.options.map(o => o.option), ['Add I1-I4 Bridge', 'Add Q1-Q4 Bridge']);
+  assert.ok(bs.avis.some(a => /board 49 F4 : pont d'un hex intact, Two-lane stone/.test(a)));
+});
+essai('13.5 / 13.6 : pont détruit (pas de A9d) ; A9a ≥ 5 : aucun pont de rivière', () => {
+  const g = gen({posture: 'offense'}, B40_49 + ' 5 6 6', null);
+  assert.deepStrictEqual(g.resume.eau[0].ponts, [{hex: 'C6', sur: 'Shallow Stream', intact: false}]);
+  assert.ok(!g.journal.some(e => e.etape === 'Pont 40 C6 type'));
+  assert.deepStrictEqual(g.resume.eau[0].riviere.ponts, []);
+  assert.ok(S.boardsPourBoardSwapper(g.resume).avis.includes('board 40 : aucun pont de rivière (13.6)'));
+});
+essai('13.6 : bd8 (Village 12 → v8), A9a 2 → rangée Y ; pas d\'overlay VASL → sans drm de longueur, à poser à la main', () => {
+  const g = gen({posture: 'offense'}, M2 + ' 2 1+2 6+6 2 4+5 6+6 2 2 6 5 6', null);
+  assert.deepStrictEqual(g.resume.boards.map(b => b.nom), ['08', '40']);
+  const p = g.resume.eau[0].riviere.ponts[0];
+  assert.deepStrictEqual([p.rangee, p.type, p.vasl], ['Y', 'Foot bridge', null]);
+  assert.ok(g.resume.aSaisir.some(x => /Board 08 : pont de rivière rangée Y/.test(x)));
+  const bs = S.boardsPourBoardSwapper(g.resume);
+  assert.deepStrictEqual(bs.options, []);
+  assert.ok(bs.avis.some(a => /rangée Y, Foot bridge .* à poser à la main/.test(a)));
 });
 
 console.log(`${n} essais réussis`);
