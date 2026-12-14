@@ -23,6 +23,11 @@ const _M = typeof SASL_MISSIONS !== 'undefined' ? SASL_MISSIONS : require('./don
 const _PR = typeof SASL_PONTS_RIVIERE !== 'undefined' ? SASL_PONTS_RIVIERE : require('./donnees/sasl-tables.js').SASL_PONTS_RIVIERE;
 // Cours d'eau et ponts d'un hex des boards, lus dans les données LOS de
 // VASL (js/donnees/sasl-terrain.js, généré par outils/sasl-terrain.js).
+// OB SASL du Chapitre S (js/donnees/sasl-ob.js) ; pions VASL de l'OB
+// (js/donnees/ob-reference.js, chargé avec les modules de « Depuis un PDF… »).
+const _OB = typeof SASL_OB !== 'undefined' ? SASL_OB : require('./donnees/sasl-ob.js');
+const _OBREF = () => typeof OB_REF !== 'undefined' ? OB_REF
+  : typeof require === 'function' ? require('./donnees/ob-reference.js') : null;
 const _TERRAIN = () => typeof SASL_TERRAIN !== 'undefined' ? SASL_TERRAIN : require('./donnees/sasl-terrain.js').SASL_TERRAIN;
 
 // « le3 », « ge11 », « 6-8 », « 4 » → [min, max].
@@ -214,6 +219,8 @@ function _generer(p, des, J){
     tirerBoards(mis, des, J, R, p.boardsVASL || _BOARDS());
     tirerEau(des, J, R, p.terrainBoards || _TERRAIN());
   }
+  // OB FRIENDLY (S15.1 → compagnie S18.5, choix de Pierre).
+  if(mis) obFriendly(p, des, J, R);
   // EC, vent, météo (12.3 : B25.5, B25.63, E3) : tables non transcrites.
   R.aSaisir.push('EC, force du vent et météo (12.3 : B25.5, B25.63, E3) : tables non transcrites');
   return {params: p, journal: J.lignes, resume: R};
@@ -297,6 +304,112 @@ function tirerEau(des, J, R, terrain){
         resultat: lb.valeur + (vasl ? ` ${vasl.hexes}` : ''), effet: effets.join(' ; ')});
     }
   }
+}
+
+// ── OB FRIENDLY. S15.1 demande un achat de 130 BPV (Chapter H) ; les BPV
+// ne sont pas saisis : sur décision de Pierre, la compagnie S18.5 de la
+// nationalité et de la date tient lieu d'OB, leaders tirés sur 17.81/18.3.
+// « AAAA-MM » → mois comparable à mois('M/AA').
+const _moisISO = t => { const m = /^(\d{4})-(\d{2})$/.exec(t); return m ? +m[1] * 12 + +m[2] : null; };
+// Période d'un drm de sasl-ob.js : « 1939-1942 », « 1944-08-1945 »,
+// « 1941-1942-09 », « 1945 », « avant 1943-08 », « 1939 ou 1942 ».
+function dansPeriode(spec, date){
+  const d = mois(date);
+  let m;
+  if((m = /^avant (\d{4})-(\d{2})$/.exec(spec))) return d < +m[1] * 12 + +m[2];
+  if((m = /^(\d{4}) ou (\d{4})$/.exec(spec))) return [+m[1], +m[2]].includes(Math.floor((d - 1) / 12));
+  const t = spec.split('-');
+  let de, a;
+  if(t.length === 1){ de = [t[0], 1]; a = [t[0], 12]; }
+  else if(t.length === 2 && t[1].length === 4){ de = [t[0], 1]; a = [t[1], 12]; }
+  else if(t.length === 2){ de = a = [t[0], t[1]]; }
+  else if(t.length === 3 && t[1].length === 2){ de = [t[0], t[1]]; a = [t[2], 12]; }
+  else if(t.length === 3){ de = [t[0], 1]; a = [t[1], t[2]]; }
+  else if(t.length === 4){ de = [t[0], t[1]]; a = [t[2], t[3]]; }
+  else throw new Error('période illisible : ' + spec);
+  return d >= +de[0] * 12 + +de[1] && d <= +a[0] * 12 + +a[1];
+}
+// Squads « 1st Line » de chaque nationalité (aucun drm de Majority Squad
+// Type, 17.81) : seulement ceux des compagnies de S18.5 utilisées en v1.
+const _PREMIERE_LIGNE = {German: ['4-6-7']};
+function obFriendly(p, des, J, R){
+  const nat = p.friendly, d = mois(p.date);
+  const c = (_OB.compagnies[nat] || []).find(x => d >= _moisISO(x.de) && d <= _moisISO(x.a));
+  if(!c){
+    J.ajouter({etape: 'OB FRIENDLY', regle: 'S15.1', table: '—', resultat: 'aucune compagnie S18.5 à cette date',
+      effet: 'à saisir (achat de 130 BPV, Chapter H)'});
+    R.aSaisir.push(`OB FRIENDLY ${nat} : achat de ${_OB.achatHorsCampagne.bpv} BPV (S15.1) — BPV du Chapter H non saisis`);
+    return;
+  }
+  R.ob = {nationalite: nat, nom: c.nom, source: c.source, de: c.de, a: c.a, unites: [], leaders: []};
+  J.ajouter({etape: 'OB FRIENDLY', regle: 'S18.5 (au lieu de S15.1)', table: `${c.nom} ${c.de}…${c.a}`,
+    resultat: c.unites.map(([u, n]) => `${n} × ${u}`).join(', '),
+    effet: `choix de Pierre : la compagnie S18.5 remplace l'achat de ${_OB.achatHorsCampagne.bpv} BPV (S15.1), faute des BPV du Chapter H`});
+  // Leaders : un dr par leader de l'OB (17.81, 18.3) ; relancé si VASL
+  // n'a pas ce pion.
+  const L = _OB.leader;
+  const drms = (L.drm[nat] || []).filter(x => dansPeriode(x.date, p.date));
+  const majo = c.unites.filter(([u]) => /^\d-\d-\d$/.test(u)).sort((x, y) => y[1] - x[1])[0];
+  const premiere = majo && (_PREMIERE_LIGNE[nat] || []).includes(majo[0]);
+  const drm = drms.reduce((t, x) => t + x.drm, 0);
+  const orig = drms.map(x => `${nat} ${x.date}`).concat(premiere ? [] : ['Majority Squad Type à vérifier']).join(', ');
+  const ref = _OBREF();
+  const dispo = ref && ref.leaders && ref.leaders[_NAT_REF[nat]] ? Object.keys(ref.leaders[_NAT_REF[nat]]) : null;
+  const nL = (c.unites.find(([u]) => u === 'Leader') || [0, 0])[1];
+  for(let i = 1; i <= nL; i++){
+    let type = null;
+    for(let essai = 0; essai < 50 && !type; essai++){
+      const j = _jet(des, 'dr', 'Other', drm);
+      const l = ligne(L.lignes, j.final);
+      const e = J.ajouter({etape: `Leader ${i}`, regle: 'S17.81, 18.3', table: `Company Leader Type [${_plage(l.cle)}]`,
+        de: 'dr', cat: 'Other', bruts: j.bruts, drm, drmOrigine: orig, final: j.final, resultat: l.valeur});
+      if(dispo && !dispo.includes(l.valeur)){ e.effet = `relance : leader ${l.valeur} absent de VASL (18.3)`; e.relance = true; continue; }
+      type = l.valeur;
+      if(!premiere) e.effet = `Majority Squad Type (${majo ? majo[0] : '?'}) : drm non déterminé`;
+    }
+    if(!type) throw new Error(`Leader ${i} : trop de relances`);
+    R.ob.leaders.push(type);
+  }
+  for(const [u, n] of c.unites) if(u !== 'Leader') R.ob.unites.push({unite: u, n});
+  const sw = _OB.swTeam;
+  const teams = R.ob.unites.filter(x => sw.pions.includes(x.unite)).reduce((t, x) => t + x.n, 0);
+  if(teams) J.ajouter({etape: 'OB FRIENDLY SW Teams', regle: 'S17.14, 17.141', table: '—',
+    resultat: `${teams} SW Team(s) (${sw.pions.join(' / ')})`, effet: `servants des ${sw.armes.join(', ')} de l'OB`});
+}
+// Nom de nationalité dans ob-reference.js (OB_REF.vasl, OB_REF.leaders ; OB_REF.sw).
+const _NAT_REF = {German: 'GERMAN'};
+const _NAT_SW = {German: 'German'};
+
+// Pions VASL de l'OB : [{libelle, n, gpid, image}], d'après OB_REF (noms
+// et images du buildFile de VASL). Une unité sans pion trouvé va dans
+// « manque ».
+function piecesOB(ob, ref = _OBREF()){
+  const out = [], manque = [];
+  if(!ob) return {piles: out, manque};
+  if(!ref) return {piles: out, manque: ['ob-reference.js non chargé']};
+  const nat = _NAT_REF[ob.nationalite], natSw = _NAT_SW[ob.nationalite];
+  const premier = o => { const im = o && Object.keys(o)[0]; return im ? {gpid: o[im][0][0], image: im} : null; };
+  const compte = new Map();
+  for(const t of ob.leaders) compte.set(t, (compte.get(t) || 0) + 1);
+  for(const [t, n] of compte){
+    const x = premier(((ref.leaders || {})[nat] || {})[t]);
+    if(x) out.push(Object.assign({libelle: `leader ${t}`, n}, x)); else manque.push(`leader ${t}`);
+  }
+  const sw = (ref.sw || {})[natSw] || [];
+  for(const {unite, n} of ob.unites){
+    let x = null;
+    if(/^\d-\d-\d$/.test(unite)){
+      const v = (ref.vasl || {})[nat] || {};
+      x = premier(v[`${unite} S`]) || premier(v[`${unite} H`]) || premier(v[`${unite} C`]);
+    } else {
+      // SW : par nom VASL ; « 50mm MTR » → le MTR de 50 mm de VASL (« 50* MTR »).
+      const m = /^(\d+)mm MTR$/.exec(unite);
+      const s = m ? sw.find(y => y.type === 'MTR' && String(y.valeurs).startsWith(m[1] + ' ')) : sw.find(y => y.nom === unite);
+      if(s) x = {gpid: s.gpid, image: s.image};
+    }
+    if(x) out.push(Object.assign({libelle: unite, n}, x)); else manque.push(unite);
+  }
+  return {piles: out, manque};
 }
 
 // ── Étape 3 : boards de la mission (S13, A8, A9).
@@ -499,7 +612,7 @@ const _cellules = e => [e.n, e.etape, e.regle, e.table, e.de, e.cat, e.bruts.joi
 // Version du générateur : à augmenter quand les jets changent (tables,
 // ordre, étapes). 1 : A7 et paramètres ; 2 : + configuration, boards et
 // alignement (étape 2). Un journal sans « generateur= » est de la version 1.
-const GENERATEUR = 3;   // 3 : ponts et cours d'eau (13.4-13.6)
+const GENERATEUR = 4;   // 3 : ponts et cours d'eau (13.4-13.6) ; 4 : OB FRIENDLY (S18.5)
 const _entete = p => `# SASL v1 ; generateur=${GENERATEUR} ; friendly=${p.friendly} ; enemy=${p.enemy} ; date=${p.date} ; posture=${p.postureDemandee || p.posture}`
   + (p.missionImposee ? ` ; mission=${p.missionImposee}` : '');
 
@@ -590,7 +703,7 @@ function comparer(a, b){
   return diffs;
 }
 
-return {borne, ligne, mois, elr, choisirMission, genererMission, placementsRoster, ficheInfo, nomBoardVASL, boardsPourBoardSwapper, versTexte, versCSV, lireJournal,
+return {borne, ligne, mois, elr, dansPeriode, piecesOB, choisirMission, genererMission, placementsRoster, ficheInfo, nomBoardVASL, boardsPourBoardSwapper, versTexte, versCSV, lireJournal,
         lireDesImposes, desImposes, comparer, GENERATEUR, ecranDe, COLONNES, POSTURES, DATES_V1};
 })();
 if(typeof module === 'object' && module.exports) module.exports = saslMoteur;

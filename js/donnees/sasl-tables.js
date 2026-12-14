@@ -190,7 +190,7 @@ const SASL_MISSIONS = {
       nordEcran: {A: 'gauche', B: 'haut'}},
     vpo: null,
     suspects: {method: '4.1e', minimum: 15, onFail: 'redo_all'},
-    sequence: {suspectsFirst: true, friendly: 'offboard, entrée par le FBE à partir du tour 1', firstMover: 'FRIENDLY'},
+    sequence: {suspectsFirst: true, friendly: 'offboard, entrée par le FBE à partir du tour 1', entree: 'FBE', tourEntree: 1, firstMover: 'FRIENDLY'},
     end: {minTurns: 'ceil(S?_initiaux/3)', check: 'dr<=2 à la fin de chaque Player Turn à partir de ce tour'},
     vp: ['Casualty VP pour chaque camp', 'ENEMY : 2 VP par S? encore sur la carte en fin de mission',
          'ENEMY : Casualty VP de chaque unité ou Gun ENEMY sur la carte (Gun possédé, véhicule non choqué et armé)'],

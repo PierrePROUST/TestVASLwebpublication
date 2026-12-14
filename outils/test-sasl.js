@@ -302,7 +302,7 @@ essai('Terrain : données lues dans VASL (bd40 : cours d\'eau C6…F9, pont d\'u
   }
 });
 essai('13.5 / 13.6 : pont d\'un hex (A9c, A9d drm board c), rivière de bd40 (A9a, A9b drm −1 pour 4 hexes)', () => {
-  const g = gen({posture: 'offense'}, B40_49 + ' 3 5 1 2 4 1 3', null);
+  const g = gen({posture: 'offense'}, B40_49 + ' 3 5 1 2 4 1 3 4 4 4', null);
   const [e40, e49] = g.resume.eau;
   assert.deepStrictEqual(e40.ponts, [{hex: 'C6', sur: 'Shallow Stream', intact: true, type: 'One-lane wooden'}]);
   assert.deepStrictEqual(e40.riviere.ponts.map(p => [p.rangee, p.type]), [['I', 'Two-lane stone'], ['Q', 'One-lane stone']]);
@@ -318,14 +318,14 @@ essai('13.5 / 13.6 : pont d\'un hex (A9c, A9d drm board c), rivière de bd40 (A9
   assert.ok(bs.avis.some(a => /board 49 F4 : pont d'un hex intact, Two-lane stone/.test(a)));
 });
 essai('13.5 / 13.6 : pont détruit (pas de A9d) ; A9a ≥ 5 : aucun pont de rivière', () => {
-  const g = gen({posture: 'offense'}, B40_49 + ' 5 6 6', null);
+  const g = gen({posture: 'offense'}, B40_49 + ' 5 6 6 4 4 4', null);
   assert.deepStrictEqual(g.resume.eau[0].ponts, [{hex: 'C6', sur: 'Shallow Stream', intact: false}]);
   assert.ok(!g.journal.some(e => e.etape === 'Pont 40 C6 type'));
   assert.deepStrictEqual(g.resume.eau[0].riviere.ponts, []);
   assert.ok(S.boardsPourBoardSwapper(g.resume).avis.includes('board 40 : aucun pont de rivière (13.6)'));
 });
 essai('13.6 : bd8 (Village 12 → v8), A9a 2 → rangée Y ; pas d\'overlay VASL → sans drm de longueur, à poser à la main', () => {
-  const g = gen({posture: 'offense'}, M2 + ' 2 1+2 6+6 2 4+5 6+6 2 2 6 5 6', null);
+  const g = gen({posture: 'offense'}, M2 + ' 2 1+2 6+6 2 4+5 6+6 2 2 6 5 6 4 4 4', null);
   assert.deepStrictEqual(g.resume.boards.map(b => b.nom), ['08', '40']);
   const p = g.resume.eau[0].riviere.ponts[0];
   assert.deepStrictEqual([p.rangee, p.type, p.vasl], ['Y', 'Foot bridge', null]);
@@ -334,5 +334,50 @@ essai('13.6 : bd8 (Village 12 → v8), A9a 2 → rangée Y ; pas d\'overlay VASL
   assert.deepStrictEqual(bs.options, []);
   assert.ok(bs.avis.some(a => /rangée Y, Foot bridge .* à poser à la main/.test(a)));
 });
+
+// ── Étape 4 : OB FRIENDLY (compagnie S18.5 au lieu de l'achat S15.1).
+essai('dansPeriode : formes de sasl-ob.js', () => {
+  assert.ok(S.dansPeriode('1939-1942', '9/39'));
+  assert.ok(!S.dansPeriode('1944-08-1945', '7/44') && S.dansPeriode('1944-08-1945', '8/44'));
+  assert.ok(S.dansPeriode('1941-1942-09', '9/42') && !S.dansPeriode('1941-1942-09', '10/42'));
+  assert.ok(S.dansPeriode('avant 1943-08', '7/43') && !S.dansPeriode('avant 1943-08', '8/43'));
+  assert.ok(S.dansPeriode('1939 ou 1942', '5/42') && !S.dansPeriode('1939 ou 1942', '5/41'));
+  assert.ok(S.dansPeriode('1945', '1/45') && !S.dansPeriode('1945', '12/44'));
+});
+essai('OB : German Infantry Company 1939 ; 3 leaders sur 17.81 avec drm −1 (German 1939-1942)', () => {
+  const g = gen({posture: 'offense'}, B40_49 + ' 5 6 6 1 4 6', null);
+  const ob = g.resume.ob;
+  assert.strictEqual(ob.nom, 'GERMAN INFANTRY COMPANY');
+  assert.deepStrictEqual(ob.leaders, ['9-2', '8-1', '8-0']);      // dr 1-1=0, 4-1=3, 6-1=5
+  assert.deepStrictEqual(ob.unites.map(u => `${u.n}×${u.unite}`),
+    ['12×4-6-7', '2×2-4-7', '6×1-2-7', '1×HMG', '1×MMG', '4×LMG', '3×50mm MTR', '3×ATR']);
+  const l1 = g.journal.find(e => e.etape === 'Leader 1');
+  assert.deepStrictEqual([l1.drm, l1.cat, l1.final, l1.effet], [-1, 'Other', 0, '']);
+  assert.match(g.journal.find(e => e.etape === 'OB FRIENDLY').effet, /S15\.1/);
+  assert.match(g.journal.find(e => e.etape === 'OB FRIENDLY SW Teams').resultat, /^6 SW Team/);
+});
+essai('OB : leader absent de VASL → relance (18.3)', () => {
+  const ref = require('../js/donnees/ob-reference.js');
+  const sauve = ref.leaders.GERMAN['9-2'];
+  delete ref.leaders.GERMAN['9-2'];
+  try {
+    const g = gen({posture: 'offense'}, B40_49 + ' 5 6 6 1 2 4 6', null);
+    assert.deepStrictEqual(g.resume.ob.leaders, ['9-1', '8-1', '8-0']);
+    assert.match(g.journal.find(e => e.relance && /Leader/.test(e.etape)).effet, /9-2 absent de VASL/);
+  } finally { ref.leaders.GERMAN['9-2'] = sauve; }
+});
+essai('OB → pions VASL (ob-reference.js : buildFile de VASL)', () => {
+  const g = gen({posture: 'offense'}, B40_49 + ' 5 6 6 1 4 6', null);
+  const {piles, manque} = S.piecesOB(g.resume.ob);
+  assert.deepStrictEqual(manque, []);
+  const p = Object.fromEntries(piles.map(x => [x.libelle, [x.n, x.gpid, x.image]]));
+  assert.deepStrictEqual(p['4-6-7'], [12, '2363', 'ge467S']);
+  assert.deepStrictEqual(p['2-4-7'][2], 'ge247H');
+  assert.deepStrictEqual(p['1-2-7'][2], 'ge127C');
+  assert.deepStrictEqual(p['50mm MTR'], [3, '2465', 'geMTR']);
+  assert.deepStrictEqual(p['ATR'], [3, '2468', 'geATR']);
+  assert.deepStrictEqual(p['leader 9-2'], [1, '2431', 'geL92']);
+});
+essai('Journal : générateur 4 (OB)', () => assert.strictEqual(S.GENERATEUR, 4));
 
 console.log(`${n} essais réussis`);

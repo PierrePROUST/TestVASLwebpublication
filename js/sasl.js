@@ -82,6 +82,7 @@ function ouvrirSasl(){
         <button type="button" class="saslExpTxt">Exporter (texte)</button>
         <button type="button" class="saslExpCsv">Exporter (CSV)</button>
         <button type="button" class="saslBoards" title="Ouvre le dialogue des boards (BoardSwapper) avec les boards tirés">Poser les boards…</button>
+        <button type="button" class="saslOB" title="Pose les pions de l'OB FRIENDLY en piles hors carte, le long du FBE">Poser l'OB</button>
         <button type="button" class="saslRejouer">Rejouer avec ces dés…</button>
         <button type="button" class="saslRecommencer">Recommencer</button>
         <input type="file" class="saslFichier" accept=".txt,.csv,text/plain,text/csv" hidden>
@@ -101,6 +102,7 @@ function ouvrirSasl(){
   q('.saslExpCsv').addEventListener('click', () => _saslExporter('csv'));
   q('.saslRejouer').addEventListener('click', () => q('.saslFichier').click());
   q('.saslBoards').addEventListener('click', () => _saslPoserBoards(w));
+  q('.saslOB').addEventListener('click', () => _saslPoserOB(w));
   q('.saslFichier').addEventListener('change', async e => {
     const f = e.target.files[0];
     e.target.value = '';
@@ -190,7 +192,16 @@ function _saslLancer(w, p, file){
   }
 }
 
-function _saslGenerer(w){
+// Les pions VASL de l'OB (js/donnees/ob-reference.js) et la bande hors
+// carte (js/ob-horscarte.js) viennent des modules de « Depuis un PDF… »,
+// chargés à la demande.
+async function _saslModules(w){
+  try { await chargerModulesOb(); return true; }
+  catch(e){ _saslEtat(w, 'Modules de l\'OB non chargés : ' + e.message); return false; }
+}
+
+async function _saslGenerer(w){
+  if(!await _saslModules(w)) return;
   let file = null;
   try { file = saslMoteur.lireDesImposes(w.querySelector('.saslDes').value); }
   catch(e){ _saslEtat(w, 'Dés imposés : ' + e.message); return; }
@@ -203,7 +214,8 @@ function _saslGenerer(w){
 }
 
 // Rejouer un journal exporté : mêmes paramètres, mêmes dés → même mission.
-function _saslRejouer(w, texte, nom){
+async function _saslRejouer(w, texte, nom){
+  if(!await _saslModules(w)) return;
   let j;
   try { j = saslMoteur.lireJournal(texte); }
   catch(e){ _saslEtat(w, e.message); return; }
@@ -262,6 +274,12 @@ async function _saslPoserBoards(w){
   if(!_bp) return;
   _bpPoserBoards(bs.boards.map(b => Object.assign(_boardNeuf(b.nom), {reversed: b.reversed, col: b.col, row: b.row})));
   _bpRendre();
+  // Entrée par le FBE (SEQUENCE de la mission) : une bande de board vierge
+  // le long du FBE, comme « Depuis un PDF… » pour les unités qui entrent.
+  if(g.resume.sequence && g.resume.sequence.entree === 'FBE' && bs.fbe){
+    try { bs.avis.push(...await _saslBandeFBE(bs.fbe, g.resume.mapboards.nordEcran[g.resume.configuration])); }
+    catch(e){ bs.avis.push('⚠️ bande hors carte non ajoutée : ' + e.message); }
+  }
   // Ponts de rivière que VASL dessine : l'option du board dans Terrain
   // SSR, cochée comme le fait « Depuis un PDF… » pour un overlay de scénario.
   if(bs.options.length){
@@ -285,6 +303,69 @@ async function _saslPoserBoards(w){
   _saslEtat(w, 'Dialogue des boards ouvert. ' + bs.avis.join(' ; ') + '.');
 }
 
+// Bande hors carte le long du FBE : obHorsCarte.planifier, avec un bord
+// d'entrée « west » tourné comme le nord de la mission à l'écran.
+async function _saslBandeFBE(fbe, nordEcran){
+  if(!await chargerModulesOb().then(() => true, () => false) || typeof obHorsCarte === 'undefined') return ['⚠️ bande hors carte : module absent'];
+  const nx = _bp.nx, ny = _bp.ny, places = [];
+  for(let j = 0; j < ny; j++) for(let i = 0; i < nx; i++){
+    const c = _bp.cases[i + nx * j];
+    if(c && c.board) places.push({col: i, row: j, b: c.board});
+  }
+  const geos = new Map();
+  for(const n of new Set(places.map(x => x.b.name))) try { geos.set(n, await chargerGeoBoard(n)); } catch(e){}
+  const grille = {nx, ny, boards: places.map(x => ({col: x.col, row: x.row, name: x.b.name, reversed: !!x.b.reversed, crop: x.b.crop, ref: x.b}))};
+  const quarts = ['haut', 'droite', 'bas', 'gauche'].indexOf(nordEcran);
+  const p = obHorsCarte.planifier(grille, {paires: [], bords: [{dir: 'west', texte: 'SASL : entrée par le FBE'}]},
+                                  {vertical: quarts, geo: n => geos.get(n) || null});
+  if(!p.bords.length) return [];
+  if(p.bords[0].bord !== fbe) throw new Error(`bord calculé ${p.bords[0].bord}, FBE ${fbe}`);
+  const boards = places.map(x => Object.assign(x.b, {col: x.col + p.decalage.col, row: x.row + p.decalage.row}));
+  for(const a of p.ajouts)
+    boards.push(Object.assign(_boardNeuf(a.name), {col: a.col, row: a.row, horsCarte: true, cropModifie: true,
+      crop: a.crop.x === 0 && a.crop.y === 0 && a.crop.w <= 0 && a.crop.h <= 0 ? null : Object.assign({}, a.crop)}));
+  _bpPoserBoards(boards);
+  while(_bp.nx < p.nx) _bpAjouterColonne();
+  while(_bp.ny < p.ny) _bpAjouterLigne();
+  _bpRendre();
+  return [`hors carte ${fbe === 'bas' ? 'en bas' : 'à gauche'} (FBE) : board ${[...new Set(p.ajouts.map(a => a.name))].join('/')} ajouté, `
+    + `${obHorsCarte.PROFONDEUR} hexagones pour l'entrée de l'OB`].concat(p.avis.map(a => '⚠️ ' + a));
+}
+
+// Pions de l'OB FRIENDLY en piles hors carte, le long du FBE : dans la
+// bande de board vierge si elle est là, sinon dans la marge de la carte.
+async function _saslPoserOB(w){
+  const g = _sasl.derniere;
+  if(!g || !g.resume.ob) return;
+  if(_net){ chatLog('⚠️ SASL : pas pendant une partie à distance.'); return; }
+  if(!_source || !_empriseBoards){ _saslEtat(w, 'Poser d\'abord les boards (« Poser les boards… », puis Ok).'); return; }
+  if(!await _saslModules(w)) return;
+  const {piles, manque} = saslMoteur.piecesOB(g.resume.ob);
+  const bs = saslMoteur.boardsPourBoardSwapper(g.resume);
+  const fbe = (bs && bs.fbe) || 'gauche';
+  const a = _empriseBoards, gauche = a.x / SC, haut = a.y / SC, droite = (a.x + a.w) / SC, bas = (a.y + a.h) / SC;
+  const bande = (_losBoards || []).some(b => obHorsCarte.estVierge(b.name));
+  const P = obHorsCarte.OB_PILES, prof = obHorsCarte.PROFONDEUR;
+  let poses = 0;
+  piles.forEach((x, i) => {
+    const slot = slotPalette(x.gpid, x.image);
+    const def = slot && developperDefinition(slot.cmd);
+    if(!def){ manque.push(x.libelle); return; }
+    const monte = Math.min(x.n - 1, 12) * P.rangee;
+    const px = fbe === 'bas' ? gauche + P.pas * (i + 0.5) : (bande ? gauche + prof * 56.25 / 2 : gauche - P.ecart - P.pas / 2);
+    const py = fbe === 'bas' ? (bande ? bas - prof * 64.5 / 2 : bas + P.ecart + P.pas / 2) + monte : haut + P.pas * (i + 0.5) + monte;
+    for(let j = 0; j < x.n; j++){
+      const p = poserTraits(def.T, def.S, Math.round(px), Math.round(py), null, 0);
+      executerTouche(p, TOUCHE_MOUVEMENT);
+      poses++;
+    }
+  });
+  const ou = `${bande ? 'dans la bande hors carte' : 'dans la marge'} ${fbe === 'bas' ? 'en bas' : 'à gauche'} (FBE)`;
+  rapport(`SASL — OB FRIENDLY ${g.resume.ob.nom} : ${poses} pion(s) en ${piles.length} piles ${ou}`);
+  if(manque.length) chatLog('⚠️ SASL : pions VASL introuvables pour ' + manque.join(', '));
+  _saslEtat(w, `OB posé : ${poses} pions ${ou}.` + (manque.length ? ' Manque : ' + manque.join(', ') : ''));
+}
+
 function _saslExporter(fmt){
   const g = _sasl.derniere;
   if(!g){ chatLog('⚠️ SASL : aucun journal à exporter.'); return; }
@@ -299,6 +380,7 @@ function _saslAfficher(w){
   const res = w.querySelector('.saslResume'), jou = w.querySelector('.saslJournal');
   for(const b of w.querySelectorAll('.saslExpTxt, .saslExpCsv')) b.disabled = !g;
   w.querySelector('.saslBoards').disabled = !(g && g.resume.boards && g.resume.boards.length);
+  w.querySelector('.saslOB').disabled = !(g && g.resume.ob);
   if(!g){
     res.innerHTML = '<p class="saslVide">Aucune mission générée.</p>'; jou.innerHTML = '';
     w.querySelector('.saslRoster').hidden = true;
@@ -334,6 +416,8 @@ function _saslAfficher(w){
           : 'rivière, aucun pont');
         return `<b>${_esc(E.board)}</b> — ` + (t.length ? t.join(' ; ') : 'ni cours d\'eau ni pont');
       }).join('<br>')],
+      ['OB FRIENDLY', !r.ob ? v(undefined) : `${_esc(r.ob.nom)} <i>(${_esc(r.ob.source)}, au lieu de l'achat S15.1)</i><br>`
+        + `leaders ${r.ob.leaders.map(_esc).join(', ')}<br>` + r.ob.unites.map(u => `${u.n} × ${_esc(u.unite)}`).join(', ')],
       ['VPO', r.vpo ? _esc(JSON.stringify(r.vpo)) : 'aucun'],
       ['S?', r.suspects ? `méthode ${_esc(r.suspects.method)}, au moins ${r.suspects.minimum}` : v(undefined)],
       ['Séquence', r.sequence ? _esc(`${r.sequence.suspectsFirst ? 'S? d\'abord ; ' : ''}FRIENDLY ${r.sequence.friendly} ; premier : ${r.sequence.firstMover}`) : v(undefined)],

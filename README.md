@@ -315,7 +315,12 @@ ENEMY Allied Minor polonais, en 9/39 ou 10/39. Le joueur choisit la posture
    - Sur le board 40, les ponts I1-I4 et Q1-Q4 sont les overlays de VASL,
      cochés dans Terrain SSR par « Poser les boards… ».
    - La profondeur et le courant restent à saisir.
-5. **Résumé** dans le panneau.
+5. **OB FRIENDLY** : la compagnie de S18.5 (en 9/39 : German Infantry
+   Company), au lieu de l'achat de 130 BPV de S15.1, dont les BPV du
+   Chapter H ne sont pas saisis. Les leaders sont tirés sur 17.81/18.3.
+   « Poser les boards… » ajoute une bande hors carte le long du FBE.
+   « Poser l'OB » y pose les pions VASL, une pile par type de pion.
+6. **Résumé** dans le panneau.
 
 Chaque jet passe par les dés de VASLweb, avec les catégories de `SASLDice`
 de VASL. Chaque décision est écrite au chat (`* SASL #n …`), donc au
@@ -350,6 +355,7 @@ sont dans `analyses/sasl/` (`DOUTES.md`).
 | `js/sasl-moteur.js` | Génération (fonctions pures), export, relecture d'un journal, dés imposés |
 | `js/sasl.js` | Bouton, panneau, dés de VASLweb, chat |
 | `outils/test-sasl.js` | Essais sous Node à dés imposés (`node outils/test-sasl.js`) |
+| `js/donnees/sasl-ob.js` | OB SASL du Chapitre S : compagnies 18.5, leaders 17.81/18.3, remplacements |
 | `js/donnees/sasl-terrain.js` | Cours d'eau et ponts d'un hex des boards de A9, lus dans les données LOS de VASL (généré) |
 | `outils/sasl-terrain.js` | Génère `js/donnees/sasl-terrain.js` (Playwright, VASLweb servi en local) |
 | `outils/sasl-roster-regions.txt` | Régions de la carte « SASL Campaign Roster » (extension 4.1), pour les essais |
