@@ -140,10 +140,19 @@ Pierre a choisi la **compagnie S18.5** (`js/donnees/sasl-ob.js`) comme OB FRIEND
 - **Mission 2, ENEMY SAN** : la ligne « 2 → 7 » est rangée sous `le2`, puisque DR 2 est le minimum.
 - **Mission 2, champ `partisan: true`** : sans effet en 1939, car 12.21 ne vaut que pour un FRIENDLY allemand en 1942-44. Le journal écrit « sans objet ».
 - **ELR** : seules les deux valeurs données sont saisies (German 9/39-12/40 = 3 ; Allied Minor non italien = 3).
-- **A9e, A6** : saisis dans `sasl-tables.js` mais pas encore utilisés.
+- **A9e** : saisie dans `sasl-tables.js`, pas encore utilisée. A6d et A6f servent depuis l'étape 5 (S? 4.1e).
 
 ## Manque pour finir la génération (étape 1 → 2)
 - **EC, force du vent, météo** (12.3 : B25.5, B25.63, E3) : aucune table transcrite. Le résumé l'affiche dans « À saisir ».
 - **Missions 1 et 3 à 21** : section « MISSION TABLES » non transcrite. Si A7 tire l'une d'elles, le journal écrit « mission non transcrite » et le résumé s'arrête à la mission, la posture et l'ELR.
 - **A10a / A10b** (VPO) : non transcrites.
 - **Missions sans sens en Pologne 1939** (Amphibious Assault, Beach Defense, Airlanding) : gardées telles quelles. Le livret ne les exclut pas.
+
+## Étape 5 : S? (4.1e, Mission 2) — à trancher
+Ce qui est fait : par board, A6d (dr) → nombre de chits ; tirage des chits ; dr + 2 → placement hex ; A6f (dr) → rayon. Le reste est « à saisir ».
+1. **Concealment Terrain** : le dépôt n'en a pas la définition (quels terrains ? quelle Location : sol, étage, cave ?). Sans elle, les S? ne sont pas posés automatiquement, même si les données LOS de VASL donnent le terrain de chaque hex.
+2. **Réserve de chits** : le tirage se fait sans remise **par board** (réserve A-GG remise à neuf sur chaque board). Faut-il plutôt une seule réserve pour toute la carte ? Le pion VASL (gpid 359) tire avec remise ; VASLweb tire parmi les lettres pas encore sorties.
+3. **NOTE 4.1e** (« si deux S? tombent sur le même chit, on refait le tirage ») : non appliquée ; le sens est à préciser (même lettre ? même placement hex ?).
+4. **4.11-4.14** (3 hexes du FBE, A9e sur les boards bâtis, bois sur dr impair, Crest) et **OG + mur/haie** : non appliqués ; règles à préciser avant de les coder.
+5. **Catégorie de dés** : les jets S? sont classés « Other », comme les autres jets de génération, et non « ENEMY Other ».
+6. **Minimum 15 / tout refaire** : non vérifiable tant que les S? ne sont pas comptés.

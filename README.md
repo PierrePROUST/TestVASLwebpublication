@@ -325,7 +325,15 @@ ENEMY Allied Minor polonais, en 9/39 ou 10/39. Le joueur choisit la posture
      leaders sont tirés sur 17.81/18.3.
    « Poser les boards… » ajoute une bande hors carte le long du FBE.
    « Poser l'OB » y pose les pions VASL, une pile par type de pion.
-6. **Résumé** dans le panneau.
+6. **S?** (4.1e, Mission 2), pour chaque board :
+   - un dr A6d donne le nombre de Letter Chits ;
+   - les chits sont tirés sans remise, de A à GG comme le pion Letter Chit
+     de VASL ; au journal, un chit se note par sa lettre et se rejoue ;
+   - par chit, un dr + 2 donne la coordonnée, donc le « placement hex » ;
+   - un dr A6f donne le rayon.
+   Les S? eux-mêmes (un par Location de Concealment Terrain éligible dans
+   le rayon, 4.11-4.14, au moins 15) restent à placer à la main.
+7. **Résumé** dans le panneau.
 
 Chaque jet passe par les dés de VASLweb, avec les catégories de `SASLDice`
 de VASL. Chaque décision est écrite au chat (`* SASL #n …`), donc au

@@ -173,7 +173,10 @@ const _saslEtat = (w, s) => { w.querySelector('.saslEtat').textContent = s; };
 // Les dés de VASLweb : un jet du DiceBot, au chat et au log.
 const _saslDesVASL = {
   DR: cat => { const r = lancerDR(cat); return [r.c, r.b]; },
-  dr: cat => [lancerdr(cat).d]
+  dr: cat => [lancerdr(cat).d],
+  // Letter Chit (pion VASL 359 : niveaux A à GG) tiré au hasard parmi les
+  // lettres non encore tirées sur le board (S4.1e, sans remise).
+  chit: (cat, restantes) => restantes[Math.floor(Math.random() * restantes.length)]
 };
 
 // Une ligne du journal au chat : « * SASL #n Étape (règle, table) : … ».
@@ -467,7 +470,11 @@ function _saslAfficher(w){
                                  : `, au lieu de l'achat S15.1)</i><br>leaders ${r.ob.leaders.map(_esc).join(', ')}`)
         + '<br>' + r.ob.unites.map(u => `${u.n} × ${_esc(u.unite)}`).join(', ')],
       ['VPO', r.vpo ? _esc(JSON.stringify(r.vpo)) : 'aucun'],
-      ['S?', r.suspects ? `méthode ${_esc(r.suspects.method)}, au moins ${r.suspects.minimum}` : v(undefined)],
+      ['S?', !r.suspects ? v(undefined) : `méthode ${_esc(r.suspects.method)}, au moins ${r.suspects.minimum}`
+        + (r.placementsS && r.placementsS.length
+          ? '<br>' + r.placementsS.map(P => `placement hex <b>${_esc(P.board + P.hex)}</b>, rayon ${P.rayon}`).join('<br>')
+            + '<br><i>un S? par Location de Concealment Terrain éligible dans le rayon : à placer à la main</i>'
+          : '')],
       ['Séquence', r.sequence ? _esc(`${r.sequence.suspectsFirst ? 'S? d\'abord ; ' : ''}FRIENDLY ${r.sequence.friendly} ; premier : ${r.sequence.firstMover}`) : v(undefined)],
       ['Fin (12.7)', r.end ? _esc(`au moins ${r.end.minTurns} tours ; ${r.end.check}`) : v(undefined)],
       ['VP', r.vp ? r.vp.map(_esc).join('<br>') : v(undefined)],

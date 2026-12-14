@@ -164,7 +164,12 @@ function genererMission(p, desSource, suivi){
   if(!DATES_V1.includes(p.date)) throw new Error('date hors v1 : ' + p.date);
   if(!['offense', 'defense', 'hasard'].includes(p.posture)) throw new Error('posture inconnue : ' + p.posture);
   const J = _journal(suivi);
-  const des = {DR: c => (J.vider(), desSource.DR(c)), dr: c => (J.vider(), desSource.dr(c))};
+  const des = {DR: c => (J.vider(), desSource.DR(c)), dr: c => (J.vider(), desSource.dr(c)),
+               chit: (c, restantes) => {
+                 J.vider();
+                 if(!desSource.chit) throw new Error('aucune source pour tirer un Letter Chit');
+                 return desSource.chit(c, restantes);
+               }};
   try { return _generer(p, des, J); } finally { J.vider(); }
 }
 function _generer(p, des, J){
@@ -223,6 +228,8 @@ function _generer(p, des, J){
   }
   // OB FRIENDLY (S15.1 → compagnie S18.5, choix de Pierre).
   if(mis) obFriendly(p, des, J, R);
+  // S? (S4.1), après l'OB (S15.1).
+  if(mis && mis.suspects && R.boards) tirerSuspects(mis, des, J, R);
   // EC, vent, météo (12.3 : B25.5, B25.63, E3) : tables non transcrites.
   R.aSaisir.push('EC, force du vent et météo (12.3 : B25.5, B25.63, E3) : tables non transcrites');
   return {params: p, journal: J.lignes, resume: R};
@@ -451,6 +458,53 @@ function achatOB(p, J, R){
   J.ajouter({etape: 'OB FRIENDLY leaders', regle: 'H1.8', table: '—', resultat: `${eq} Équivalent squads ÷ LG`,
     effet: 'à saisir : LG (A25) et qualité des leaders non transcrits'});
   R.aSaisir.push(`OB FRIENDLY : leaders (H1.8 : ${eq} Équivalent squads ÷ LG de A25, reste → un 7-0) — LG et qualité à saisir`);
+}
+
+// ── S? : placement S4.1e (Mission 2). Par board : dr sur A6d → nombre de
+// Letter Chits ; les chits tirés sans remise (lettres A à GG, comme le pion
+// Letter Chit de VASL, gpid 359) ; pour chaque chit, dr + 2 → numéro de
+// coordonnée (« placement hex ») puis dr sur A6f → rayon. Le choix des
+// Locations (Concealment Terrain, 4.11-.14) n'est pas transcrit : à saisir.
+const LETTRES = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T',
+                 'U', 'V', 'W', 'X', 'Y', 'Z', 'AA', 'BB', 'CC', 'DD', 'EE', 'FF', 'GG'];
+const CAT_S = 'Other';
+function tirerSuspects(mis, des, J, R){
+  const su = mis.suspects;
+  R.placementsS = [];
+  if(su.method !== '4.1e'){
+    J.ajouter({etape: 'S? placement', regle: `S4.1 (${su.method})`, table: '—', resultat: 'méthode non transcrite', effet: 'à saisir'});
+    R.aSaisir.push(`S? : placement ${su.method} non transcrit`);
+    return;
+  }
+  for(const b of R.boards){
+    const ja = _jet(des, 'dr', CAT_S);
+    const la = ligne(_T.A6.d, ja.final);
+    J.ajouter({etape: `Board ${b.nom} S? : Letter Chits`, regle: 'S4.1e', table: `A6d [${_plage(la.cle)}]`, de: 'dr', cat: CAT_S,
+      bruts: ja.bruts, final: ja.final, resultat: `${la.valeur} Letter Chit(s)`});
+    const restantes = LETTRES.slice(), chits = [];
+    for(let i = 1; i <= la.valeur; i++){
+      const l = des.chit(CAT_S, restantes.slice());
+      if(!restantes.includes(l)) throw new Error(`Letter Chit ${l} : déjà tiré ou inconnu`);
+      restantes.splice(restantes.indexOf(l), 1);
+      chits.push(l);
+      J.ajouter({etape: `Board ${b.nom} S? : chit ${i}`, regle: 'S4.1e', table: 'Letter Chits A-GG, sans remise', de: 'chit', cat: CAT_S,
+        bruts: [l], resultat: l});
+    }
+    for(const l of chits){
+      const jc = _jet(des, 'dr', CAT_S, 2);
+      const hex = `${l}${jc.final}`;
+      J.ajouter({etape: `Board ${b.nom} S? : coordonnée (${l})`, regle: 'S4.1e', table: 'dr + 2', de: 'dr', cat: CAT_S,
+        bruts: jc.bruts, drm: 2, drmOrigine: '4.1e', final: jc.final, resultat: `placement hex ${b.nom}${hex}`});
+      const jr = _jet(des, 'dr', CAT_S);
+      const lr = ligne(_T.A6.f, jr.final);
+      R.placementsS.push({board: b.nom, hex, rayon: lr.valeur});
+      J.ajouter({etape: `Board ${b.nom} S? : rayon (${hex})`, regle: 'S4.1e', table: `A6f [${_plage(lr.cle)}]`, de: 'dr', cat: CAT_S,
+        bruts: jr.bruts, final: jr.final, resultat: `rayon ${lr.valeur}`,
+        effet: 'un S? par Location éligible de Concealment Terrain dans ce rayon : à placer (4.1e)'});
+    }
+  }
+  R.aSaisir.push(`S? (4.1e) : un S? par Location éligible de Concealment Terrain dans le rayon de chaque placement hex `
+    + `(4.11 : rien à 3 hexes ou moins du FBE ; au plus 2 S? par Location) — au moins ${su.minimum}, sinon tout refaire`);
 }
 
 // Nom de nationalité dans ob-reference.js (OB_REF.vasl, OB_REF.leaders ; OB_REF.sw).
@@ -689,7 +743,7 @@ const _cellules = e => [e.n, e.etape, e.regle, e.table, e.de, e.cat, e.bruts.joi
 // Version du générateur : à augmenter quand les jets changent (tables,
 // ordre, étapes). 1 : A7 et paramètres ; 2 : + configuration, boards et
 // alignement (étape 2). Un journal sans « generateur= » est de la version 1.
-const GENERATEUR = 4;   // 3 : ponts et cours d'eau (13.4-13.6) ; 4 : OB FRIENDLY (S18.5 ; achat S15.1 sans dé)
+const GENERATEUR = 5;   // 3 : ponts et cours d'eau (13.4-13.6) ; 4 : OB FRIENDLY ; 5 : S? 4.1e (A6d, chits, A6f)
 const _entete = p => `# SASL v1 ; generateur=${GENERATEUR} ; friendly=${p.friendly} ; enemy=${p.enemy} ; date=${p.date} ; posture=${p.postureDemandee || p.posture}`
   + (p.missionImposee ? ` ; mission=${p.missionImposee}` : '')
   + (p.ob ? ` ; ob=${p.ob.mode}${p.ob.mode === 'achat' ? ':' + (p.ob.achat || []).filter(x => x.n > 0).map(x => `${x.unite}*${x.n}`).join(',') : ''}` : '');
@@ -729,6 +783,7 @@ function lireJournal(texte){
     if(!/^\d+$/.test(String(c[0]).trim())) continue;
     rangs.push(c.map(x => String(x).trim()).join(' | '));
     const de = String(c[4]).trim(), bruts = String(c[6]).trim();
+    if(de === 'chit'){ des.push({type: 'chit', valeurs: [bruts]}); continue; }
     if(de !== 'DR' && de !== 'dr') continue;
     des.push({type: de, valeurs: bruts.split('+').map(Number)});
   }
@@ -751,6 +806,10 @@ function _csv(l){
 // journal) ; ensuite, la source de secours (null : erreur).
 function lireDesImposes(s){
   return (s || '').split(/[\s;]+/).filter(Boolean).map(t => {
+    if(/^[A-Z]{1,2}$/.test(t)){
+      if(!LETTRES.includes(t)) throw new Error('Letter Chit illisible : ' + t);
+      return {type: 'chit', valeurs: [t]};
+    }
     const v = t.split(/[+,]/).map(Number);
     if(v.some(x => !(x >= 1 && x <= 6))) throw new Error('dé imposé illisible : ' + t);
     if(v.length > 2) throw new Error('dé imposé illisible : ' + t);
@@ -769,7 +828,17 @@ function desImposes(file, secours, surImpose){
     if(!secours) throw new Error(`plus de dés imposés : ${type} attendu (${cat})`);
     return secours[type](cat);
   };
-  return {DR: cat => tirer('DR', cat), dr: cat => tirer('dr', cat), utilises: () => i};
+  const chit = (cat, restantes) => {
+    if(i < file.length){
+      const x = file[i++];
+      if(x.type !== 'chit') throw new Error(`dé imposé n° ${i} : ${x.type} donné, Letter Chit attendu (${cat})`);
+      if(surImpose) surImpose('chit', cat, x.valeurs);
+      return x.valeurs[0];
+    }
+    if(!secours || !secours.chit) throw new Error(`plus de dés imposés : Letter Chit attendu (${cat})`);
+    return secours.chit(cat, restantes);
+  };
+  return {DR: cat => tirer('DR', cat), dr: cat => tirer('dr', cat), chit, utilises: () => i};
 }
 
 // Compare deux journaux, ligne par ligne (rejeu = non-régression). Un
@@ -786,7 +855,7 @@ function comparer(a, b){
   return diffs;
 }
 
-return {borne, ligne, mois, elr, dansPeriode, piecesOB, coutAchat, equivalentSquads, choisirMission, genererMission, placementsRoster, ficheInfo, nomBoardVASL, boardsPourBoardSwapper, versTexte, versCSV, lireJournal,
+return {borne, ligne, mois, elr, dansPeriode, piecesOB, coutAchat, equivalentSquads, LETTRES, choisirMission, genererMission, placementsRoster, ficheInfo, nomBoardVASL, boardsPourBoardSwapper, versTexte, versCSV, lireJournal,
         lireDesImposes, desImposes, comparer, GENERATEUR, ecranDe, COLONNES, POSTURES, DATES_V1};
 })();
 if(typeof module === 'object' && module.exports) module.exports = saslMoteur;
