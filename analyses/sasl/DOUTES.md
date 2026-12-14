@@ -111,7 +111,7 @@ Proposition de format, sur le modèle de `sasl-tables.js` : `CHAPTER_H.German.in
 ## Étape 4 : OB FRIENDLY — fait, sur décision de Pierre
 Pierre a choisi la **compagnie S18.5** (`js/donnees/sasl-ob.js`) comme OB FRIENDLY, au lieu de l'achat de 130 BPV de S15.1, dont les BPV du Chapter H ne sont pas saisis. Le journal le dit à chaque mission. Pierre a aussi choisi la **pose en piles hors carte le long du FBE**.
 - **Compagnie** : celle de la nationalité FRIENDLY dont la période contient la date. En 9/39 : GERMAN INFANTRY COMPANY (1939-01…1943-08).
-- **Leaders** : un dr par leader sur la Company Leader Type (17.81, 18.3), avec le drm de la nationalité à la date (German 1939-1942 : −1). Le dr est relancé si VASL n'a pas ce leader (aucun cas chez les Allemands : 6+1 à 10-3 existent).
+- **Leaders** : un dr par leader sur la Company Leader Type (17.81, 18.3), avec le drm de la nationalité à la date (German 1939-1942 : −1). Pas de relance (voir le point tranché ci-dessous).
 - **Pions** : pris dans `ob-reference.js`, c'est-à-dire dans le buildFile de VASL. Exemples : 4-6-7 → gpid 2363 image ge467S ; 2-4-7 → ge247H ; 1-2-7 → ge127C ; LMG 2461, MMG 2462, HMG 2463, ATR 2468. Le « 50mm MTR » de S18.5 devient le MTR de 50 mm de VASL (« 50* MTR », gpid 2465).
 - **Pose** :
   - « Poser les boards… » ajoute une bande de board vierge 00 (3 hexagones) le long du FBE, par le module hors carte de « Depuis un PDF… ». La mission doit dire `sequence.entree: 'FBE'`, ce qui est le cas de la Mission 2.
@@ -120,7 +120,7 @@ Pierre a choisi la **compagnie S18.5** (`js/donnees/sasl-ob.js`) comme OB FRIEND
 
 À vérifier :
 1. **Majority Squad Type (17.81)** : je compte le 4-6-7 comme un squad de 1st Line allemand (aucun drm). C'est une donnée ajoutée dans le moteur (`_PREMIERE_LIGNE`), pas lue dans les fichiers.
-2. **« Relancer si le leader n'est pas dans le stock de pions »** : je l'ai lu comme « absent de VASL ». VASL n'a pas de stock limité de pions.
+2. ~~« Relancer si le leader n'est pas dans le stock de pions »~~ — **tranché par Pierre : à ignorer**. Cette relance sert quand le joueur n'a pas assez de pions physiques ; dans VASL, on ne relance jamais. Un leader que VASL n'aurait pas est signalé à la pose (« pions VASL introuvables »).
 3. **Pions sur la carte** : les leaders sont posés sans affectation, et les SW sont en piles séparées, pas sur leurs squads. Faut-il les répartir (par exemple un SW Team avec chaque ATR ou MTR) ?
 4. **15.1** reste à faire quand les BPV du Chapter H seront saisis.
 

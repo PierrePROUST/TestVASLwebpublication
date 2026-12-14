@@ -345,30 +345,24 @@ function obFriendly(p, des, J, R){
   J.ajouter({etape: 'OB FRIENDLY', regle: 'S18.5 (au lieu de S15.1)', table: `${c.nom} ${c.de}…${c.a}`,
     resultat: c.unites.map(([u, n]) => `${n} × ${u}`).join(', '),
     effet: `choix de Pierre : la compagnie S18.5 remplace l'achat de ${_OB.achatHorsCampagne.bpv} BPV (S15.1), faute des BPV du Chapter H`});
-  // Leaders : un dr par leader de l'OB (17.81, 18.3) ; relancé si VASL
-  // n'a pas ce pion.
+  // Leaders : un dr par leader de l'OB (17.81, 18.3). La relance de 18.3
+  // (« leader absent du stock de pions ») vaut pour les pions physiques :
+  // sans objet dans VASL (décision de Pierre). Un pion que VASL n'aurait
+  // pas est signalé à la pose (piecesOB → manque).
   const L = _OB.leader;
   const drms = (L.drm[nat] || []).filter(x => dansPeriode(x.date, p.date));
   const majo = c.unites.filter(([u]) => /^\d-\d-\d$/.test(u)).sort((x, y) => y[1] - x[1])[0];
   const premiere = majo && (_PREMIERE_LIGNE[nat] || []).includes(majo[0]);
   const drm = drms.reduce((t, x) => t + x.drm, 0);
   const orig = drms.map(x => `${nat} ${x.date}`).concat(premiere ? [] : ['Majority Squad Type à vérifier']).join(', ');
-  const ref = _OBREF();
-  const dispo = ref && ref.leaders && ref.leaders[_NAT_REF[nat]] ? Object.keys(ref.leaders[_NAT_REF[nat]]) : null;
   const nL = (c.unites.find(([u]) => u === 'Leader') || [0, 0])[1];
   for(let i = 1; i <= nL; i++){
-    let type = null;
-    for(let essai = 0; essai < 50 && !type; essai++){
-      const j = _jet(des, 'dr', 'Other', drm);
-      const l = ligne(L.lignes, j.final);
-      const e = J.ajouter({etape: `Leader ${i}`, regle: 'S17.81, 18.3', table: `Company Leader Type [${_plage(l.cle)}]`,
-        de: 'dr', cat: 'Other', bruts: j.bruts, drm, drmOrigine: orig, final: j.final, resultat: l.valeur});
-      if(dispo && !dispo.includes(l.valeur)){ e.effet = `relance : leader ${l.valeur} absent de VASL (18.3)`; e.relance = true; continue; }
-      type = l.valeur;
-      if(!premiere) e.effet = `Majority Squad Type (${majo ? majo[0] : '?'}) : drm non déterminé`;
-    }
-    if(!type) throw new Error(`Leader ${i} : trop de relances`);
-    R.ob.leaders.push(type);
+    const j = _jet(des, 'dr', 'Other', drm);
+    const l = ligne(L.lignes, j.final);
+    J.ajouter({etape: `Leader ${i}`, regle: 'S17.81, 18.3', table: `Company Leader Type [${_plage(l.cle)}]`,
+      de: 'dr', cat: 'Other', bruts: j.bruts, drm, drmOrigine: orig, final: j.final, resultat: l.valeur,
+      effet: premiere ? '' : `Majority Squad Type (${majo ? majo[0] : '?'}) : drm non déterminé`});
+    R.ob.leaders.push(l.valeur);
   }
   for(const [u, n] of c.unites) if(u !== 'Leader') R.ob.unites.push({unite: u, n});
   const sw = _OB.swTeam;

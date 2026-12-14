@@ -356,14 +356,15 @@ essai('OB : German Infantry Company 1939 ; 3 leaders sur 17.81 avec drm −1 (Ge
   assert.match(g.journal.find(e => e.etape === 'OB FRIENDLY').effet, /S15\.1/);
   assert.match(g.journal.find(e => e.etape === 'OB FRIENDLY SW Teams').resultat, /^6 SW Team/);
 });
-essai('OB : leader absent de VASL → relance (18.3)', () => {
+essai('OB : leader absent de VASL → pas de relance (18.3 : stock physique), signalé à la pose', () => {
   const ref = require('../js/donnees/ob-reference.js');
   const sauve = ref.leaders.GERMAN['9-2'];
   delete ref.leaders.GERMAN['9-2'];
   try {
-    const g = gen({posture: 'offense'}, B40_49 + ' 5 6 6 1 2 4 6', null);
-    assert.deepStrictEqual(g.resume.ob.leaders, ['9-1', '8-1', '8-0']);
-    assert.match(g.journal.find(e => e.relance && /Leader/.test(e.etape)).effet, /9-2 absent de VASL/);
+    const g = gen({posture: 'offense'}, B40_49 + ' 5 6 6 1 4 6', null);
+    assert.deepStrictEqual(g.resume.ob.leaders, ['9-2', '8-1', '8-0']);
+    assert.ok(!g.journal.some(e => e.relance && /Leader/.test(e.etape)));
+    assert.deepStrictEqual(S.piecesOB(g.resume.ob).manque, ['leader 9-2']);
   } finally { ref.leaders.GERMAN['9-2'] = sauve; }
 });
 essai('OB → pions VASL (ob-reference.js : buildFile de VASL)', () => {
