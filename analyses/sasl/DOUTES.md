@@ -81,6 +81,22 @@ Ce qui est fait :
 8. **Pont d'un hex détruit dans VASL.** Le résultat est annoncé au chat (« décombres au niveau Depression »). Rien n'est posé sur la carte : faut-il un pion Dstr Bridge (158 ou 189) ?
 9. **Ordre des jets.** Ils suivent l'ordre des boards. Pour chaque board : 13.4, puis 13.5 (ponts dans l'ordre des colonnes), puis 13.6. Tout cela vient après les alignements de tous les boards. À confirmer contre l'ordre du livret.
 
+## Étape 4 : achat de l'OB allemand (S15.1) — tables à ajouter
+Ce que dit le document de consignes : 130 BPY (sauf MSR), seulement des MMC d'infanterie allemandes, méthode DYO du Chapter H (H1.2-.26, H1.28, H1.74-.83 ; SMC et SW par l'Equivalency, H1.8-.83). L'achat se fait après les paramètres de la mission, avant les unités de la MSR et la pose des S?. La MSR de la Mission 2 ne change pas les 130 BPY.
+
+Déjà dans le projet, repris de VASL :
+- Les pions allemands et leurs gpid (squads, HS, leaders, SW) dans `js/donnees/ob-reference.js`, avec les noms VASL (ex. 5-4-8 Esq gpid 6325, leaders geLDR 2429-2431).
+- Les squads allemands du National Capabilities Chart (eASLRB), sans dates de disponibilité.
+
+Absent de VASL (vérifié dans le buildFile : les panneaux « DYO » ne sont que des marqueurs de véhicules), donc à fournir par Pierre :
+1. **Chapter H, infanterie allemande** : la liste des MMC (squads et HS : Elite, 1st Line, 2nd Line, Conscript…), avec leur **BPV** et leur **disponibilité en 9/39 et 10/39**.
+2. **H1.2-.26 et H1.28** : les règles d'achat de l'infanterie (ce qu'on achète, limites, arrondis, ce que fait le reste des BPY).
+3. **H1.74-.83 et H1.8-.83 (Equivalency)** : les tables qui donnent les leaders et les SW selon les MMC achetées (dés, catégories de dés, lignes).
+4. **ELR et SAN de la mission** : rien à ajouter, déjà tirés (12.32, 12.4).
+5. **Pose (SEQUENCE)** : Mission 2 = hors carte, entrée par le FBE à partir du tour 1. Il faudra savoir si l'OB est posé sur la carte (zone hors carte près du FBE) ou seulement listé au panneau.
+
+Proposition de format, sur le modèle de `sasl-tables.js` : `CHAPTER_H.German.infantry = [{unite, classe, bpv, de: 'mm/aa', a: 'mm/aa'}]` et `CHAPTER_H.equivalency = {…}`, avec la page source de chaque table. Aucune valeur ne sera saisie avant d'avoir le texte.
+
 ## Lectures du livret à vérifier
 - **Mission 2, ENEMY SAN** : la ligne « 2 → 7 » est rangée sous `le2`, puisque DR 2 est le minimum.
 - **Mission 2, champ `partisan: true`** : sans effet en 1939, car 12.21 ne vaut que pour un FRIENDLY allemand en 1942-44. Le journal écrit « sans objet ».
