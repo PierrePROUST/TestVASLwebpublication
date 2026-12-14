@@ -346,22 +346,29 @@ async function _saslPoserOB(w){
   const a = _empriseBoards, gauche = a.x / SC, haut = a.y / SC, droite = (a.x + a.w) / SC, bas = (a.y + a.h) / SC;
   const bande = (_losBoards || []).some(b => obHorsCarte.estVierge(b.name));
   const P = obHorsCarte.OB_PILES, prof = obHorsCarte.PROFONDEUR;
+  // Une pile par type de pion ; toutes les SW ensemble, dans une pile à
+  // part (choix de Pierre), après les autres.
+  const groupes = piles.filter(x => !x.sw).map(x => [x]);
+  if(piles.some(x => x.sw)) groupes.push(piles.filter(x => x.sw));
   let poses = 0;
-  piles.forEach((x, i) => {
-    const slot = slotPalette(x.gpid, x.image);
-    const def = slot && developperDefinition(slot.cmd);
-    if(!def){ manque.push(x.libelle); return; }
-    const monte = Math.min(x.n - 1, 12) * P.rangee;
+  groupes.forEach((g, i) => {
+    const n = g.reduce((t, x) => t + x.n, 0);
+    const monte = Math.min(n - 1, 12) * P.rangee;
     const px = fbe === 'bas' ? gauche + P.pas * (i + 0.5) : (bande ? gauche + prof * 56.25 / 2 : gauche - P.ecart - P.pas / 2);
     const py = fbe === 'bas' ? (bande ? bas - prof * 64.5 / 2 : bas + P.ecart + P.pas / 2) + monte : haut + P.pas * (i + 0.5) + monte;
-    for(let j = 0; j < x.n; j++){
-      const p = poserTraits(def.T, def.S, Math.round(px), Math.round(py), null, 0);
-      executerTouche(p, TOUCHE_MOUVEMENT);
-      poses++;
+    for(const x of g){
+      const slot = slotPalette(x.gpid, x.image);
+      const def = slot && developperDefinition(slot.cmd);
+      if(!def){ manque.push(x.libelle); continue; }
+      for(let j = 0; j < x.n; j++){
+        const p = poserTraits(def.T, def.S, Math.round(px), Math.round(py), null, 0);
+        executerTouche(p, TOUCHE_MOUVEMENT);
+        poses++;
+      }
     }
   });
   const ou = `${bande ? 'dans la bande hors carte' : 'dans la marge'} ${fbe === 'bas' ? 'en bas' : 'à gauche'} (FBE)`;
-  rapport(`SASL — OB FRIENDLY ${g.resume.ob.nom} : ${poses} pion(s) en ${piles.length} piles ${ou}`);
+  rapport(`SASL — OB FRIENDLY ${g.resume.ob.nom} : ${poses} pion(s) en ${groupes.length} piles ${ou}, les SW dans une pile à part`);
   if(manque.length) chatLog('⚠️ SASL : pions VASL introuvables pour ' + manque.join(', '));
   _saslEtat(w, `OB posé : ${poses} pions ${ou}.` + (manque.length ? ' Manque : ' + manque.join(', ') : ''));
 }

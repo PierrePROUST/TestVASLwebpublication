@@ -378,6 +378,7 @@ essai('OB → pions VASL (ob-reference.js : buildFile de VASL)', () => {
   assert.deepStrictEqual(p['50mm MTR'], [3, '2465', 'geMTR']);
   assert.deepStrictEqual(p['ATR'], [3, '2468', 'geATR']);
   assert.deepStrictEqual(p['leader 9-2'], [1, '2431', 'geL92']);
+  assert.deepStrictEqual(piles.filter(x => x.sw).map(x => x.libelle), ['HMG', 'MMG', 'LMG', '50mm MTR', 'ATR']);
 });
 essai('Journal : générateur 4 (OB)', () => assert.strictEqual(S.GENERATEUR, 4));
 

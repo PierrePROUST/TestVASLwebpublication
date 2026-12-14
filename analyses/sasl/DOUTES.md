@@ -119,10 +119,10 @@ Pierre a choisi la **compagnie S18.5** (`js/donnees/sasl-ob.js`) comme OB FRIEND
 - Le générateur passe à la version 4.
 
 À vérifier :
-1. **Majority Squad Type (17.81)** : je compte le 4-6-7 comme un squad de 1st Line allemand (aucun drm). C'est une donnée ajoutée dans le moteur (`_PREMIERE_LIGNE`), pas lue dans les fichiers.
+1. **Majority Squad Type (17.81)** : le 4-6-7 compte comme un squad de 1st Line allemand (aucun drm) — **confirmé par Pierre** (`_PREMIERE_LIGNE` dans le moteur).
 2. ~~« Relancer si le leader n'est pas dans le stock de pions »~~ — **tranché par Pierre : à ignorer**. Cette relance sert quand le joueur n'a pas assez de pions physiques ; dans VASL, on ne relance jamais. Un leader que VASL n'aurait pas est signalé à la pose (« pions VASL introuvables »).
-3. **Pions sur la carte** : les leaders sont posés sans affectation, et les SW sont en piles séparées, pas sur leurs squads. Faut-il les répartir (par exemple un SW Team avec chaque ATR ou MTR) ?
-4. **15.1** reste à faire quand les BPV du Chapter H seront saisis.
+3. **Pions sur la carte** — **tranché par Pierre** : toutes les SW vont dans une seule pile à part, posée après les piles d'unités. Les leaders gardent une pile par type.
+4. **15.1** : `analyses/tables_ob_chapitre_H.md` (venu de main) contient l'allotissement des SW allemandes et polonaises, la règle du nombre de leaders (H1.8 : Équivalent squads ÷ LG, reste → un 7-0), l'échange de leaders (1.82), l'OBA, l'ELR et le LG. Il ne contient **pas le BPV des MMC d'infanterie** (4-6-7, 5-4-8, 4-3-6…), ni H1.2-.26 / H1.28. L'achat de 130 BPV reste donc impossible sans eux.
 
 ## Lectures du livret à vérifier
 - **Mission 2, ENEMY SAN** : la ligne « 2 → 7 » est rangée sous `le2`, puisque DR 2 est le minimum.

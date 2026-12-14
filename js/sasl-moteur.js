@@ -374,7 +374,7 @@ function obFriendly(p, des, J, R){
 const _NAT_REF = {German: 'GERMAN'};
 const _NAT_SW = {German: 'German'};
 
-// Pions VASL de l'OB : [{libelle, n, gpid, image}], d'après OB_REF (noms
+// Pions VASL de l'OB : [{libelle, n, gpid, image, sw}], d'après OB_REF (noms
 // et images du buildFile de VASL). Une unité sans pion trouvé va dans
 // « manque ».
 function piecesOB(ob, ref = _OBREF()){
@@ -399,7 +399,7 @@ function piecesOB(ob, ref = _OBREF()){
       // SW : par nom VASL ; « 50mm MTR » → le MTR de 50 mm de VASL (« 50* MTR »).
       const m = /^(\d+)mm MTR$/.exec(unite);
       const s = m ? sw.find(y => y.type === 'MTR' && String(y.valeurs).startsWith(m[1] + ' ')) : sw.find(y => y.nom === unite);
-      if(s) x = {gpid: s.gpid, image: s.image};
+      if(s) x = {gpid: s.gpid, image: s.image, sw: true};
     }
     if(x) out.push(Object.assign({libelle: unite, n}, x)); else manque.push(unite);
   }
