@@ -68,6 +68,23 @@ function ouvrirSasl(){
           <label><input type="radio" name="saslPosture" value="defense"> on Defense</label>
           <label><input type="radio" name="saslPosture" value="hasard"> Au hasard</label>
         </span>
+        <details class="saslOBChoix" open><summary>OB FRIENDLY</summary>
+          <span class="saslOBMode">
+            <label><input type="radio" name="saslOB" value="achat" checked> Achat de ${SASL_OB.achatHorsCampagne.bpv} BPV (S15.1)</label>
+            <label><input type="radio" name="saslOB" value="compagnie"> Compagnie (S18.5)</label>
+          </span>
+          <table class="saslTable saslAchat"><thead><tr><th>Classe</th><th>Squad</th><th>BPV</th><th>Nb</th><th>HS</th><th>BPV</th><th>Nb (≤ 1)</th></tr></thead><tbody>${
+            DYO_INFANTERIE.German.squads.map((x, i) => `<tr><td>${x.classe}</td><td>${x.squad}</td><td>${x.bpv}</td>`
+              + `<td><input type="number" min="0" max="${DYO_INFANTERIE.regles.maxParType}" value="0" data-unite="${x.squad}" aria-label="Nombre de ${x.squad}"></td>`
+              + `<td>${x.hs}</td><td>${x.bpvHS}</td>`
+              + (DYO_INFANTERIE.German.squads.findIndex(y => y.hs === x.hs) === i
+                ? `<td><input type="number" min="0" max="${DYO_INFANTERIE.regles.maxHSParType}" value="0" data-unite="${x.hs}" aria-label="Nombre de HS ${x.hs}"></td>`
+                : '<td class="saslVide">(ci-dessus)</td>') + '</tr>').join('')
+          }</tbody></table>
+          <div class="saslAchatTotal" role="status"></div>
+          <div class="saslAide">BPV : A./G. National Capabilities Chart. Pas d'Assault Engineer, Sapper, Commando ni MOL.
+            Les SW (H1.83) et le nombre de leaders (H1.8) se calculent à la génération.</div>
+        </details>
         <details class="saslTest"><summary>Mode test</summary>
           <label>Mission imposée <select class="saslMission"><option value="">— (A7)</option>${missions}</select></label>
           <label>Dés imposés <input type="text" class="saslDes" placeholder="ex. 2+3 2+2 1+1 5 3 1 6" spellcheck="false"></label>
@@ -124,6 +141,8 @@ function ouvrirSasl(){
     b.addEventListener('click', () => d.type === 'DR' ? lancerDR(d.cat) : lancerdr(d.cat));
     barre.appendChild(b);
   });
+  for(const el of w.querySelectorAll('.saslAchat input, input[name=saslOB]')) el.addEventListener('input', () => _saslAchatTotal(w));
+  _saslAchatTotal(w);
   _saslAfficher(w);
   rafraichirActions(['sasl']);
 }
@@ -164,11 +183,31 @@ function _saslRapport(e){
     + (e.effet ? ` ; ${e.effet}` : ''));
 }
 
+// L'OB choisi dans le panneau : achat S15.1 (les nombres saisis) ou
+// compagnie S18.5.
+function _saslOBParams(w){
+  const mode = w.querySelector('input[name=saslOB]:checked').value;
+  if(mode !== 'achat') return {mode};
+  return {mode, achat: [...w.querySelectorAll('.saslAchat input')].map(i => ({unite: i.dataset.unite, n: Math.max(0, Math.floor(+i.value || 0))}))
+    .filter(x => x.n > 0)};
+}
+function _saslAchatTotal(w){
+  const ob = _saslOBParams(w), t = w.querySelector('.saslAchatTotal');
+  w.querySelector('.saslAchat').hidden = ob.mode !== 'achat';
+  if(ob.mode !== 'achat'){ t.textContent = 'Compagnie de S18.5 à la date de la mission.'; t.className = 'saslAchatTotal'; return; }
+  const c = saslMoteur.coutAchat('German', ob.achat), max = SASL_OB.achatHorsCampagne.bpv;
+  const eq = saslMoteur.equivalentSquads(c.lignes);
+  const err = c.erreurs.concat(c.total > max ? [`plus de ${max} BPV`] : []);
+  t.textContent = `${c.total} / ${max} BPV · ${eq} Équivalent squads` + (err.length ? ' — ' + err.join(' ; ') : '');
+  t.className = 'saslAchatTotal' + (err.length ? ' erreur' : '');
+}
+
 function _saslParams(w){
   const q = s => w.querySelector(s);
   return {friendly: 'German', enemy: 'Poland', date: q('.saslDate').value,
           posture: q('input[name=saslPosture]:checked').value,
-          missionImposee: q('.saslMission').value ? +q('.saslMission').value : null};
+          missionImposee: q('.saslMission').value ? +q('.saslMission').value : null,
+          ob: _saslOBParams(w)};
 }
 
 // La génération elle-même : dés de VASLweb, ou imposés (mode test, rejeu).
@@ -423,8 +462,10 @@ function _saslAfficher(w){
           : 'rivière, aucun pont');
         return `<b>${_esc(E.board)}</b> — ` + (t.length ? t.join(' ; ') : 'ni cours d\'eau ni pont');
       }).join('<br>')],
-      ['OB FRIENDLY', !r.ob ? v(undefined) : `${_esc(r.ob.nom)} <i>(${_esc(r.ob.source)}, au lieu de l'achat S15.1)</i><br>`
-        + `leaders ${r.ob.leaders.map(_esc).join(', ')}<br>` + r.ob.unites.map(u => `${u.n} × ${_esc(u.unite)}`).join(', ')],
+      ['OB FRIENDLY', !r.ob ? v(undefined) : `${_esc(r.ob.nom)} <i>(${_esc(r.ob.source)}`
+        + (r.ob.mode === 'achat' ? `) : ${r.ob.depense} BPV, ${r.ob.equivalent} Équivalent squads</i><br>leaders <i>à saisir (H1.8)</i>`
+                                 : `, au lieu de l'achat S15.1)</i><br>leaders ${r.ob.leaders.map(_esc).join(', ')}`)
+        + '<br>' + r.ob.unites.map(u => `${u.n} × ${_esc(u.unite)}`).join(', ')],
       ['VPO', r.vpo ? _esc(JSON.stringify(r.vpo)) : 'aucun'],
       ['S?', r.suspects ? `méthode ${_esc(r.suspects.method)}, au moins ${r.suspects.minimum}` : v(undefined)],
       ['Séquence', r.sequence ? _esc(`${r.sequence.suspectsFirst ? 'S? d\'abord ; ' : ''}FRIENDLY ${r.sequence.friendly} ; premier : ${r.sequence.firstMover}`) : v(undefined)],

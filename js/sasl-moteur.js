@@ -28,6 +28,8 @@ const _PR = typeof SASL_PONTS_RIVIERE !== 'undefined' ? SASL_PONTS_RIVIERE : req
 const _OB = typeof SASL_OB !== 'undefined' ? SASL_OB : require('./donnees/sasl-ob.js');
 const _OBREF = () => typeof OB_REF !== 'undefined' ? OB_REF
   : typeof require === 'function' ? require('./donnees/ob-reference.js') : null;
+// BPV des MMC et allotissement des SW du Chapter H (js/donnees/dyo-infanterie.js).
+const _DYO = typeof DYO_INFANTERIE !== 'undefined' ? DYO_INFANTERIE : require('./donnees/dyo-infanterie.js');
 const _TERRAIN = () => typeof SASL_TERRAIN !== 'undefined' ? SASL_TERRAIN : require('./donnees/sasl-terrain.js').SASL_TERRAIN;
 
 // « le3 », « ge11 », « 6-8 », « 4 » → [min, max].
@@ -332,7 +334,11 @@ function dansPeriode(spec, date){
 // Squads « 1st Line » de chaque nationalité (aucun drm de Majority Squad
 // Type, 17.81) : seulement ceux des compagnies de S18.5 utilisées en v1.
 const _PREMIERE_LIGNE = {German: ['4-6-7']};
+// p.ob : {mode: 'achat', achat: [{unite, n}]} (S15.1, défaut de VASLweb
+// quand le joueur a fait un achat) ou {mode: 'compagnie'} (S18.5). Sans
+// p.ob : la compagnie, comme les journaux de la version 4.
 function obFriendly(p, des, J, R){
+  if(p.ob && p.ob.mode === 'achat') return achatOB(p, J, R);
   const nat = p.friendly, d = mois(p.date);
   const c = (_OB.compagnies[nat] || []).find(x => d >= _moisISO(x.de) && d <= _moisISO(x.a));
   if(!c){
@@ -370,6 +376,83 @@ function obFriendly(p, des, J, R){
   if(teams) J.ajouter({etape: 'OB FRIENDLY SW Teams', regle: 'S17.14, 17.141', table: '—',
     resultat: `${teams} SW Team(s) (${sw.pions.join(' / ')})`, effet: `servants des ${sw.armes.join(', ')} de l'OB`});
 }
+// ── S15.1 : achat de 130 BPV de MMC d'infanterie (Chapter H, DYO).
+// Coût (H1.211) : BPV × nombre, sans option (ni AE, Sapper, Commando, MOL).
+// Équivalent squads (H1.74), SW (H1.83, FRD : exemple de H1.83), nombre
+// de leaders (H1.8). LG (A25) et qualité des leaders : non transcrits.
+function coutAchat(nat, achat){
+  const D = _DYO[nat];
+  if(!D) throw new Error(`pas de BPV d'infanterie pour ${nat}`);
+  const lignes = [], erreurs = [];
+  let total = 0;
+  const parUnite = new Map();
+  for(const {unite, n} of achat || []){
+    if(!(n > 0)) continue;
+    parUnite.set(unite, (parUnite.get(unite) || 0) + n);
+  }
+  for(const [unite, n] of parUnite){
+    const sq = D.squads.find(x => x.squad === unite), hs = D.squads.find(x => x.hs === unite);
+    if(!sq && !hs){ erreurs.push(`${unite} : pas un MMC ${nat} de la table`); continue; }
+    const bpv = sq ? sq.bpv : hs.bpvHS, classe = (sq || hs).classe;
+    if(sq && n > _DYO.regles.maxParType) erreurs.push(`${unite} : ${n} > ${_DYO.regles.maxParType} (H1.11)`);
+    if(!sq && n > _DYO.regles.maxHSParType) erreurs.push(`${unite} : au plus ${_DYO.regles.maxHSParType} HS par type (H1.212)`);
+    lignes.push({unite, n, bpv, classe, hs: !sq, cout: bpv * n});
+    total += bpv * n;
+  }
+  return {lignes, total, erreurs};
+}
+function equivalentSquads(lignes){
+  const E = _DYO.regles.equivalence, parClasse = {};
+  for(const l of lignes) if(!l.hs) parClasse[l.classe] = (parClasse[l.classe] || 0) + l.n;
+  let eq = 0;
+  for(const [c, n] of Object.entries(parClasse)){
+    const [num, den, arr] = E[c];
+    const v = n * num / den;
+    eq += arr === 'FRD' ? Math.floor(v) : arr === 'FRU' ? Math.ceil(v) : v;
+  }
+  return eq;
+}
+function achatOB(p, J, R){
+  const nat = p.friendly, max = _OB.achatHorsCampagne.bpv;
+  const c = coutAchat(nat, p.ob.achat);
+  if(!c.lignes.length){
+    J.ajouter({etape: 'OB FRIENDLY', regle: 'S15.1', table: '—', resultat: 'aucun achat', effet: 'à saisir'});
+    R.aSaisir.push(`OB FRIENDLY : achat de ${max} BPV de MMC d'infanterie (S15.1) à faire dans le panneau`);
+    return;
+  }
+  if(c.total > max) c.erreurs.push(`${c.total} BPV dépensés > ${max} (S15.1)`);
+  if(c.erreurs.length) throw new Error('achat de l\'OB : ' + c.erreurs.join(' ; '));
+  const eq = equivalentSquads(c.lignes);
+  R.ob = {mode: 'achat', nationalite: nat, nom: `Achat DYO (${max} BPV)`, source: 'S15.1, H1.2-.29',
+          depense: c.total, bpv: max, equivalent: eq, unites: c.lignes.map(l => ({unite: l.unite, n: l.n})), leaders: []};
+  J.ajouter({etape: 'OB FRIENDLY', regle: 'S15.1, H1.2-.211', table: 'National Capabilities Chart (BPV)',
+    resultat: c.lignes.map(l => `${l.n} × ${l.unite} (${l.bpv})`).join(', '),
+    effet: `${c.total} BPV sur ${max}` + (c.total < max ? ` ; ${max - c.total} non dépensés` : '')});
+  J.ajouter({etape: 'OB FRIENDLY Équivalent squads', regle: 'H1.74', table: 'élite × 4/3 FRD, ligne × 1, conscrit × 2/3 FRU',
+    resultat: String(eq), effet: 'HS non comptés (H1.212)'});
+  // H1.83 : une SW par tranche complète d'Équivalent squads de la période.
+  const d = mois(p.date);
+  const per = ((_DYO[nat].sw || {}).periodes || []).find(x => d >= _moisISO(x.de) && d <= _moisISO(x.a));
+  if(!per){
+    J.ajouter({etape: 'OB FRIENDLY SW', regle: 'H1.83', table: '—', resultat: 'période non transcrite', effet: 'à saisir'});
+    R.aSaisir.push(`OB FRIENDLY : SW (H1.83) pour ${p.date} non transcrites`);
+  } else {
+    const sw = [];
+    for(const [arme, k] of Object.entries(per)) if(!['de', 'a'].includes(arme) && k){
+      const n = Math.floor(eq / k);
+      if(n) sw.push({unite: arme === 'LT. MTR' ? '50mm MTR' : arme, n, k});
+    }
+    for(const x of sw) R.ob.unites.push({unite: x.unite, n: x.n});
+    J.ajouter({etape: 'OB FRIENDLY SW', regle: 'H1.83', table: `German SW Allotment ${per.de.slice(0, 4)}-${per.a.slice(0, 4)}`,
+      resultat: sw.length ? sw.map(x => `${x.n} × ${x.unite} (1 pour ${x.k})`).join(', ') : 'aucune',
+      effet: `${eq} Équivalent squads, FRD ; FT/DC selon les Assault Engineers (aucun)`});
+  }
+  // H1.8 : nombre de leaders ; LG (A25) et qualité non transcrits.
+  J.ajouter({etape: 'OB FRIENDLY leaders', regle: 'H1.8', table: '—', resultat: `${eq} Équivalent squads ÷ LG`,
+    effet: 'à saisir : LG (A25) et qualité des leaders non transcrits'});
+  R.aSaisir.push(`OB FRIENDLY : leaders (H1.8 : ${eq} Équivalent squads ÷ LG de A25, reste → un 7-0) — LG et qualité à saisir`);
+}
+
 // Nom de nationalité dans ob-reference.js (OB_REF.vasl, OB_REF.leaders ; OB_REF.sw).
 const _NAT_REF = {German: 'GERMAN'};
 const _NAT_SW = {German: 'German'};
@@ -606,9 +689,10 @@ const _cellules = e => [e.n, e.etape, e.regle, e.table, e.de, e.cat, e.bruts.joi
 // Version du générateur : à augmenter quand les jets changent (tables,
 // ordre, étapes). 1 : A7 et paramètres ; 2 : + configuration, boards et
 // alignement (étape 2). Un journal sans « generateur= » est de la version 1.
-const GENERATEUR = 4;   // 3 : ponts et cours d'eau (13.4-13.6) ; 4 : OB FRIENDLY (S18.5)
+const GENERATEUR = 4;   // 3 : ponts et cours d'eau (13.4-13.6) ; 4 : OB FRIENDLY (S18.5 ; achat S15.1 sans dé)
 const _entete = p => `# SASL v1 ; generateur=${GENERATEUR} ; friendly=${p.friendly} ; enemy=${p.enemy} ; date=${p.date} ; posture=${p.postureDemandee || p.posture}`
-  + (p.missionImposee ? ` ; mission=${p.missionImposee}` : '');
+  + (p.missionImposee ? ` ; mission=${p.missionImposee}` : '')
+  + (p.ob ? ` ; ob=${p.ob.mode}${p.ob.mode === 'achat' ? ':' + (p.ob.achat || []).filter(x => x.n > 0).map(x => `${x.unite}*${x.n}`).join(',') : ''}` : '');
 
 function versTexte(g){
   return [_entete(g.params), COLONNES.join(' | '), ...g.journal.map(e => _cellules(e).join(' | '))].join('\n') + '\n';
@@ -631,6 +715,11 @@ function lireJournal(texte){
   }
   const p = {friendly: params.friendly, enemy: params.enemy, date: params.date, posture: params.posture,
              missionImposee: params.mission ? +params.mission : null};
+  if(params.ob){
+    const [mode, liste] = params.ob.split(':');
+    p.ob = {mode};
+    if(mode === 'achat') p.ob.achat = (liste || '').split(',').filter(Boolean).map(x => { const [unite, n] = x.split('*'); return {unite, n: +n}; });
+  }
   const generateur = params.generateur ? +params.generateur : 1;
   const sep = lignes.some(l => l.startsWith('#;') || l.startsWith('"#";')) ? ';' : '|';
   const des = [], rangs = [];
@@ -697,7 +786,7 @@ function comparer(a, b){
   return diffs;
 }
 
-return {borne, ligne, mois, elr, dansPeriode, piecesOB, choisirMission, genererMission, placementsRoster, ficheInfo, nomBoardVASL, boardsPourBoardSwapper, versTexte, versCSV, lireJournal,
+return {borne, ligne, mois, elr, dansPeriode, piecesOB, coutAchat, equivalentSquads, choisirMission, genererMission, placementsRoster, ficheInfo, nomBoardVASL, boardsPourBoardSwapper, versTexte, versCSV, lireJournal,
         lireDesImposes, desImposes, comparer, GENERATEUR, ecranDe, COLONNES, POSTURES, DATES_V1};
 })();
 if(typeof module === 'object' && module.exports) module.exports = saslMoteur;

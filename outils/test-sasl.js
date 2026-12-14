@@ -382,4 +382,45 @@ essai('OB → pions VASL (ob-reference.js : buildFile de VASL)', () => {
 });
 essai('Journal : générateur 4 (OB)', () => assert.strictEqual(S.GENERATEUR, 4));
 
+// ── S15.1 : achat de 130 BPV (Chapter H).
+essai('Achat : BPV (National Capabilities Chart) et limites H1.11 / H1.212', () => {
+  assert.strictEqual(S.coutAchat('German', [{unite: '4-6-7', n: 13}]).total, 130);
+  assert.deepStrictEqual(S.coutAchat('German', [{unite: '4-6-8', n: 2}, {unite: '2-3-6', n: 1}]).total, 28);
+  assert.match(S.coutAchat('German', [{unite: '2-4-7', n: 2}]).erreurs[0], /H1\.212/);
+  assert.match(S.coutAchat('German', [{unite: '4-3-6', n: 27}]).erreurs[0], /H1\.11/);
+  assert.match(S.coutAchat('German', [{unite: '6-5-8', n: 1}]).erreurs[0], /pas un MMC/);
+});
+essai('Équivalent squads (H1.74) : élite × 4/3 FRD, conscrit × 2/3 FRU, HS non comptés', () => {
+  const eq = a => S.equivalentSquads(S.coutAchat('German', a).lignes);
+  assert.strictEqual(eq([{unite: '4-6-8', n: 3}]), 4);
+  assert.strictEqual(eq([{unite: '4-6-8', n: 2}]), 2);          // 8/3 = 2,67 → 2
+  assert.strictEqual(eq([{unite: '4-3-6', n: 2}]), 2);          // 4/3 = 1,33 → 2
+  assert.strictEqual(eq([{unite: '4-6-7', n: 5}, {unite: '2-4-7', n: 1}]), 5);
+});
+const ACHAT = [{unite: '4-6-7', n: 10}, {unite: '4-6-8', n: 1}, {unite: '2-4-7', n: 1}];
+essai('Achat 9/39 : 117 BPV, 11 Équivalent squads, SW H1.83 (1939-42), leaders à saisir', () => {
+  const g = gen({posture: 'offense', ob: {mode: 'achat', achat: ACHAT}}, B40_49 + ' 5 6 6', null);
+  const ob = g.resume.ob;
+  assert.deepStrictEqual([ob.mode, ob.depense, ob.equivalent], ['achat', 117, 11]);
+  assert.deepStrictEqual(ob.unites.map(u => `${u.n}×${u.unite}`),
+    ['10×4-6-7', '1×4-6-8', '1×2-4-7', '1×LMG', '1×MMG', '1×ATR', '1×50mm MTR']);
+  assert.deepStrictEqual(ob.leaders, []);
+  assert.ok(g.resume.aSaisir.some(x => /H1\.8/.test(x)));
+  assert.ok(!g.journal.some(e => /^Leader/.test(e.etape)));          // aucun dé
+  const {manque} = S.piecesOB(ob);
+  assert.deepStrictEqual(manque, []);
+});
+essai('Achat : plus de 130 BPV → refusé', () => {
+  assert.throws(() => gen({posture: 'offense', ob: {mode: 'achat', achat: [{unite: '8-3-8', n: 9}]}}, B40_49 + ' 5 6 6', null), /144 BPV dépensés > 130/);
+});
+essai('Achat : l\'en-tête du journal garde l\'achat ; le rejeu refait le même OB', () => {
+  const g = gen({posture: 'offense', ob: {mode: 'achat', achat: ACHAT}}, B40_49 + ' 5 6 6', null);
+  const t = S.versTexte(g);
+  assert.match(t.split('\n')[0], / ; ob=achat:4-6-7\*10,4-6-8\*1,2-4-7\*1$/);
+  const j = S.lireJournal(t);
+  assert.deepStrictEqual(j.params.ob, {mode: 'achat', achat: ACHAT});
+  const g2 = S.genererMission(j.params, S.desImposes(j.des, null));
+  assert.deepStrictEqual(S.comparer(j.rangs, g2.journal), []);
+});
+
 console.log(`${n} essais réussis`);

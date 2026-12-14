@@ -122,7 +122,19 @@ Pierre a choisi la **compagnie S18.5** (`js/donnees/sasl-ob.js`) comme OB FRIEND
 1. **Majority Squad Type (17.81)** : le 4-6-7 compte comme un squad de 1st Line allemand (aucun drm) — **confirmé par Pierre** (`_PREMIERE_LIGNE` dans le moteur).
 2. ~~« Relancer si le leader n'est pas dans le stock de pions »~~ — **tranché par Pierre : à ignorer**. Cette relance sert quand le joueur n'a pas assez de pions physiques ; dans VASL, on ne relance jamais. Un leader que VASL n'aurait pas est signalé à la pose (« pions VASL introuvables »).
 3. **Pions sur la carte** — **tranché par Pierre** : toutes les SW vont dans une seule pile à part, posée après les piles d'unités. Les leaders gardent une pile par type.
-4. **15.1** : `analyses/tables_ob_chapitre_H.md` (venu de main) contient l'allotissement des SW allemandes et polonaises, la règle du nombre de leaders (H1.8 : Équivalent squads ÷ LG, reste → un 7-0), l'échange de leaders (1.82), l'OBA, l'ELR et le LG. Il ne contient **pas le BPV des MMC d'infanterie** (4-6-7, 5-4-8, 4-3-6…), ni H1.2-.26 / H1.28. L'achat de 130 BPV reste donc impossible sans eux.
+4. **15.1 — fait** avec `docs/regles_achat_infanterie_DYO_H1.md` (BPV des MMC, H1.2-.29, venu de main). Les données sont dans `js/donnees/dyo-infanterie.js`.
+   - Le panneau propose l'**achat de 130 BPV** (par défaut) ou la **compagnie S18.5**.
+   - Le coût est BPV × nombre. Les limites sont vérifiées : au plus 26 par type (H1.11), au plus 1 HS par type (H1.212), au plus 130 BPV.
+   - Les **Équivalent squads** suivent H1.74 : élite × 4/3 FRD, conscrit × 2/3 FRU, HS non comptés.
+   - Les **SW** suivent H1.83 (German SW Allotment, ligne 1939-42) : une SW par tranche complète, arrondie vers le bas comme dans l'exemple de H1.83.
+   - L'achat est écrit en tête du journal (`ob=achat:…`) : le rejeu refait le même OB. Aucun dé n'est lancé pour l'achat.
+
+## Étape 4 : achat S15.1 — à trancher
+1. **Leaders (H1.8)** : il me manque le **LG allemand** (A25, National Capabilities Chart), et la règle de **qualité** des leaders. Je ne sais pas si c'est un DR sur la table 1.82 (« Leader Exchange ») ou autre chose. Pour l'instant, le nombre d'Équivalent squads est affiché et les leaders sont « à saisir ».
+2. **Disponibilité à la date** : la table des BPV n'a pas de dates. Le panneau propose donc tous les squads allemands de la table (8-3-8, 4-6-8, 5-4-8, 4-6-7, 5-3-7, 4-4-7, 4-3-6), même en 9/39. Lesquels sont permis en 1939 ?
+3. **Assault Engineer** (8-3-8 AE, BPV 17, × 2 en H1.22) : non proposé, puisque S15.1 parle de MMC d'infanterie. À confirmer.
+4. **Crews (H1.212)** : non proposées (elles ne servent qu'à servir des SW).
+5. **SW « # In Game »** (18 LMG…) : ignoré, comme pour la relance des leaders (limite de pions physiques).
 
 ## Lectures du livret à vérifier
 - **Mission 2, ENEMY SAN** : la ligne « 2 → 7 » est rangée sous `le2`, puisque DR 2 est le minimum.
