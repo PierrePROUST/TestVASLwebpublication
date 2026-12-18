@@ -14,7 +14,10 @@ function _signalerErreur(msg, src, ligne){
   const ecrire = () => { try { chatLog(t); } catch(e){ setTimeout(ecrire, 1000); } };
   ecrire();
 }
+// « ResizeObserver loop … » n'est qu'un avertissement du navigateur
+// (notifications reportées à l'image suivante), sans effet : on le tait.
 window.addEventListener('error', e => {
+  if(/^ResizeObserver loop/.test(e.message || '')) return;
   if(e.message) _signalerErreur(e.message, e.filename, e.lineno);
 });
 window.addEventListener('unhandledrejection', e => {
