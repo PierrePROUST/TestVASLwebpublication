@@ -3,7 +3,7 @@
 // FRIENDLY allemand, ENEMY Allied Minor polonais, 9/39 ou 10/39.
 // Le bouton porte le pion Suspect noir de base de VASL (PieceSlot
 // « Suspect », gpid 362, MS/SuspB.svg, panneau SASL > Basic du buildFile).
-// Le panneau lance la génération (js/sasl-moteur.js) : chaque jet passe
+// Le panneau lance la génération (sasl/js/sasl-moteur.js) : chaque jet passe
 // par les dés de VASLweb (lancerDR / lancerdr, catégories de SASLDice),
 // chaque décision est écrite au chat (« * SASL … ») et donc au .vlog.
 // Génération locale seulement : pas pendant une partie à distance.
@@ -14,9 +14,22 @@
 const ICONE_SASL = {gpid: '362', ico: 'S?'};
 let _sasl = {derniere: null, rejeu: null};
 
-Object.assign(ACTIONS, {
-  sasl: {lib: 'SASL — Solitaire ASL : générer une mission…', court: 'SASL', ico: 'S?', pion: ICONE_SASL,
-         faire: () => basculerSasl(), allume: () => !!document.getElementById('fenSasl')}
+// SASL est un ajout de VASLweb (enregistrerAjout, js/interface.js) : son
+// bouton à côté des dés et dans la colonne tactile, et son extension VASL.
+// SASL Campaign Roster (v4.1, Gordon Molek) : la fenêtre « SASL Campaign
+// Roster » (pistes AC# et RE#, Attitude, nationalités) et l'onglet « SASL
+// Charts » des tables QRDC. L'ancienne extension SASLDice n'est pas lue :
+// VASL 6.7.2 beta 2 et suivants ont ses boutons
+// (VASL.build.module.SASLDice), et l'aide du Roster demande de la retirer.
+enregistrerAjout({
+  nom: 'SASL',
+  actions: {
+    sasl: {lib: 'SASL — Solitaire ASL : générer une mission…', court: 'SASL', ico: 'S?', pion: ICONE_SASL,
+           faire: () => basculerSasl(), allume: () => !!document.getElementById('fenSasl')}
+  },
+  barreDes: ['sasl'],
+  rail: ['sasl'],
+  extensions: ['SASL Campaign Roster.vmdx']
 });
 
 // Boutons de dés SASL de VASL (VASL.build.module.SASLDice, VASL 6.7.2
@@ -497,7 +510,7 @@ function _saslAfficher(w){
 // base (_bdd.annexes : image, régions, piles de départ). Chaque pion y
 // est la vignette de son PieceSlot, à sa place : la pile de départ, ou
 // la région que donne la mission. Affichage seulement : rien n'est
-// encore écrit dans le .vsav (voir analyses/sasl/DOUTES.md).
+// encore écrit dans le .vsav (voir sasl/analyses/DOUTES.md).
 async function _saslRoster(boite, ro){
   boite.hidden = false;
   boite.replaceChildren();

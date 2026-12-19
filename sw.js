@@ -17,7 +17,7 @@
 // et de VASLweb.html, pour qu'une page neuve ne prenne jamais un script de
 // la version d'avant dans un cache HTTP.
 // APP : tout fichier de l'application.
-const VERSION = 'sasl-6';
+const VERSION = 'ajouts-1';
 const CACHE_APP = 'vaslweb-app-' + VERSION;
 // Nom fixe ; « -v1 » garde le cache des boards des versions d'avant.
 const CACHE_VASL = 'vaslweb-vasl-v1';
@@ -34,56 +34,59 @@ const APP = [
   './icons/apple-touch-icon.png',
   './icons/favicon-32.png',
   './modeles/nouvelle-partie.vsav',
-  './pwa.js?v=sasl-6',
-  './css/vaslweb.css?v=sasl-6',
-  './js/outils.js?v=sasl-6',
-  './js/donnees/ssr.js?v=sasl-6',
-  './js/donnees/overlays-ext.js?v=sasl-6',
-  './js/donnees/mouvement.js?v=sasl-6',
-  './js/donnees/boards-vasl.js?v=sasl-6',
-  './js/langue.js?v=sasl-6',
-  './js/noyau.js?v=sasl-6',
-  './js/fichiers.js?v=sasl-6',
-  './js/carte.js?v=sasl-6',
-  './js/hexagones.js?v=sasl-6',
-  './js/los-moteur.js?v=sasl-6',
-  './js/los-pions.js?v=sasl-6',
-  './js/los-fil.js?v=sasl-6',
-  './js/pieces.js?v=sasl-6',
-  './js/pions.js?v=sasl-6',
-  './js/boards.js?v=sasl-6',
-  './js/vlog.js?v=sasl-6',
-  './js/mf.js?v=sasl-6',
-  './js/commandes.js?v=sasl-6',
-  './js/chat-rapports.js?v=sasl-6',
-  './js/flare.js?v=sasl-6',
-  './js/cvp.js?v=sasl-6',
-  './js/dissimulation.js?v=sasl-6',
-  './js/tactile.js?v=sasl-6',
-  './js/extensions.js?v=sasl-6',
-  './js/bdd.js?v=sasl-6',
-  './js/qrdc.js?v=sasl-6',
-  './js/oba.js?v=sasl-6',
-  './js/des-utilisateurs.js?v=sasl-6',
-  './js/des-3d.js?v=sasl-6',
-  './js/ift.js?v=sasl-6',
-  './js/reseau.js?v=sasl-6',
-  './js/export.js?v=sasl-6',
-  './js/preferences.js?v=sasl-6',
-  './js/qc.js?v=sasl-6',
-  './js/interface.js?v=sasl-6',
-  './js/donnees/sasl-tables.js?v=sasl-6',
-  './js/donnees/sasl-terrain.js?v=sasl-6',
-  './js/donnees/sasl-ob.js?v=sasl-6',
-  './js/donnees/dyo-infanterie.js?v=sasl-6',
-  './js/sasl-moteur.js?v=sasl-6',
-  './js/sasl.js?v=sasl-6',
-  './js/ob-decombres.js?v=sasl-6',
-  './js/decombres-clic.js?v=sasl-6',
-  './js/chat.js?v=sasl-6',
-  './js/menus.js?v=sasl-6',
-  './js/pdftovasl.js?v=sasl-6'
+  './pwa.js?v=ajouts-1',
+  './css/vaslweb.css?v=ajouts-1',
+  './js/outils.js?v=ajouts-1',
+  './js/donnees/ssr.js?v=ajouts-1',
+  './js/donnees/overlays-ext.js?v=ajouts-1',
+  './js/donnees/mouvement.js?v=ajouts-1',
+  './js/donnees/boards-vasl.js?v=ajouts-1',
+  './js/langue.js?v=ajouts-1',
+  './js/noyau.js?v=ajouts-1',
+  './js/fichiers.js?v=ajouts-1',
+  './js/carte.js?v=ajouts-1',
+  './js/hexagones.js?v=ajouts-1',
+  './js/los-moteur.js?v=ajouts-1',
+  './js/los-pions.js?v=ajouts-1',
+  './js/los-fil.js?v=ajouts-1',
+  './js/pieces.js?v=ajouts-1',
+  './js/pions.js?v=ajouts-1',
+  './js/boards.js?v=ajouts-1',
+  './js/vlog.js?v=ajouts-1',
+  './js/mf.js?v=ajouts-1',
+  './js/commandes.js?v=ajouts-1',
+  './js/chat-rapports.js?v=ajouts-1',
+  './js/flare.js?v=ajouts-1',
+  './js/cvp.js?v=ajouts-1',
+  './js/dissimulation.js?v=ajouts-1',
+  './js/tactile.js?v=ajouts-1',
+  './js/extensions.js?v=ajouts-1',
+  './js/bdd.js?v=ajouts-1',
+  './js/qrdc.js?v=ajouts-1',
+  './js/oba.js?v=ajouts-1',
+  './js/des-utilisateurs.js?v=ajouts-1',
+  './js/des-3d.js?v=ajouts-1',
+  './js/ift.js?v=ajouts-1',
+  './js/reseau.js?v=ajouts-1',
+  './js/export.js?v=ajouts-1',
+  './js/preferences.js?v=ajouts-1',
+  './js/qc.js?v=ajouts-1',
+  './js/interface.js?v=ajouts-1',
+  './js/ob-decombres.js?v=ajouts-1',
+  './js/decombres-clic.js?v=ajouts-1',
+  './js/chat.js?v=ajouts-1',
+  './js/menus.js?v=ajouts-1',
+  './js/pdftovasl.js?v=ajouts-1'
 ];
+// Les ajouts (sasl/) listent leurs fichiers eux-mêmes, dans
+// self.FICHIERS_AJOUTS ; un ajout retiré du dépôt ne bloque pas
+// l'installation.
+const AJOUTS_FICHIERS = ['./sasl/fichiers.js'];
+for(const f of AJOUTS_FICHIERS){
+  try { importScripts(f + '?v=' + VERSION); } catch(e){ continue; }
+  APP.push(f + '?v=' + VERSION);
+}
+APP.push(...(self.FICHIERS_AJOUTS || []).map(f => './' + f + '?v=' + VERSION));
 const HOTES_VASL = ['raw.githubusercontent.com', 'unpkg.com', 'cdn.jsdelivr.net'];
 
 // À l'installation, les fichiers sont pris au serveur, jamais dans le cache

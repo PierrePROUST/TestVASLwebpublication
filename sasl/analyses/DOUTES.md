@@ -30,7 +30,7 @@ Règle suivie : ne rien inventer. Chaque point ci-dessous a reçu une solution p
 ## Autres choix
 5. **Dés imposés (mode test et rejeu).** Ils ne passent **jamais** par le DiceBot : un dé choisi ne doit pas ressembler à un vrai jet dans le .vlog. Au chat, ils s'écrivent `* SASL — dés imposés (mode test) : (cat DR) a,b`.
 6. **Mission imposée (mode test).** On saute A7 pour essayer une mission transcrite (seule la Mission 2 l'est, et A7 ne la donne qu'à Offense, DR 5). Le journal porte « mission imposée : A7 non tiré ».
-7. **Données en `.js`, pas en `.json`.** Les tables sont dans `js/donnees/sasl-tables.js` (objets au format JSON des instructions), comme les autres données du projet (`js/donnees/`). Un `fetch` de `.json` ne marche pas quand la page est ouverte en `file://`.
+7. **Données en `.js`, pas en `.json`.** Les tables sont dans `sasl/donnees/sasl-tables.js` (objets au format JSON des instructions), comme les autres données du projet (`js/donnees/`). Un `fetch` de `.json` ne marche pas quand la page est ouverte en `file://`.
 8. **Roster : affichage seulement.** Le panneau montre le roster rempli d'après la mission : Attitude, AC#, RE# des deux camps, S? de nationalité dans la case ENEMY. Rien n'est encore écrit dans le .vsav (pions sur la carte « SASL Campaign Roster »). Il faut d'abord vérifier, dans VASL avec l'extension chargée, qu'un .vsav écrit par VASLweb y place bien ces pions. La case FRIENDLY (un pion allemand) est laissée au joueur : le choix du pion vient avec l'OB (étape 6).
 
 ## Étape 2 : boards (A8, A9, 13.2) — tranché par Pierre
@@ -58,7 +58,7 @@ Encore à voir : une mission dont le tirage de configuration n'est pas transcrit
 
 ## Étape 3 : cours d'eau et ponts (13.4-13.6) — questions ouvertes
 Ce qui est fait :
-- **Source des hexes : VASL.** Pour les 44 boards que A9 peut tirer, les hexes de cours d'eau (terrain de dépression « … Stream ») et les ponts d'un hex (terrain BRIDGE) sont lus dans le LOSData de chaque board, par le moteur LOS de VASLweb (portage de celui de VASL). `outils/sasl-terrain.js` écrit `js/donnees/sasl-terrain.js`. Exemple : bd40, cours d'eau C6…F9, pont d'un hex en C6.
+- **Source des hexes : VASL.** Pour les 44 boards que A9 peut tirer, les hexes de cours d'eau (terrain de dépression « … Stream ») et les ponts d'un hex (terrain BRIDGE) sont lus dans le LOSData de chaque board, par le moteur LOS de VASLweb (portage de celui de VASL). `sasl/outils/sasl-terrain.js` écrit `sasl/donnees/sasl-terrain.js`. Exemple : bd40, cours d'eau C6…F9, pont d'un hex en C6.
 - **13.4** : chaque board avec un cours d'eau, et chaque board de rivière, a une ligne au journal et une entrée « à saisir » (profondeur et courant).
 - **13.5** : un dr A9c par pont d'un hex, puis, s'il est intact, un dr A9d (drm −1 board v, −2 board c, d'après le numéro de A9).
 - **13.6** : sur un board de rivière (7, 8, 40), un dr A9a, puis un dr A9b par pont.
@@ -109,7 +109,7 @@ Le même fichier contient aussi **B25.5 (EC et drm du mois), B25.63 (vent) et E3
 Proposition de format, sur le modèle de `sasl-tables.js` : `CHAPTER_H.German.infantry = [{unite, classe, bpv, de: 'mm/aa', a: 'mm/aa'}]` et `CHAPTER_H.equivalency = {…}`, avec la page source de chaque table. Aucune valeur ne sera saisie avant d'avoir le texte.
 
 ## Étape 4 : OB FRIENDLY — fait, sur décision de Pierre
-Pierre a choisi la **compagnie S18.5** (`js/donnees/sasl-ob.js`) comme OB FRIENDLY, au lieu de l'achat de 130 BPV de S15.1, dont les BPV du Chapter H ne sont pas saisis. Le journal le dit à chaque mission. Pierre a aussi choisi la **pose en piles hors carte le long du FBE**.
+Pierre a choisi la **compagnie S18.5** (`sasl/donnees/sasl-ob.js`) comme OB FRIENDLY, au lieu de l'achat de 130 BPV de S15.1, dont les BPV du Chapter H ne sont pas saisis. Le journal le dit à chaque mission. Pierre a aussi choisi la **pose en piles hors carte le long du FBE**.
 - **Compagnie** : celle de la nationalité FRIENDLY dont la période contient la date. En 9/39 : GERMAN INFANTRY COMPANY (1939-01…1943-08).
 - **Leaders** : un dr par leader sur la Company Leader Type (17.81, 18.3), avec le drm de la nationalité à la date (German 1939-1942 : −1). Pas de relance (voir le point tranché ci-dessous).
 - **Pions** : pris dans `ob-reference.js`, c'est-à-dire dans le buildFile de VASL. Exemples : 4-6-7 → gpid 2363 image ge467S ; 2-4-7 → ge247H ; 1-2-7 → ge127C ; LMG 2461, MMG 2462, HMG 2463, ATR 2468. Le « 50mm MTR » de S18.5 devient le MTR de 50 mm de VASL (« 50* MTR », gpid 2465).
@@ -122,7 +122,7 @@ Pierre a choisi la **compagnie S18.5** (`js/donnees/sasl-ob.js`) comme OB FRIEND
 1. **Majority Squad Type (17.81)** : le 4-6-7 compte comme un squad de 1st Line allemand (aucun drm) — **confirmé par Pierre** (`_PREMIERE_LIGNE` dans le moteur).
 2. ~~« Relancer si le leader n'est pas dans le stock de pions »~~ — **tranché par Pierre : à ignorer**. Cette relance sert quand le joueur n'a pas assez de pions physiques ; dans VASL, on ne relance jamais. Un leader que VASL n'aurait pas est signalé à la pose (« pions VASL introuvables »).
 3. **Pions sur la carte** — **tranché par Pierre** : toutes les SW vont dans une seule pile à part, posée après les piles d'unités. Les leaders gardent une pile par type.
-4. **15.1 — fait** avec `docs/regles_achat_infanterie_DYO_H1.md` (BPV des MMC, H1.2-.29, venu de main). Les données sont dans `js/donnees/dyo-infanterie.js`.
+4. **15.1 — fait** avec `docs/regles_achat_infanterie_DYO_H1.md` (BPV des MMC, H1.2-.29, venu de main). Les données sont dans `sasl/donnees/dyo-infanterie.js`.
    - Le panneau propose l'**achat de 130 BPV** (par défaut) ou la **compagnie S18.5**.
    - Le coût est BPV × nombre. Les limites sont vérifiées : au plus 26 par type (H1.11), au plus 1 HS par type (H1.212), au plus 130 BPV.
    - Les **Équivalent squads** suivent H1.74 : élite × 4/3 FRD, conscrit × 2/3 FRU, HS non comptés.

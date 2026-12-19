@@ -4,33 +4,33 @@
 // Fonctions pures : des paramètres et une source de dés donnent un
 // journal (une ligne par jet ou par lecture de table) et un résumé.
 // Aucune règle n'est inventée : les tables viennent de
-// js/donnees/sasl-tables.js ; ce qui n'y est pas est signalé « à saisir ».
+// sasl/donnees/sasl-tables.js ; ce qui n'y est pas est signalé « à saisir ».
 //
 // Source de dés : {DR(cat) → [a, b], dr(cat) → [d]}. Les catégories sont
 // celles de VASL.build.module.SASLDice / ASLDiceBot : « Other » pour un
 // jet de génération du joueur, « ENEMY Other » pour un jet sur une table
-// ENEMY (voir analyses/sasl/DOUTES.md).
+// ENEMY (voir sasl/analyses/DOUTES.md).
 // Étape v1 (ordre de livraison §6.1) : A7 + paramètres de la mission →
 // résumé. Cartes, VPO, S? et OB viendront ensuite.
 // ═══════════════════════════════════════════════════════════════
 const saslMoteur = (() => {
-const _T = typeof SASL_TABLES !== 'undefined' ? SASL_TABLES : require('./donnees/sasl-tables.js').SASL_TABLES;
-const _ROSTER = typeof SASL_ROSTER !== 'undefined' ? SASL_ROSTER : require('./donnees/sasl-tables.js').SASL_ROSTER;
-const _CAMPS = typeof SASL_CAMPS_VASL !== 'undefined' ? SASL_CAMPS_VASL : require('./donnees/sasl-tables.js').SASL_CAMPS_VASL;
+const _T = typeof SASL_TABLES !== 'undefined' ? SASL_TABLES : require('../donnees/sasl-tables.js').SASL_TABLES;
+const _ROSTER = typeof SASL_ROSTER !== 'undefined' ? SASL_ROSTER : require('../donnees/sasl-tables.js').SASL_ROSTER;
+const _CAMPS = typeof SASL_CAMPS_VASL !== 'undefined' ? SASL_CAMPS_VASL : require('../donnees/sasl-tables.js').SASL_CAMPS_VASL;
 // Boards de VASL (boards/v5boardVersions.xml, js/donnees/boards-vasl.js).
-const _BOARDS = () => typeof BOARDS_VASL !== 'undefined' ? BOARDS_VASL : require('./donnees/boards-vasl.js');
-const _M = typeof SASL_MISSIONS !== 'undefined' ? SASL_MISSIONS : require('./donnees/sasl-tables.js').SASL_MISSIONS;
-const _PR = typeof SASL_PONTS_RIVIERE !== 'undefined' ? SASL_PONTS_RIVIERE : require('./donnees/sasl-tables.js').SASL_PONTS_RIVIERE;
+const _BOARDS = () => typeof BOARDS_VASL !== 'undefined' ? BOARDS_VASL : require('../../js/donnees/boards-vasl.js');
+const _M = typeof SASL_MISSIONS !== 'undefined' ? SASL_MISSIONS : require('../donnees/sasl-tables.js').SASL_MISSIONS;
+const _PR = typeof SASL_PONTS_RIVIERE !== 'undefined' ? SASL_PONTS_RIVIERE : require('../donnees/sasl-tables.js').SASL_PONTS_RIVIERE;
 // Cours d'eau et ponts d'un hex des boards, lus dans les données LOS de
-// VASL (js/donnees/sasl-terrain.js, généré par outils/sasl-terrain.js).
-// OB SASL du Chapitre S (js/donnees/sasl-ob.js) ; pions VASL de l'OB
+// VASL (sasl/donnees/sasl-terrain.js, généré par sasl/outils/sasl-terrain.js).
+// OB SASL du Chapitre S (sasl/donnees/sasl-ob.js) ; pions VASL de l'OB
 // (js/donnees/ob-reference.js, chargé avec les modules de « Depuis un PDF… »).
-const _OB = typeof SASL_OB !== 'undefined' ? SASL_OB : require('./donnees/sasl-ob.js');
+const _OB = typeof SASL_OB !== 'undefined' ? SASL_OB : require('../donnees/sasl-ob.js');
 const _OBREF = () => typeof OB_REF !== 'undefined' ? OB_REF
-  : typeof require === 'function' ? require('./donnees/ob-reference.js') : null;
-// BPV des MMC et allotissement des SW du Chapter H (js/donnees/dyo-infanterie.js).
-const _DYO = typeof DYO_INFANTERIE !== 'undefined' ? DYO_INFANTERIE : require('./donnees/dyo-infanterie.js');
-const _TERRAIN = () => typeof SASL_TERRAIN !== 'undefined' ? SASL_TERRAIN : require('./donnees/sasl-terrain.js').SASL_TERRAIN;
+  : typeof require === 'function' ? require('../../js/donnees/ob-reference.js') : null;
+// BPV des MMC et allotissement des SW du Chapter H (sasl/donnees/dyo-infanterie.js).
+const _DYO = typeof DYO_INFANTERIE !== 'undefined' ? DYO_INFANTERIE : require('../donnees/dyo-infanterie.js');
+const _TERRAIN = () => typeof SASL_TERRAIN !== 'undefined' ? SASL_TERRAIN : require('../donnees/sasl-terrain.js').SASL_TERRAIN;
 
 // « le3 », « ge11 », « 6-8 », « 4 » → [min, max].
 function borne(cle){
@@ -206,7 +206,7 @@ function _generer(p, des, J){
   R.transcrite = !!mis;
   if(!mis){
     J.ajouter({etape: 'Paramètres de la mission', regle: '12.3', table: `Mission ${m}`,
-      resultat: 'mission non transcrite', effet: 'à saisir depuis le livret (js/donnees/sasl-tables.js)'});
+      resultat: 'mission non transcrite', effet: 'à saisir depuis le livret (sasl/donnees/sasl-tables.js)'});
     R.aSaisir.push(`Mission ${m} (${R.nom}) : section MISSION TABLES non transcrite`);
   } else {
     R.attitude = mis.attitude;
@@ -249,7 +249,7 @@ function tirerEau(des, J, R, terrain){
     R.eau.push(E);
     if(!t){
       J.ajouter({etape: `Board ${b.nom} cours d'eau et ponts`, regle: '13.4-13.6', table: '—',
-        resultat: 'terrain du board non lu', effet: 'à saisir (outils/sasl-terrain.js)'});
+        resultat: 'terrain du board non lu', effet: 'à saisir (sasl/outils/sasl-terrain.js)'});
       R.aSaisir.push(`Board ${b.nom} : cours d'eau et ponts (13.4-13.6) à relever sur le board`);
       continue;
     }

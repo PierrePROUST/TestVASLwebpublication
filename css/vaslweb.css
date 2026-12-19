@@ -1018,38 +1018,3 @@ body:not([data-terminal=pc]) .fenObSens .osTours button{min-height:44px;font-siz
 .fenPdftovasl .ptvEtapes{margin:0 0 10px;padding-left:22px}
 .fenPdftovasl .ptvEtapes li{margin-bottom:4px}
 .fenPdftovasl a{color:var(--accent,#2f6f4e)}
-/* Panneau SASL (js/sasl.js) : fenêtre flottante, comme les tables QRDC. */
-.fenSasl{width:min(96vw,760px);height:min(78vh,620px);left:60px;top:130px}
-body[data-terminal=tactile] .fenSasl{left:2vw;top:8vh;width:96vw;height:84vh}
-.fenSasl .saslParams{margin:8px 0;border:1px solid var(--bord);border-radius:4px;display:flex;flex-direction:column;gap:6px}
-.fenSasl .saslPosture{display:flex;flex-wrap:wrap;gap:4px 14px}
-.fenSasl .saslTest input[type=text]{width:min(100%,320px);background:var(--champ);color:var(--texte);border:1px solid var(--bord);padding:3px 6px}
-.fenSasl .saslTest label{display:block;margin:4px 0}
-.fenSasl .saslAide{color:var(--menu-doux);font-size:12px}
-.fenSasl .saslAchat input[type=number]{width:4em;background:var(--champ);color:var(--texte);border:1px solid var(--bord)}
-.fenSasl .saslAchat td,.fenSasl .saslAchat th{padding:1px 6px;text-align:center}
-.fenSasl .saslOBMode{display:flex;flex-wrap:wrap;gap:4px 14px}
-.fenSasl .saslAchatTotal.erreur{color:#e05050}
-.fenSasl .saslBoutons{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
-.fenSasl .saslEtat{min-height:1.3em;color:var(--accent);margin:4px 0}
-.fenSasl .saslVide{color:var(--menu-doux)}
-.fenSasl .saslSrc{color:var(--menu-doux);font-size:12px}
-.saslTable{border-collapse:collapse;width:100%;margin:6px 0}
-.saslTable th,.saslTable td{border:1px solid var(--bord);padding:3px 6px;text-align:left;vertical-align:top}
-.saslTable th{background:#262626;white-space:nowrap}
-.saslJ{font-size:12px}
-.saslJ tr.relance td{color:var(--menu-doux);text-decoration:line-through}
-.saslJ tr.relance td:last-child{text-decoration:none}
-.fenSasl .saslDesSasl{display:flex;flex-wrap:wrap;gap:3px;margin:6px 0;align-items:center}
-.fenSasl .saslDesSasl .sep{width:8px}
-.fenSasl .saslDe{padding:3px 8px;min-width:34px;color:#111;border-color:#222}
-.fenSasl .saslDe.f{background:rgb(82,165,82)}
-.fenSasl .saslDe.e{background:rgb(165,165,165)}
-.fenSasl .saslRosterTitre{font-weight:700;margin:8px 0 4px}
-.fenSasl .saslRosterCadre{position:relative;width:100%;overflow:hidden}
-.fenSasl .saslRosterPlan{position:absolute;left:0;top:0;transform-origin:0 0}
-.fenSasl .saslRosterPlan img{display:block}
-/* Les vignettes (48 px) à la taille des pions de VASL (environ 60 px). */
-.fenSasl .saslRosterPion{position:absolute;width:48px;height:48px;transform:translate(-50%,-50%) scale(1.25);
-  overflow:visible}
-.fenSasl .saslRosterPion .modelePion{transform:none}

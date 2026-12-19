@@ -280,99 +280,12 @@ préparée d'après un PDF, et le panneau de l'OB a aussi un bouton
 | `js/pdftovasl.js` | Accueil, choix du PDF, fin (fichier enregistré, rappel du Rubble Generation Check) |
 | `outils/test-pdftovasl.js` | Essais sous Node : titre et nom du `.vsav`, place des piles, scripts de la page |
 
-## SASL : générer une mission (Solitaire ASL, étape 1)
+## SASL (ajout)
 
-Le bouton **S?** (le pion Suspect noir de VASL, gpid 362), à côté des dés,
-ouvre le panneau SASL. Cette v1 se joue avec un FRIENDLY allemand contre un
-ENEMY Allied Minor polonais, en 9/39 ou 10/39. Le joueur choisit la posture
-(Offense, Defense, ou au hasard), puis clique « Générer la mission » :
-
-1. **A7** (S12.2) donne la mission. Une Human Wave est relancée contre la
-   Pologne, et la relance reste au journal.
-2. **Paramètres de la mission** (12.32) : ENEMY et FRIENDLY SAN, ENEMY AC#,
-   RE Numbers des deux camps, Boobytrap Level. Puis l'ELR (12.4). SAN et
-   pièges vont dans la fiche « SAN et pièges » de VASL, chacun dans le camp
-   (Axis / Allied) de sa nationalité ; le Boobytrap Level est une capacité
-   de l'ENEMY.
-3. **Boards** (S13) : un dr choisit la configuration de la mission (pour
-   la Mission 2, 1-3 → A, 4-6 → B : convention de VASLweb, le livret ne
-   chiffre pas ce dr). La sous-table A8 donne la colonne de terrain, A9 le
-   board (relancé dans la même colonne s'il manque à VASL ou s'il est déjà
-   en jeu, 13.22), puis un dr d'alignement par board (13.23 : numéro vers
-   le nord sur dr ≤ 3, vers le sud sinon ; est/ouest en configuration B).
-   « Poser les boards… » ouvre le dialogue des boards (BoardSwapper) avec
-   les boards placés et retournés selon la configuration : en A, nord à
-   gauche et FBE en bas ; en B, nord en haut et FBE à gauche. L'avis au chat
-   nomme le bord FBE à l'écran. Sans partie ouverte, c'est une nouvelle
-   partie. Le joueur vérifie, puis Ok.
-4. **Cours d'eau et ponts** (13.4-13.6) : les hexes viennent des données
-   LOS de VASL (`js/donnees/sasl-terrain.js`, écrit par
-   `outils/sasl-terrain.js`).
-   - Chaque pont d'un hex reçoit un dr A9c, puis, s'il est intact, un dr
-     A9d.
-   - Un board de rivière (7, 8, 40) reçoit un dr A9a, puis un dr A9b par
-     pont.
-   - Sur le board 40, les ponts I1-I4 et Q1-Q4 sont les overlays de VASL,
-     cochés dans Terrain SSR par « Poser les boards… ».
-   - La profondeur et le courant restent à saisir.
-5. **OB FRIENDLY** : au choix dans le panneau.
-   - **Achat de 130 BPV (S15.1)**, par défaut : une grille des MMC
-     allemandes avec leur BPV (National Capabilities Chart), le total en
-     direct et les limites H1.11 / H1.212. À la génération, on calcule
-     les Équivalent squads (H1.74) et les SW (H1.83) ; les leaders (H1.8)
-     restent à saisir.
-   - **Compagnie de S18.5** (en 9/39 : German Infantry Company), dont les
-     leaders sont tirés sur 17.81/18.3.
-   « Poser les boards… » ajoute une bande hors carte le long du FBE.
-   « Poser l'OB » y pose les pions VASL, une pile par type de pion.
-6. **S?** (4.1e, Mission 2), pour chaque board :
-   - un dr A6d donne le nombre de Letter Chits ;
-   - les chits sont tirés sans remise, de A à GG comme le pion Letter Chit
-     de VASL ; au journal, un chit se note par sa lettre et se rejoue ;
-   - par chit, un dr + 2 donne la coordonnée, donc le « placement hex » ;
-   - un dr A6f donne le rayon.
-   Les S? eux-mêmes (un par Location de Concealment Terrain éligible dans
-   le rayon, 4.11-4.14, au moins 15) restent à placer à la main.
-7. **Résumé** dans le panneau.
-
-Chaque jet passe par les dés de VASLweb, avec les catégories de `SASLDice`
-de VASL. Chaque décision est écrite au chat (`* SASL #n …`), donc au
-`.vlog`. Le **journal des jets** s'exporte en texte ou en CSV. « Rejouer
-avec ces dés… » relit un journal exporté, refait la mission et dit si le
-journal obtenu est identique (test de non-régression) ; un journal
-écrit par une version antérieure du générateur (`generateur=N` en tête)
-est annoncé comme tel. Le **mode test**
-permet d'imposer les dés et la mission ; les dés imposés sont écrits au chat
-comme tels, jamais comme un jet du DiceBot. Il n'y a pas de génération
-pendant une partie à distance.
-
-Le panneau a aussi les boutons de **dés SASL** de VASL (FRIENDLY CMD et
-RE en vert ; ENEMY DR, IFT, TH, TK, MC, TC, Rally, CC, dr, SA, RS, AC, Action,
-RE en gris), et montre le **Campaign Game Roster** de l'extension VASL
-« SASL Campaign Roster » rempli d'après la mission : Attitude ENEMY, AC#,
-RE# des deux camps, S? de nationalité dans la case ENEMY (affichage
-seulement). VASLweb lit cette extension (`js/extensions.js`) : sa carte
-« SASL Campaign Roster » est celle sans laquelle VASL ne fait pas ses
-contrôles d'activation, et ses tables forment l'onglet « SASL Charts » de
-la QRDC. L'ancienne extension SASLDice n'est pas lue : VASL l'a intégrée.
-
-Seule la Mission 2 (Pockets) est transcrite ; une autre mission s'arrête à
-son nom, avec « à saisir ». Sa disposition des boards (configurations A et
-B) reste à transcrire : en attendant, les boards sont posés en rangée. VPO,
-S? et OB sont les étapes suivantes. Les documents de travail, les doutes et les choix à confirmer
-sont dans `analyses/sasl/` (`DOUTES.md`).
-
-| Fichier | Rôle |
-|---|---|
-| `js/donnees/sasl-tables.js` | Tables A6, A7, A8, A9, A9e, ELR et Mission 2, saisies comme données |
-| `js/sasl-moteur.js` | Génération (fonctions pures), export, relecture d'un journal, dés imposés |
-| `js/sasl.js` | Bouton, panneau, dés de VASLweb, chat |
-| `outils/test-sasl.js` | Essais sous Node à dés imposés (`node outils/test-sasl.js`) |
-| `js/donnees/dyo-infanterie.js` | BPV des MMC (National Capabilities Chart), SW Allotment H1.83, équivalence H1.74 |
-| `js/donnees/sasl-ob.js` | OB SASL du Chapitre S : compagnies 18.5, leaders 17.81/18.3, remplacements |
-| `js/donnees/sasl-terrain.js` | Cours d'eau et ponts d'un hex des boards de A9, lus dans les données LOS de VASL (généré) |
-| `outils/sasl-terrain.js` | Génère `js/donnees/sasl-terrain.js` (Playwright, VASLweb servi en local) |
-| `outils/sasl-roster-regions.txt` | Régions de la carte « SASL Campaign Roster » (extension 4.1), pour les essais |
+SASL (Solitaire ASL : générer une mission) est un ajout indépendant de
+VASLweb, avec son propre code, ses données, ses essais et ses extensions
+VASL, dans `sasl/`. Voir `sasl/README.md`. Il se déclare par
+`enregistrerAjout()` (`js/interface.js`) ; VASLweb ne dépend pas de lui.
 
 ## Extension VASL « Rubble Generation »
 

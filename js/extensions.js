@@ -10,12 +10,9 @@
 // PierrePROUST/vasl), qui garde les .vmdx que VASL distribue à part.
 const VASL_EXTENSIONS_URL =
   'https://raw.githubusercontent.com/PierrePROUST/vasl/VASLweb/extensions/';
-// SASL Campaign Roster (v4.1, Gordon Molek) : la fenêtre « SASL Campaign
-// Roster » (pistes AC# et RE#, Attitude, nationalités) et l'onglet « SASL
-// Charts » des tables QRDC (js/sasl.js). L'ancienne extension SASLDice
-// n'est pas lue : VASL 6.7.2 beta 2 et suivants ont ses boutons
-// (VASL.build.module.SASLDice), et l'aide du Roster demande de la retirer.
-const EXTENSIONS = ['Hideable Control Markers.vmdx', 'SASL Campaign Roster.vmdx'];
+// Les extensions de VASLweb ; un ajout (enregistrerAjout, js/interface.js)
+// y met les siennes : SASL, « SASL Campaign Roster » (sasl/js/sasl.js).
+const EXTENSIONS = ['Hideable Control Markers.vmdx'];
 let _extPromesse = null;
 
 // Les extensions lues : [{nom, version, doc, images}], sans celles qui

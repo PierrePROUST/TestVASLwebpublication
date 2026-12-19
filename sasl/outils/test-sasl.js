@@ -1,8 +1,8 @@
-// Essais de js/sasl-moteur.js sous Node : node outils/test-sasl.js
+// Essais de sasl/js/sasl-moteur.js sous Node : node sasl/outils/test-sasl.js
 // Génération d'une mission SASL (v1 : FRIENDLY allemand, ENEMY polonais),
 // dés imposés ; résultats attendus lus dans les tables (A7, Mission 2).
 const S = require('../js/sasl-moteur.js');
-const {SASL_TABLES: T} = require('../js/donnees/sasl-tables.js');
+const {SASL_TABLES: T} = require('../donnees/sasl-tables.js');
 const assert = require('assert');
 
 let n = 0;
@@ -230,14 +230,14 @@ essai('Boards : 13.22 / 13.3, board déjà en jeu → relance A9 dans la même c
   assert.strictEqual(g.journal.filter(e => e.etape === 'Board 2 colonne').length, 1);
 });
 essai('Boards : 13.22, board absent de VASL → relance', () => {
-  const dispo = require('../js/donnees/boards-vasl.js').filter(x => x !== '40');
+  const dispo = require('../../js/donnees/boards-vasl.js').filter(x => x !== '40');
   const g = S.genererMission({posture: 'offense', boardsVASL: dispo},
     S.desImposes(S.lireDesImposes(M2 + ' 1 4+5 6+6 1+1 5 4+5 1+2 5'), {DR: () => [3, 4], dr: () => [3], chit: (c, r) => r[0]}));
   assert.deepStrictEqual(g.resume.boards.map(x => x.nom), ['37', '18']);
   assert.match(g.journal.find(e => e.relance && /absent/.test(e.effet)).effet, /board 40 absent de VASL/);
 });
 essai('Boards : mission sans tirage de configuration transcrit → « à saisir », alignement selon la configuration', () => {
-  const {SASL_MISSIONS: MI} = require('../js/donnees/sasl-tables.js');
+  const {SASL_MISSIONS: MI} = require('../donnees/sasl-tables.js');
   const mb = MI[2].mapboards, avant = mb.configDr;
   mb.configDr = null;
   try {
@@ -254,7 +254,7 @@ essai('Boards : mission sans tirage de configuration transcrit → « à saisir 
   } finally { mb.configDr = avant; }
 });
 essai('A9 : chaque case donne un board connu de VASL', () => {
-  const dispo = require('../js/donnees/boards-vasl.js');
+  const dispo = require('../../js/donnees/boards-vasl.js');
   for(const [col, cases] of Object.entries(T.A9)){
     if(['exposants', 'renvois', 'source'].includes(col)) continue;
     for(const c of Object.values(cases))
@@ -293,7 +293,7 @@ essai('Journal : version du générateur en tête ; un journal sans version est 
 // ── Étape 3 : cours d'eau et ponts (13.4-13.6).
 const B40_49 = M2 + ' 2 4+5 6+6 2 1+1 3+3 5 6';     // config A : 40 (Rural), 49 (City c49)
 essai('Terrain : données lues dans VASL (bd40 : cours d\'eau C6…F9, pont d\'un hex C6 sur Shallow Stream)', () => {
-  const {SASL_TERRAIN: TR} = require('../js/donnees/sasl-terrain.js');
+  const {SASL_TERRAIN: TR} = require('../donnees/sasl-terrain.js');
   assert.deepStrictEqual(TR['40'].cours, ['C6', 'D6', 'D7', 'E8', 'E9', 'F9']);
   assert.deepStrictEqual(TR['40'].ponts, [{hex: 'C6', terrain: 'Single Hex Stone Bridge', sur: 'Shallow Stream'}]);
   assert.strictEqual(TR['49'].ponts[0].sur, 'Gully');
@@ -360,7 +360,7 @@ essai('OB : German Infantry Company 1939 ; 3 leaders sur 17.81 avec drm −1 (Ge
   assert.match(g.journal.find(e => e.etape === 'OB FRIENDLY SW Teams').resultat, /^6 SW Team/);
 });
 essai('OB : leader absent de VASL → pas de relance (18.3 : stock physique), signalé à la pose', () => {
-  const ref = require('../js/donnees/ob-reference.js');
+  const ref = require('../../js/donnees/ob-reference.js');
   const sauve = ref.leaders.GERMAN['9-2'];
   delete ref.leaders.GERMAN['9-2'];
   try {
@@ -455,6 +455,24 @@ essai('S? 4.1e : rejeu du journal (chits compris) identique', () => {
     const g2 = S.genererMission(j.params, S.desImposes(j.des, null));
     assert.deepStrictEqual(g2.resume.placementsS, g.resume.placementsS);
     assert.deepStrictEqual(S.comparer(j.rangs, g2.journal), []);
+  }
+});
+
+// ── Ajout indépendant de VASLweb.
+essai('Ajout : VASLweb.html charge les fichiers de sasl/fichiers.js, dans l\'ordre, et pdftovasl.html aucun', () => {
+  const fs = require('fs'), path = require('path');
+  const lire = f => fs.readFileSync(path.join(__dirname, '../..', f), 'utf8');
+  const sasl = h => [...h.matchAll(/(?:src|href)="(sasl\/[^"?]+)/g)].map(m => m[1]);
+  assert.deepStrictEqual(sasl(lire('VASLweb.html')), require('../fichiers.js'));
+  assert.deepStrictEqual(sasl(lire('pdftovasl.html')), []);
+  for(const f of require('../fichiers.js')) assert.ok(fs.existsSync(path.join(__dirname, '../..', f)), f);
+});
+essai('Ajout : le cœur de VASLweb (js/, css/) ne nomme pas SASL', () => {
+  const fs = require('fs'), path = require('path');
+  const racine = path.join(__dirname, '../..');
+  for(const d of ['js', 'css']) for(const f of fs.readdirSync(path.join(racine, d)).filter(f => /\.(js|css)$/.test(f))){
+    const t = fs.readFileSync(path.join(racine, d, f), 'utf8');
+    assert.ok(!/\bsasl\b|basculerSasl|SASL_|saslMoteur|'sasl'/.test(t.replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '')), `${d}/${f}`);
   }
 });
 

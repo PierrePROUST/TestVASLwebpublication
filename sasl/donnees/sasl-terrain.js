@@ -1,4 +1,4 @@
-// GÉNÉRÉ par outils/sasl-terrain.js — ne pas modifier à la main.
+// GÉNÉRÉ par sasl/outils/sasl-terrain.js — ne pas modifier à la main.
 // Boards de A9 et A9a : hexes de cours d'eau (terrain de dépression
 // « … Stream » au centre de l'hex) et ponts d'un hex (terrain BRIDGE), lus
 // dans les données LOS de VASL (LOSData de chaque board, terrainTypes de

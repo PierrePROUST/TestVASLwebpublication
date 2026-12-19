@@ -23,13 +23,6 @@ for(const liste of [DISPOSITIONS.pc.barre, RAIL_TACTILE]){
   const i = liste.indexOf('decombres');
   if(i >= 0) liste.splice(i, 1);
 }
-// Pas de SASL non plus : ni le bouton, ni le séparateur qui le précède à
-// côté des dés, ni sa place dans la colonne tactile.
-{
-  const d = DISPOSITIONS.pc.barreDes, i = d.indexOf('sasl');
-  if(i >= 0) d.splice(i - 1, 2);
-  ACTIONS.sasl.visible = () => false;
-}
 // Personne ne joue ici : pas de boîte d'identification à la nouvelle
 // partie, seulement la connexion silencieuse aux identifiants mémorisés.
 identifierJoueur = function(){

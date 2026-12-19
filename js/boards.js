@@ -1236,7 +1236,7 @@ function _teAppliquerAuBoard(ed, rang){
 // premier clic sur « Depuis un PDF… », avec la version de l'application.
 // js/ob-decombres.js n'en est pas : chargé avec l'application, il sert
 // aussi au bouton « Rubble Generation » (js/decombres-clic.js).
-// js/donnees/boards-vasl.js non plus : la génération SASL (js/sasl-moteur.js)
+// js/donnees/boards-vasl.js non plus : la génération SASL (sasl/js/sasl-moteur.js)
 // s'en sert aussi ; il est chargé avec l'application.
 const OB_MODULES = ['js/ob-image.js', 'js/ob-pdf.js', 'js/ob-ocr.js', 'js/donnees/ob-reference.js',
   'js/ob-lecture.js', 'js/ob-carte.js', 'js/ob-ssr.js', 'js/ob-horscarte.js', 'js/ob-pages.js', 'js/ob-disposition.js', 'js/ob-panneau.js'];

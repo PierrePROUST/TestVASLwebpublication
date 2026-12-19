@@ -2,7 +2,8 @@
 // - titre du scénario lu dans l'en-tête de la fiche (js/ob-ssr.js), nom du
 //   .vsav ;
 // - place des piles de l'OB hors carte (js/ob-horscarte.js) ;
-// - pdftovasl.html charge les mêmes scripts que VASLweb.html, plus
+// - pdftovasl.html charge les mêmes scripts que VASLweb.html, sans les
+//   ajouts (sasl/), plus
 //   js/pdftovasl.js.
 const fs = require('fs');
 const path = require('path');
@@ -53,9 +54,11 @@ essai('piles : Axe à droite, Alliés à gauche, rangées de 5, dans la marge de
   assert.ok(p[9].y > p[8].y, 'une nation sans camp : rangée à part');
 });
 
-essai('pdftovasl.html : les scripts de VASLweb.html, plus js/pdftovasl.js', () => {
+essai('pdftovasl.html : les scripts de VASLweb.html sans les ajouts, plus js/pdftovasl.js', () => {
   const scripts = f => [...fs.readFileSync(path.join(__dirname, '..', f), 'utf8').matchAll(/<script src="([^"?]+)/g)].map(m => m[1]);
-  assert.deepStrictEqual(scripts('pdftovasl.html'), scripts('VASLweb.html').concat('js/pdftovasl.js'));
+  const ajout = s => s.startsWith('sasl/');
+  assert.ok(scripts('VASLweb.html').some(ajout));
+  assert.deepStrictEqual(scripts('pdftovasl.html'), scripts('VASLweb.html').filter(s => !ajout(s)).concat('js/pdftovasl.js'));
   const sw = fs.readFileSync(path.join(__dirname, '..', 'sw.js'), 'utf8');
   for(const f of ['pdftovasl.html', 'pdftovasl.webmanifest', 'js/pdftovasl.js']) assert.ok(sw.includes(`'./${f}`), `${f} dans sw.js`);
   const m = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'pdftovasl.webmanifest'), 'utf8'));

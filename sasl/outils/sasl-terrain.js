@@ -1,15 +1,15 @@
-// Génère js/donnees/sasl-terrain.js : pour chaque board que la table A9 de
+// Génère sasl/donnees/sasl-terrain.js : pour chaque board que la table A9 de
 // SASL peut tirer, les cours d'eau (13.4) et les ponts d'un hex (13.5),
 // lus dans les données LOS de VASL (LOSData de l'archive du board,
 // terrainTypes de SharedBoardMetadata.xml) par le moteur LOS de VASLweb,
 // qui est le portage de celui de VASL.
 //
 // Usage : servir le dépôt (python3 -m http.server 8765), puis
-//   node outils/sasl-terrain.js [http://localhost:8765]
+//   node sasl/outils/sasl-terrain.js [http://localhost:8765]
 // Le navigateur (Playwright) charge VASLweb.html et lit chaque board.
 const fs = require('fs'), path = require('path');
 const {chromium} = require('playwright');
-const {SASL_TABLES: T} = require('../js/donnees/sasl-tables.js');
+const {SASL_TABLES: T} = require('../donnees/sasl-tables.js');
 const S = require('../js/sasl-moteur.js');
 
 const base = process.argv[2] || 'http://localhost:8765';
@@ -48,7 +48,7 @@ for(const b of T.A9a.boards) noms.add(S.nomBoardVASL(b));
   }, [...noms].sort());
   await nav.close();
   const lignes = Object.entries(res).map(([n, x]) => `  '${n}': ${JSON.stringify(x)}`);
-  const sortie = `// GÉNÉRÉ par outils/sasl-terrain.js — ne pas modifier à la main.
+  const sortie = `// GÉNÉRÉ par sasl/outils/sasl-terrain.js — ne pas modifier à la main.
 // Boards de A9 et A9a : hexes de cours d'eau (terrain de dépression
 // « … Stream » au centre de l'hex) et ponts d'un hex (terrain BRIDGE), lus
 // dans les données LOS de VASL (LOSData de chaque board, terrainTypes de
@@ -58,6 +58,6 @@ ${lignes.join(',\n')}
 };
 if(typeof module !== 'undefined') module.exports = {SASL_TERRAIN};
 `;
-  fs.writeFileSync(path.join(__dirname, '../js/donnees/sasl-terrain.js'), sortie);
-  console.log(`${Object.keys(res).length} boards écrits dans js/donnees/sasl-terrain.js`);
+  fs.writeFileSync(path.join(__dirname, '../donnees/sasl-terrain.js'), sortie);
+  console.log(`${Object.keys(res).length} boards écrits dans sasl/donnees/sasl-terrain.js`);
 })();

@@ -3,7 +3,7 @@
 // Rien n'est dérivé ici : chaque valeur vient du livret SASL, transcrite
 // dans les documents de Pierre (instructions_sasl_generation_mission.md,
 // 13/12/2026) depuis « SASL complet OCR.pdf » / les images des pages.
-// Les doutes de lecture sont dans analyses/sasl/DOUTES.md.
+// Les doutes de lecture sont dans sasl/analyses/DOUTES.md.
 //
 // Lignes de table : [clé, valeur]. La clé est une borne du résultat final :
 //   « le3 » : 3 ou moins ; « ge11 » : 11 ou plus ; « 6-8 » : de 6 à 8 ;
