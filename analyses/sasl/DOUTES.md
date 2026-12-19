@@ -150,7 +150,7 @@ Pierre a choisi la **compagnie S18.5** (`js/donnees/sasl-ob.js`) comme OB FRIEND
 
 ## Étape 5 : S? (4.1e, Mission 2) — à trancher
 Ce qui est fait : par board, A6d (dr) → nombre de chits ; tirage des chits ; dr + 2 → placement hex ; A6f (dr) → rayon. Le reste est « à saisir ».
-1. **Concealment Terrain** : le dépôt n'en a pas la définition (quels terrains ? quelle Location : sol, étage, cave ?). Sans elle, les S? ne sont pas posés automatiquement, même si les données LOS de VASL donnent le terrain de chaque hex.
+1. **Concealment Terrain** — réponse de Pierre : c'est le terrain **souligné** dans la liste du terrain (Terrain Chart). Reste à le saisir : le dépôt n'a pas cette liste avec le soulignement (`js/donnees/mouvement.js` reprend les colonnes de mouvement du chart de VASL Tools, sans la mise en forme). À fournir : la liste des terrains soulignés, à ajouter au dépôt comme les tables du chapitre H. Ensuite, les hexes du rayon seront lus dans les données LOS de VASL (terrain de chaque hex) et les S? posés sur ceux dont le terrain est dans la liste.
 2. **Réserve de chits** : le tirage se fait sans remise **par board** (réserve A-GG remise à neuf sur chaque board). Faut-il plutôt une seule réserve pour toute la carte ? Le pion VASL (gpid 359) tire avec remise ; VASLweb tire parmi les lettres pas encore sorties.
 3. **NOTE 4.1e** (« si deux S? tombent sur le même chit, on refait le tirage ») : non appliquée ; le sens est à préciser (même lettre ? même placement hex ?).
 4. **4.11-4.14** (3 hexes du FBE, A9e sur les boards bâtis, bois sur dr impair, Crest) et **OG + mur/haie** : non appliqués ; règles à préciser avant de les coder.
