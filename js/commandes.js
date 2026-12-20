@@ -638,7 +638,7 @@ function _appliquerSuivis(p, T, S, suivis){
 // reçoit son état (demi-escouade, dissimulation…) puis la touche :
 // 4-5-8 AE allié mineur → 4-5-7 1sq, 6-2-8 AE russe → 5-2-7 1sq… Une AE
 // ainsi remplacée perd ses capacités, même si elle se durcit ensuite.
-// Les SS, Finlandais et Suédois sont laissés tels. La 5-4-8 AE allemande
+// Les Finlandais et Suédois sont laissés tels. La 5-4-8 AE allemande
 // a déjà son ELR dans VASL (→ 4-4-7 2sq, comme la 5-4-8 E).
 const TOUCHE_ELR = '69:1000', TOUCHE_SQHS = '86:1000';
 const QUALITES_REMPLACEES = [
@@ -653,6 +653,10 @@ const QUALITES_REMPLACEES = [
   {image: /ge\\*\/ge838Sae\.svg/, gpid: '2363'},   // Allemand 4-6-8 E → 4-6-7
   {image: /am\\*\/am747Sae\.svg/, gpid: '782'},    // Américain 6-6-7 E → 6-6-6
   {image: /br\\*\/br648Sae\.svg/, gpid: '1075'},   // Britannique 4-5-8 E → 4-5-7
+  // AE SS (8-3-8, 5-4-8) : directement la 4-4-7 SS de la même palette,
+  // pion sans niveaux d'ELR (VASL n'en donne à aucune SS).
+  {image: /ss\\*\/ss(838Ssae|548Sae)\.svg/, gpid: '2843', direct: true},
+  {image: /ge\\*\/ge(838Ssae|548Ssae)\.svg/, gpid: '2386', direct: true},
 ];
 const _regleQualite = type => QUALITES_REMPLACEES.find(r => r.image.test(type));
 // Définition {T, S, nom} du pion qui remplace celui-ci pour la touche k,
@@ -674,6 +678,7 @@ function qualiteRemplacee(te, k, p){
   let essai;
   try {
     if(/hs\b/.test(nom)) _passerTouche(p, def.T, S, cmds, TOUCHE_SQHS);
+    if(r.direct) return {T: def.T, S, nom: x.n, direct: true};
     essai = S.slice();
     _passerTouche(p, def.T, essai, cmds, k);
   } catch(e){ return null; }
@@ -705,7 +710,7 @@ function executerTouche(p, touche, cmdDirecte, lot){
     const q = poserTraits(rq.T, rq.S, p.x, p.y, p, 2);
     retirer(p, true);
     rapport(`${nom} : Assault Engineer remplacée comme une Elite (A25.01)`);
-    return executerTouche(q, k);
+    return rq.direct ? true : executerTouche(q, k);
   }
   const S = decoderTraits(te.etat);
   const avant = S.join('\x00');
