@@ -538,6 +538,9 @@ function commandesDe(type){
   const liees = [...groupes.values()].filter(g => g.length > 1).map(g => ({
     i: g.map(c => c.i), N: g.map(c => c.N),
     touches: new Set(g.flatMap(c => [c.monte, c.descend, c.act]).filter(Boolean))}));
+  // Une AE sans commande ELR en reçoit une (QUALITES_REMPLACEES).
+  if(_regleQualite(type) && !cmds.some(c => c.touche === TOUCHE_ELR && c.nom))
+    ajouter(T.length - 1, 'ELR', TOUCHE_ELR, () => {});
   const res = {cmds: cmds.filter(c => c.touche || c.nom || c.bloque), sousMenus, suivis, T, liees};
   _cacheCommandes.set(type, res);
   return res;
@@ -629,37 +632,46 @@ function _appliquerSuivis(p, T, S, suivis){
   }
 }
 
-// ── Escouades dont le pion VASL n'a qu'une qualité, mais que l'ELR fait
-// déchoir. L'Allied Minor 4-5-8 AE (et sa HS 2-4-8 AE) se traite comme
-// une Elite (A25.9) : ELR → 4-5-7 1sq (2-3-7 1hs). Son pion n'a qu'une
-// image par couche : il est remplacé par le 4-5-8 E générique, qui reçoit
-// son état (demi-escouade, brisé, dissimulation…), puis la touche.
+// ── Assault Engineers (A25.01 : des Elite). Le pion VASL d'une AE n'a
+// qu'une image d'escouade : l'ELR n'y fait rien, ou n'y est pas. Sur ELR,
+// l'AE est remplacée par le pion Elite générique de sa nationalité, qui
+// reçoit son état (demi-escouade, dissimulation…) puis la touche :
+// 4-5-8 AE allié mineur → 4-5-7 1sq, 6-2-8 AE russe → 5-2-7 1sq… Une AE
+// ainsi remplacée perd ses capacités, même si elle se durcit ensuite.
+// Les nations dont VASL n'a pas d'ELR sur les Elite (Allemands, SS,
+// Américains, Britanniques, Finlandais, Suédois) sont laissées telles.
+const TOUCHE_ELR = '69:1000', TOUCHE_SQHS = '86:1000';
 const QUALITES_REMPLACEES = [
-  {image: /al\\*\/al458Sae\.svg/, gpid: '2130', touches: ['69:1000']},
+  {image: /al\\*\/al458Sae\.svg/, gpid: '2130'},   // Allied Minor 4-5-8 E
+  {image: /fr\\*\/fr458Sae\.svg/, gpid: '1597'},   // Français 4-5-8 E
+  {image: /ru\\*\/ru628Sae\.svg/, gpid: '431'},    // Russe 6-2-8 E
+  {image: /ch\\*\/ch537Sae\.svg/, gpid: '1947'},   // Chinois 5-3-7 E
+  {image: /ja\\*\/ja448Sae\.svg/, gpid: '3200'},   // Japonais 4-4-8 E
+  {image: /it\\*\/it447Sae\.svg/, gpid: '15558'},  // Italien 4-4-7 E
+  {image: /hu\\*\/hu447Sae\.svg/, gpid: '3924'},   // Hongrois 4-4-7 E
+  {image: /ax\\*\/ax447Sae\.svg/, gpid: '11491'},  // Axis Minor 4-4-7 E
 ];
+const _regleQualite = type => QUALITES_REMPLACEES.find(r => r.image.test(type));
 // Définition {T, S, nom} du pion qui remplace celui-ci pour la touche k,
-// si la touche change ce pion-là (rien sur une unité brisée, comme le
-// pion générique).
+// si la touche change ce pion-là (rien sur une unité brisée).
 function qualiteRemplacee(te, k, p){
-  if(!k || !te || typeof _bdd === 'undefined' || !_bdd) return null;
-  const r = QUALITES_REMPLACEES.find(r => r.touches.includes(k) && r.image.test(te.type));
+  if(k !== TOUCHE_ELR || !te || typeof _bdd === 'undefined' || !_bdd) return null;
+  const r = _regleQualite(te.type);
   const x = r && _bdd.parGpid.get(r.gpid);
   const def = x && developperDefinition(x.cmd);
   if(!def) return null;
+  const nom = lirePiece('+/0/' + te.type + '/' + te.etat).nom || '';
+  if(/broken/i.test(nom)) return null;
   const T0 = decoderTraits(te.type), S0 = decoderTraits(te.etat), S = def.S.slice();
-  const couches = T => T.map((t, i) => /^emb2?;/.test(t) ? i : -1).filter(i => i >= 0);
-  const e0 = couches(T0), e1 = couches(def.T);
-  if(e0.length !== e1.length) return null;
+  // Les traits identiques (dissimulation, propriétaire, Berserk…) gardent
+  // leur état ; la demi-escouade se refait par SQ/HS.
   _reprendreEtats(T0, S0, def.T, S);
-  // Couches de même rang : l'activation de l'ancienne, au niveau 1.
-  e1.forEach((j, n) => {
-    const v = String(S[j] || '1'), m = v.match(/^-?\d+([^]*)$/);
-    const actif = !String(S0[e0[n]] || '').trim().startsWith('-');
-    S[j] = (actif ? '1' : '-1') + (m ? m[1] : '');
-  });
-  const essai = S.slice(), nAtt = _globAttente.length, globs = {..._globales};
+  const {cmds} = commandesDe(encoderTraits(def.T));
+  const nAtt = _globAttente.length, globs = {..._globales};
+  let essai;
   try {
-    const {cmds} = commandesDe(encoderTraits(def.T));
+    if(/hs\b/.test(nom)) _passerTouche(p, def.T, S, cmds, TOUCHE_SQHS);
+    essai = S.slice();
     _passerTouche(p, def.T, essai, cmds, k);
   } catch(e){ return null; }
   finally {
@@ -689,7 +701,7 @@ function executerTouche(p, touche, cmdDirecte, lot){
     const nom = nomRapport(p);
     const q = poserTraits(rq.T, rq.S, p.x, p.y, p, 2);
     retirer(p, true);
-    rapport(`${nom} traitée comme Elite (${rq.nom})`);
+    rapport(`${nom} : Assault Engineer remplacée comme une Elite (A25.01)`);
     return executerTouche(q, k);
   }
   const S = decoderTraits(te.etat);
