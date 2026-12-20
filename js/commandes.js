@@ -218,7 +218,7 @@ const _cacheCommandes = new Map();
 function commandesDe(type){
   if(_cacheCommandes.has(type)) return _cacheCommandes.get(type);
   const T = decoderTraits(type);
-  const cmds = [], sousMenus = [], suivis = [];
+  const cmds = [], sousMenus = [], suivis = [], couches = [];
   const ajouter = (i, nom, touche, faire) => cmds.push({i, nom: (nom || '').replace(/\\(.)/g, '$1').trim(), touche, faire});
   // Niveau signé d'une couche : « 3 », « -2\… ».
   const niveau = (S, i) => { const m = (S[i] || '').match(/^(-?\d+)([^]*)$/); return m ? [+m[1], m[2]] : [1, '']; };
@@ -281,9 +281,12 @@ function commandesDe(type){
         suivis.push({i, prop: ch[23].replace(/\\(.)/g, '$1'), premier: parseInt(ch[24], 10) || 0, N});
         return;
       }
-      ajouter(i, ch[4], lireTouche(ch[28]) || toucheAncienne(ch[6], ch[5]),
+      const monte = lireTouche(ch[28]) || toucheAncienne(ch[6], ch[5]);
+      const descend = lireTouche(ch[29]) || toucheAncienne(ch[9], ch[8]);
+      if(monte && descend) couches.push({i, N, monte, descend, act: ch[26] !== 'true' ? (lireTouche(ch[27]) || toucheAncienne(ch[3], ch[2])) : null});
+      ajouter(i, ch[4], monte,
               ({S}) => regle(S, n => n + 1 > N ? (boucle ? 1 : N) : n + 1));
-      ajouter(i, ch[7], lireTouche(ch[29]) || toucheAncienne(ch[9], ch[8]),
+      ajouter(i, ch[7], descend,
               ({S}) => regle(S, n => n - 1 < 1 ? (boucle ? N : 1) : n - 1));
       // Remise à un niveau (resetLevel) : sa valeur absolue donne le
       // niveau, son signe l'activation — « 0 » ou « -1 » : niveau 1 éteint.
@@ -523,7 +526,22 @@ function commandesDe(type){
                       cmds: (ch[2] || '').split(/(?<!\\),/).map(x => x.replace(/\\(.)/g, '$1').trim())});
     }
   });
-  const res = {cmds: cmds.filter(c => c.touche || c.nom || c.bloque), sousMenus, suivis, T};
+  // Couches liées : celles que les mêmes touches font monter et descendre
+  // ensemble (Ctrl+E / Ctrl+Q des MMC de VASL : escouade, demi-escouade,
+  // brisée, classe… changent de niveau d'un même pas).
+  const groupes = new Map();
+  for(const c of couches){
+    const k = c.monte + '|' + c.descend;
+    if(!groupes.has(k)) groupes.set(k, []);
+    groupes.get(k).push(c);
+  }
+  const liees = [...groupes.values()].filter(g => g.length > 1).map(g => ({
+    i: g.map(c => c.i), N: g.map(c => c.N),
+    touches: new Set(g.flatMap(c => [c.monte, c.descend, c.act]).filter(Boolean))}));
+  // Une AE sans commande ELR en reçoit une (QUALITES_REMPLACEES).
+  if(_regleQualite(type) && !cmds.some(c => c.touche === TOUCHE_ELR && c.nom))
+    ajouter(T.length - 1, 'ELR', TOUCHE_ELR, () => {});
+  const res = {cmds: cmds.filter(c => c.touche || c.nom || c.bloque), sousMenus, suivis, T, liees};
   _cacheCommandes.set(type, res);
   return res;
 }
@@ -535,7 +553,62 @@ function commandesDe(type){
 // de ses touches au pion entier, aussitôt. Une restriction (hideCmd) dont
 // la condition est vraie arrête la touche. Garde-fou contre les boucles.
 // Les effets (poser, retirer, déplacer…) sont rendus, pas exécutés.
+// Niveau d'une couche réglé directement (pion d'OB pris à une image de la
+// palette) : ses couches liées le suivent du même nombre de pas, comme si
+// le joueur avait pressé Ctrl+E. Sinon la demi-escouade d'un 3-4-6 italien
+// restait celle du 4-4-7 (2-4-7 Elite au lieu de 1-3-6).
+function alignerCouchesLiees(T, S, i, avant){
+  const {liees} = commandesDe(encoderTraits(T));
+  const g = liees.find(g => g.i.includes(i));
+  if(!g) return;
+  const d = _niveauCouche(S, i) - avant;
+  if(!d) return;
+  g.i.forEach((j, k) => { if(j !== i) _reglerNiveauCouche(S, j, Math.min(g.N[k], Math.max(1, _niveauCouche(S, j) + d))); });
+}
+const _niveauCouche = (S, i) => Math.abs(parseInt(S[i], 10)) || 1;
+function _reglerNiveauCouche(S, i, n){
+  const v = String(S[i] || ''), m = v.match(/^(-?)\d+([^]*)$/);
+  S[i] = m ? m[1] + n + m[2] : String(n);
+}
+// Pions déjà posés ainsi (parties en cours) : une seule couche du groupe
+// a quitté le niveau de la case de palette, les autres y sont restées — ce
+// que les touches de VASSAL ne peuvent pas faire quand toutes ont autant
+// de niveaux. Les autres la rejoignent avant toute touche qui agit sur le
+// groupe. Ainsi d'un chef de l'OB pris à la case du 10-3 et mis sur
+// l'image du 8-1 : sa couche brisée restait au 10, et Break donnait un
+// « broken 10 ». Sans la case de palette (gpid inconnu, traits changés),
+// seule une escouade (trois couches ou plus, les autres au niveau 1) est
+// réparée.
+function _reparerCouchesLiees(liees, T, S, touche){
+  for(const g of liees || []){
+    if(touche && !g.touches.has(touche)) continue;
+    if(g.N.some(n => n !== g.N[0])) continue;
+    const niv = g.i.map(i => _niveauCouche(S, i));
+    const base = _niveauxPalette(T, S, g);
+    if(base){
+      const ecarts = niv.map((n, k) => n - base[k]), bouges = ecarts.filter(d => d);
+      if(bouges.length !== 1) continue;
+      g.i.forEach((i, k) => { if(!ecarts[k]) _reglerNiveauCouche(S, i, Math.min(g.N[k], Math.max(1, base[k] + bouges[0]))); });
+      continue;
+    }
+    const hors = niv.filter(n => n !== 1);
+    if(hors.length !== 1 || g.i.length < 3) continue;
+    for(const i of g.i) _reglerNiveauCouche(S, i, hors[0]);
+  }
+}
+// Niveaux des couches du groupe sur la case de palette du pion (gpid de
+// son BasicPiece, 4e champ de son état), si ses traits sont les mêmes.
+function _niveauxPalette(T, S, g){
+  const gpid = String(S[S.length - 1] || '').split(';')[3];
+  const x = gpid && _bdd && _bdd.parGpid && _bdd.parGpid.get(gpid);
+  const def = x && developperDefinition(x.cmd);
+  if(!def || def.T.length !== T.length || g.i.some(i => def.T[i] !== T[i])) return null;
+  return g.i.map(i => _niveauCouche(def.S, i));
+}
+
 function _passerTouche(p, T, S, cmds, touche, cmdDirecte, lot){
+  const k0 = touche || (cmdDirecte && cmdDirecte.touche);
+  if(k0) _reparerCouchesLiees(commandesDe(encoderTraits(T)).liees, T, S, k0);
   const effets = [], tirees = [];
   let agi = false, n = 0, prof = 0;
   const parcourir = (k, j) => {
@@ -580,6 +653,65 @@ function _appliquerSuivis(p, T, S, suivis){
   }
 }
 
+// ── Assault Engineers (A25.01 : des Elite). Le pion VASL d'une AE n'a
+// qu'une image d'escouade : l'ELR n'y fait rien, ou n'y est pas. Sur ELR,
+// l'AE est remplacée par le pion Elite générique de sa nationalité, qui
+// reçoit son état (demi-escouade, dissimulation…) puis la touche :
+// 4-5-8 AE allié mineur → 4-5-7 1sq, 6-2-8 AE russe → 5-2-7 1sq… Une AE
+// ainsi remplacée perd ses capacités, même si elle se durcit ensuite.
+// Les Finlandais et Suédois sont laissés tels. La 5-4-8 AE allemande
+// a déjà son ELR dans VASL (→ 4-4-7 2sq, comme la 5-4-8 E).
+const TOUCHE_ELR = '69:1000', TOUCHE_SQHS = '86:1000';
+const QUALITES_REMPLACEES = [
+  {image: /al\\*\/al458Sae\.svg/, gpid: '2130'},   // Allied Minor 4-5-8 E
+  {image: /fr\\*\/fr458Sae\.svg/, gpid: '1597'},   // Français 4-5-8 E
+  {image: /ru\\*\/ru628Sae\.svg/, gpid: '431'},    // Russe 6-2-8 E
+  {image: /ch\\*\/ch537Sae\.svg/, gpid: '1947'},   // Chinois 5-3-7 E
+  {image: /ja\\*\/ja448Sae\.svg/, gpid: '3200'},   // Japonais 4-4-8 E
+  {image: /it\\*\/it447Sae\.svg/, gpid: '15558'},  // Italien 4-4-7 E
+  {image: /hu\\*\/hu447Sae\.svg/, gpid: '3924'},   // Hongrois 4-4-7 E
+  {image: /ax\\*\/ax447Sae\.svg/, gpid: '11491'},  // Axis Minor 4-4-7 E
+  {image: /ge\\*\/ge838Sae\.svg/, gpid: '2363'},   // Allemand 4-6-8 E → 4-6-7
+  {image: /am\\*\/am747Sae\.svg/, gpid: '782'},    // Américain 6-6-7 E → 6-6-6
+  {image: /br\\*\/br648Sae\.svg/, gpid: '1075'},   // Britannique 4-5-8 E → 4-5-7
+  // AE SS (8-3-8, 5-4-8) : directement la 4-4-7 SS de la même palette,
+  // pion sans niveaux d'ELR (VASL n'en donne à aucune SS).
+  {image: /ss\\*\/ss(838Ssae|548Sae)\.svg/, gpid: '2843', direct: true},
+  {image: /ge\\*\/ge(838Ssae|548Ssae)\.svg/, gpid: '2386', direct: true},
+];
+const _regleQualite = type => QUALITES_REMPLACEES.find(r => r.image.test(type));
+// Définition {T, S, nom} du pion qui remplace celui-ci pour la touche k,
+// si la touche change ce pion-là (rien sur une unité brisée).
+function qualiteRemplacee(te, k, p){
+  if(k !== TOUCHE_ELR || !te || typeof _bdd === 'undefined' || !_bdd) return null;
+  const r = _regleQualite(te.type);
+  const x = r && _bdd.parGpid.get(r.gpid);
+  const def = x && developperDefinition(x.cmd);
+  if(!def) return null;
+  const nom = lirePiece('+/0/' + te.type + '/' + te.etat).nom || '';
+  if(/broken/i.test(nom)) return null;
+  const T0 = decoderTraits(te.type), S0 = decoderTraits(te.etat), S = def.S.slice();
+  // Les traits identiques (dissimulation, propriétaire, Berserk…) gardent
+  // leur état ; la demi-escouade se refait par SQ/HS.
+  _reprendreEtats(T0, S0, def.T, S);
+  const {cmds} = commandesDe(encoderTraits(def.T));
+  const nAtt = _globAttente.length, globs = {..._globales};
+  let essai;
+  try {
+    if(/hs\b/.test(nom)) _passerTouche(p, def.T, S, cmds, TOUCHE_SQHS);
+    if(r.direct) return {T: def.T, S, nom: x.n, direct: true};
+    essai = S.slice();
+    _passerTouche(p, def.T, essai, cmds, k);
+  } catch(e){ return null; }
+  finally {
+    _globAttente.length = nAtt;
+    for(const g of Object.keys(_globales)) if(!(g in globs)) delete _globales[g];
+    Object.assign(_globales, globs);
+  }
+  if(essai.every((v, i) => v === S[i])) return null;
+  return {T: def.T, S, nom: x.n};
+}
+
 // ── Envoie une touche à un pion. Les états changés sont réécrits et
 // consignés par un « D/ » ; les effets (poser, retirer, cloner,
 // déplacer) passent après, chacun avec ses propres commandes de log.
@@ -593,6 +725,14 @@ function executerTouche(p, touche, cmdDirecte, lot){
   if(refuser(p, k)) return false;
   const te = tePion(p);
   if(!te) return false;
+  const rq = qualiteRemplacee(te, k, p);
+  if(rq){
+    const nom = nomRapport(p);
+    const q = poserTraits(rq.T, rq.S, p.x, p.y, p, 2);
+    retirer(p, true);
+    rapport(`${nom} : Assault Engineer remplacée comme une Elite (A25.01)`);
+    return rq.direct ? true : executerTouche(q, k);
+  }
   const S = decoderTraits(te.etat);
   const avant = S.join('\x00');
   const {cmds, suivis, T} = commandesDe(te.type);

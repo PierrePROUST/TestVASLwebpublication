@@ -46,8 +46,10 @@ async function poserTables(){
   _dessinerTables();
   _placerTables();
   // Les images arrivent après coup : la carte s'agrandit à leur mesure.
+  // (Remis à l'image suivante : agrandir la carte dans le rappel même
+  // relancerait l'observateur et ferait l'erreur « ResizeObserver loop ».)
   if(window.ResizeObserver) new ResizeObserver(() => {
-    if(_tablesEl === el) _etendreCarte(true);
+    requestAnimationFrame(() => { if(_tablesEl === el) _etendreCarte(true); });
   }).observe(el);
   _etendreCarte();
 }
