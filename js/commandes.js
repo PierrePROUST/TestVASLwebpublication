@@ -218,7 +218,7 @@ const _cacheCommandes = new Map();
 function commandesDe(type){
   if(_cacheCommandes.has(type)) return _cacheCommandes.get(type);
   const T = decoderTraits(type);
-  const cmds = [], sousMenus = [], suivis = [];
+  const cmds = [], sousMenus = [], suivis = [], couches = [];
   const ajouter = (i, nom, touche, faire) => cmds.push({i, nom: (nom || '').replace(/\\(.)/g, '$1').trim(), touche, faire});
   // Niveau signé d'une couche : « 3 », « -2\… ».
   const niveau = (S, i) => { const m = (S[i] || '').match(/^(-?\d+)([^]*)$/); return m ? [+m[1], m[2]] : [1, '']; };
@@ -281,9 +281,12 @@ function commandesDe(type){
         suivis.push({i, prop: ch[23].replace(/\\(.)/g, '$1'), premier: parseInt(ch[24], 10) || 0, N});
         return;
       }
-      ajouter(i, ch[4], lireTouche(ch[28]) || toucheAncienne(ch[6], ch[5]),
+      const monte = lireTouche(ch[28]) || toucheAncienne(ch[6], ch[5]);
+      const descend = lireTouche(ch[29]) || toucheAncienne(ch[9], ch[8]);
+      if(monte && descend) couches.push({i, N, monte, descend, act: ch[26] !== 'true' ? (lireTouche(ch[27]) || toucheAncienne(ch[3], ch[2])) : null});
+      ajouter(i, ch[4], monte,
               ({S}) => regle(S, n => n + 1 > N ? (boucle ? 1 : N) : n + 1));
-      ajouter(i, ch[7], lireTouche(ch[29]) || toucheAncienne(ch[9], ch[8]),
+      ajouter(i, ch[7], descend,
               ({S}) => regle(S, n => n - 1 < 1 ? (boucle ? N : 1) : n - 1));
       // Remise à un niveau (resetLevel) : sa valeur absolue donne le
       // niveau, son signe l'activation — « 0 » ou « -1 » : niveau 1 éteint.
@@ -523,7 +526,19 @@ function commandesDe(type){
                       cmds: (ch[2] || '').split(/(?<!\\),/).map(x => x.replace(/\\(.)/g, '$1').trim())});
     }
   });
-  const res = {cmds: cmds.filter(c => c.touche || c.nom || c.bloque), sousMenus, suivis, T};
+  // Couches liées : celles que les mêmes touches font monter et descendre
+  // ensemble (Ctrl+E / Ctrl+Q des MMC de VASL : escouade, demi-escouade,
+  // brisée, classe… changent de niveau d'un même pas).
+  const groupes = new Map();
+  for(const c of couches){
+    const k = c.monte + '|' + c.descend;
+    if(!groupes.has(k)) groupes.set(k, []);
+    groupes.get(k).push(c);
+  }
+  const liees = [...groupes.values()].filter(g => g.length > 1).map(g => ({
+    i: g.map(c => c.i), N: g.map(c => c.N),
+    touches: new Set(g.flatMap(c => [c.monte, c.descend, c.act]).filter(Boolean))}));
+  const res = {cmds: cmds.filter(c => c.touche || c.nom || c.bloque), sousMenus, suivis, T, liees};
   _cacheCommandes.set(type, res);
   return res;
 }
@@ -535,7 +550,41 @@ function commandesDe(type){
 // de ses touches au pion entier, aussitôt. Une restriction (hideCmd) dont
 // la condition est vraie arrête la touche. Garde-fou contre les boucles.
 // Les effets (poser, retirer, déplacer…) sont rendus, pas exécutés.
+// Niveau d'une couche réglé directement (pion d'OB pris à une image de la
+// palette) : ses couches liées le suivent du même nombre de pas, comme si
+// le joueur avait pressé Ctrl+E. Sinon la demi-escouade d'un 3-4-6 italien
+// restait celle du 4-4-7 (2-4-7 Elite au lieu de 1-3-6).
+function alignerCouchesLiees(T, S, i, avant){
+  const {liees} = commandesDe(encoderTraits(T));
+  const g = liees.find(g => g.i.includes(i));
+  if(!g) return;
+  const d = _niveauCouche(S, i) - avant;
+  if(!d) return;
+  g.i.forEach((j, k) => { if(j !== i) _reglerNiveauCouche(S, j, Math.min(g.N[k], Math.max(1, _niveauCouche(S, j) + d))); });
+}
+const _niveauCouche = (S, i) => Math.abs(parseInt(S[i], 10)) || 1;
+function _reglerNiveauCouche(S, i, n){
+  const v = String(S[i] || ''), m = v.match(/^(-?)\d+([^]*)$/);
+  S[i] = m ? m[1] + n + m[2] : String(n);
+}
+// Pions déjà posés ainsi (parties en cours) : une seule couche du groupe
+// a quitté le niveau 1, les autres y sont restées — ce que les touches de
+// VASSAL ne peuvent pas faire quand toutes ont autant de niveaux. Les
+// autres la rejoignent avant toute touche qui agit sur le groupe.
+function _reparerCouchesLiees(liees, S, touche){
+  for(const g of liees || []){
+    if(touche && !g.touches.has(touche)) continue;
+    if(g.N.some(n => n !== g.N[0])) continue;
+    const niv = g.i.map(i => _niveauCouche(S, i));
+    const hors = niv.filter(n => n !== 1);
+    if(hors.length !== 1 || g.i.length < 3) continue;
+    for(const i of g.i) _reglerNiveauCouche(S, i, hors[0]);
+  }
+}
+
 function _passerTouche(p, T, S, cmds, touche, cmdDirecte, lot){
+  const k0 = touche || (cmdDirecte && cmdDirecte.touche);
+  if(k0) _reparerCouchesLiees(commandesDe(encoderTraits(T)).liees, S, k0);
   const effets = [], tirees = [];
   let agi = false, n = 0, prof = 0;
   const parcourir = (k, j) => {
