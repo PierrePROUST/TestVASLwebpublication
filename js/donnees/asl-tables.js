@@ -166,6 +166,9 @@ const ASL_TABLES = {
 
   // ── B25.63 WIND FORCE et B25.65 WIND CHANGE (p. 699).
   B25_63: {source: 'B25.63, p. 699', lignes: [['1-3', 'No Wind'], ['4-5', 'Mild Breeze'], ['6', 'Heavy Winds']]},
+  // B25.64 : un dr donne la direction vers laquelle souffle le vent (B.8,
+  // hex grain), si Mild Breeze ou Heavy Winds ; on pose le pion Wind Direction.
+  B25_64: {source: 'B25.64 (fiche de Pierre, 20/12/2026)', si: ['Mild Breeze', 'Heavy Winds'], de: 'dr'},
   B25_65: {source: 'B25.65, p. 699', declencheur: 'Wind Change DR : 2 = changement ; 12 = Gusts',
     lignes: [['1', 'Direction 1 CW'], ['2', 'Direction 2 CW'], ['3', 'Direction 1 CCW'], ['4', 'Direction 2 CCW'], ['5', 'Force Increases 1'], ['6', 'Force Decreases 1']],
     note: 'Changement de direction NA sauf Mild Breeze ou Heavy Winds ; une force sous No Wind ou au-dessus de Heavy Winds devient Mild Breeze'},
@@ -184,7 +187,9 @@ const ASL_TABLES = {
 
   // ── E3 DYO TEMPERATE WEATHER CHART (p. 705). Colonnes : mars-mai, juin-août, sept-nov, déc-fév.
   E3: {source: 'E3 DYO Temperate Weather Chart, p. 705', saisons: ['3-5', '6-8', '9-11', '12-2'],
-    2:  ['Mud', 'Overcast', 'Fog/Mist', 'Gusty'],
+    // DR 2, déc.-fév. : « Clear & Gusty » dans le texte de E3, « Gusty » dans
+    // le résumé de l'annexe 7 ; on retient E3 (Pierre, 20/12/2026).
+    2:  ['Mud', 'Overcast', 'Fog/Mist', 'Clear & Gusty'],
     3:  ['Mud', 'Clear & Gusty', 'Clear & Gusty', 'Overcast'],
     4:  ['Clear & Gusty', 'Fog/Mist', 'Mud', 'Mud & Overcast'],
     5:  ['Overcast', 'Overcast', 'Overcast', 'Clear & Gusty'],
@@ -196,7 +201,9 @@ const ASL_TABLES = {
     11: ['Mud & Overcast', 'Mud', 'Mud & Overcast', 'Snow'],
     12: ['Snow*', 'Mud & Overcast', 'Snow*', 'Snow'],
     note: '* Mars et novembre seulement ; sinon Overcast',
-    verifier: 'l\'ordre des cases a été reconstitué depuis un texte en colonnes : à relire sur le PDF (surtout DR 2 et 4)'},
+    relu: 'cases relues par Pierre sur E3 (fiche du 20/12/2026)'},
+  // Fog/Mist (E3.3) : dr 1-5 Mist, 6 Fog ; EC Moist d'office, sans jet.
+  E3_3: {source: 'E3.3 (fiche de Pierre, 20/12/2026)', lignes: [['1-5', 'Mist'], ['6', 'Fog']], ec: 'Moist'},
   E3_7: {source: 'E3.7 DYO Snow Chart, p. 705',
     lignes: [['0-1', 'Falling Snow'], ['2', 'Ground Snow'], ['3', 'Ground Snow & Falling Snow'], ['4', 'Deep Snow'], ['5', 'Deep Snow & Falling Snow'], ['6', 'Deep Snow & Drifts'], ['7', 'Extreme Winter (autre dr ; E3.74)']],
     drm: {'Dec-Feb': +1, 'Mar, Nov': -1}},

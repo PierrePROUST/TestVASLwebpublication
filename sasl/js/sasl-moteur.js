@@ -231,14 +231,84 @@ function _generer(p, des, J){
     tirerBoards(mis, des, J, R, p.boardsVASL || _BOARDS());
     tirerEau(des, J, R, p.terrainBoards || _TERRAIN());
   }
+  // Météo (E3) puis EC (B25.5), avant la pose et les achats.
+  if(mis) tirerMeteo(p, des, J, R);
   // OB FRIENDLY (S15.1 → compagnie S18.5, choix de Pierre).
   if(mis) obFriendly(p, des, J, R);
   // S? (S4.1), après l'OB (S15.1).
   if(mis && mis.suspects && R.boards) tirerSuspects(mis, des, J, R);
-  // EC, vent, météo (12.3 : B25.5, B25.63, E3) : tables non transcrites.
-  R.aSaisir.push('EC, force du vent et météo (12.3 : B25.5, B25.63, E3) : tables non transcrites');
+  // Vent (B25.63, B25.64), après la pose.
+  if(mis) tirerVent(des, J, R);
+  if(mis) R.aSaisir.push('S12.3 (ce que SASL ajoute à la météo, à l\'EC et au vent : ordre, DRM ou valeurs de la mission) : '
+    + 'non transcrit — tables de l\'eASLRB seules');
   return {params: p, journal: J.lignes, resume: R};
 }
+
+// ── Météo, EC, vent : tables de l'eASLRB (js/donnees/asl-tables.js), en
+// attendant S12.3 (fiche de Pierre du 20/12/2026).
+// 1. Météo (E3, DR), une fois, avant la pose et les achats ; colonne de la
+//    saison du mois ; « Snow* » : mars et novembre seulement, sinon Overcast.
+//    Fog/Mist : dr E3.3 (Mist ou Fog), et EC Moist d'office, sans jet.
+// 2. EC (B25.5, dr + drm du mois). La météo l'emporte : un EC Snow ou Mud
+//    sans la météo correspondante n'active pas ces règles ; seul le DRM EC
+//    s'applique.
+// 3. Vent après la pose : force (B25.63, dr), puis direction (B25.64, dr)
+//    si Mild Breeze ou Heavy Winds.
+function tirerMeteo(p, des, J, R){
+  const A = _ASL(), m = mois(p.date) % 12 || 12;
+  const col = A.E3.saisons.findIndex(s => {
+    const [a, b] = s.split('-').map(Number);
+    return a <= b ? m >= a && m <= b : m >= a || m <= b;
+  });
+  const jm = _jet(des, 'DR', 'Other');
+  let meteo = A.E3[jm.final][col], effet = '';
+  if(meteo === 'Snow*'){
+    meteo = m === 3 || m === 11 ? 'Snow' : 'Overcast';
+    effet = 'Snow* : mars et novembre seulement, sinon Overcast';
+  }
+  if(/Gusty/.test(meteo)) effet = 'rafales sur DR ≥ 10 (E3.4)';
+  J.ajouter({etape: 'Météo', regle: 'E3', table: `E3 [${A.E3.saisons[col]}]`, de: 'DR', cat: 'Other',
+    bruts: jm.bruts, final: jm.final, resultat: meteo, effet});
+  R.meteo = {meteo, brume: null};
+  if(meteo === 'Fog/Mist'){
+    const jf = _jet(des, 'dr', 'Other');
+    const lf = ligne(A.E3_3.lignes, jf.final);
+    R.meteo.brume = lf.valeur;
+    J.ajouter({etape: 'Fog/Mist', regle: 'E3.3', table: `E3.3 [${_plage(lf.cle)}]`, de: 'dr', cat: 'Other',
+      bruts: jf.bruts, final: jf.final, resultat: lf.valeur, effet: `EC ${A.E3_3.ec} d'office`});
+    const e = A.B25_5.lignes.find(x => x[1] === A.E3_3.ec);
+    R.meteo.ec = e[1]; R.meteo.ecDrm = e[2];
+    J.ajouter({etape: 'EC', regle: 'B25.5, E3.3', table: '—', resultat: `${e[1]} (EC DRM ${_signe(e[2])})`, effet: 'Fog/Mist : sans jet'});
+    if(lf.valeur === 'Fog') R.aSaisir.push('Fog : niveau (E3.31) et densité (E3.311) non tirés, en attendant S12.3');
+    return;
+  }
+  if(meteo === 'Snow') R.aSaisir.push('Météo Snow : DYO Snow Chart (E3.7) non tiré, en attendant S12.3');
+  const drm = A.B25_5.drmMois[m] || 0;
+  const je = _jet(des, 'dr', 'Other', drm);
+  const le = ligne(A.B25_5.lignes.map(([k, ec, d]) => [k, [ec, d]]), je.final);
+  const [ec, ecDrm] = le.valeur;
+  R.meteo.ec = ec; R.meteo.ecDrm = ecDrm;
+  const inactif = ec === 'Snow' && !/Snow/.test(meteo) || ec === 'Mud' && !/Mud/.test(meteo);
+  J.ajouter({etape: 'EC', regle: 'B25.5', table: `B25.5 [${_plage(le.cle)}]`, de: 'dr', cat: 'Other',
+    bruts: je.bruts, drm, drmOrigine: 'mois (Scenario Aid Card)', final: je.final, resultat: `${ec} (EC DRM ${_signe(ecDrm)})`,
+    effet: inactif ? `météo ${meteo} : règles ${ec} non actives, seul le DRM EC s'applique` : ''});
+  R.meteo.ecActif = !inactif;
+}
+function tirerVent(des, J, R){
+  const A = _ASL();
+  const jf = _jet(des, 'dr', 'Other');
+  const lf = ligne(A.B25_63.lignes, jf.final);
+  R.vent = {force: lf.valeur, direction: null};
+  J.ajouter({etape: 'Force du vent', regle: 'B25.63', table: `B25.63 [${_plage(lf.cle)}]`, de: 'dr', cat: 'Other',
+    bruts: jf.bruts, final: jf.final, resultat: lf.valeur});
+  if(!A.B25_64.si.includes(lf.valeur)) return;
+  const jd = _jet(des, 'dr', 'Other');
+  R.vent.direction = jd.final;
+  J.ajouter({etape: 'Direction du vent', regle: 'B25.64', table: 'dr → direction (B.8)', de: 'dr', cat: 'Other',
+    bruts: jd.bruts, final: jd.final, resultat: `vers la direction ${jd.final} (B.8)`, effet: 'pion Wind Direction à poser'});
+  R.aSaisir.push(`Vent : pion Wind Direction à poser, soufflant vers la direction ${jd.final} (B.8)`);
+}
+const _signe = n => (n > 0 ? '+' : '') + n;
 
 // ── Cours d'eau et ponts des boards tirés (13.4, 13.5, 13.6, 14.12).
 // Pour chaque board, dans l'ordre du tirage : 13.4 (lecture), 13.5 (un
@@ -867,7 +937,7 @@ const _cellules = e => [e.n, e.etape, e.regle, e.table, e.de, e.cat, e.bruts.joi
 // Version du générateur : à augmenter quand les jets changent (tables,
 // ordre, étapes). 1 : A7 et paramètres ; 2 : + configuration, boards et
 // alignement (étape 2). Un journal sans « generateur= » est de la version 1.
-const GENERATEUR = 6;   // 3 : ponts et cours d'eau (13.4-13.6) ; 4 : OB FRIENDLY ; 5 : S? 4.1e (A6d, chits, A6f) ; 6 : S? posés, total ≥ 15 ou tout refaire
+const GENERATEUR = 7;   // 3 : ponts et cours d'eau (13.4-13.6) ; 4 : OB FRIENDLY ; 5 : S? 4.1e (A6d, chits, A6f) ; 6 : S? posés, total ≥ 15 ou tout refaire ; 7 : météo, EC, vent
 const _entete = p => `# SASL v1 ; generateur=${GENERATEUR} ; friendly=${p.friendly} ; enemy=${p.enemy} ; date=${p.date} ; posture=${p.postureDemandee || p.posture}`
   + (p.missionImposee ? ` ; mission=${p.missionImposee}` : '')
   + (p.ob ? ` ; ob=${p.ob.mode}${p.ob.mode === 'achat' ? ':' + (p.ob.achat || []).filter(x => x.n > 0).map(x => `${x.unite}*${x.n}`).join(',') : ''}` : '');

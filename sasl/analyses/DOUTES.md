@@ -143,7 +143,7 @@ Pierre a choisi la **compagnie S18.5** (`sasl/donnees/sasl-ob.js`) comme OB FRIE
 - **A9e** : saisie dans `sasl-tables.js`, pas encore utilisée. A6d et A6f servent depuis l'étape 5 (S? 4.1e).
 
 ## Manque pour finir la génération (étape 1 → 2)
-- **EC, force du vent, météo** (12.3 : B25.5, B25.63, E3) : aucune table transcrite. Le résumé l'affiche dans « À saisir ».
+- **EC, force du vent, météo** : faits avec les tables de l'eASLRB (voir « Étape météo » plus bas). **S12.3** (ce que SASL ajoute) reste à fournir.
 - **Missions 1 et 3 à 21** : section « MISSION TABLES » non transcrite. Si A7 tire l'une d'elles, le journal écrit « mission non transcrite » et le résumé s'arrête à la mission, la posture et l'ELR.
 - **A10a / A10b** (VPO) : non transcrites.
 - **Missions sans sens en Pologne 1939** (Amphibious Assault, Beach Defense, Airlanding) : gardées telles quelles. Le livret ne les exclut pas.
@@ -167,3 +167,22 @@ Ce qui est fait : par board, A6d → nombre de chits ; tirage des chits ; dr + 2
 7. **Réserve de chits** : la réserve A-GG est remise à neuf pour chaque board.
 8. **Catégorie de dés** : les jets S? sont en « Other ».
 9. **Pions** : le S? posé est le Suspect de base (gpid 362), sans nationalité ; c'est le S? de nationalité de la case ENEMY du Roster qui la donne.
+
+## Étape météo : E3, B25.5, B25.63-.64 — fait d'après la fiche de Pierre (20/12/2026), en attendant S12.3
+Tables : `js/donnees/asl-tables.js` (déjà au dépôt). Je n'ai pas créé les fichiers JSON proposés (`sasl/tables/*.json`) : ces tables y étaient déjà, et le projet garde ses données en `.js` (point 7). Ajouts et corrections :
+- E3, DR 2, déc.-fév. → « Clear & Gusty » (texte de E3, et non « Gusty » de l'annexe 7) ;
+- E3.3 (Mist sur dr 1-5, Fog sur 6 ; EC Moist d'office) ;
+- B25.64 (direction du vent).
+
+Ordre de la génération :
+1. météo (DR, catégorie Other) puis EC (dr + drm du mois), après les boards et les cours d'eau, avant l'OB et les S? ;
+2. force du vent (dr) puis direction (dr) si Mild Breeze ou Heavy Winds, à la fin, après les S?.
+
+À trancher avec S12.3 :
+1. **Place de la météo** : « avant la pose et les achats ». Je l'ai mise après le tirage des boards (qui n'est ni une pose ni un achat). Faut-il la tirer avant les boards ?
+2. **« La météo l'emporte »** : appliqué ainsi : un EC Snow sans météo Snow, ou un EC Mud sans météo Mud (ou Mud & Overcast), n'active pas ces règles ; seul le DRM EC s'applique. La fiche ne parle que de Clear. Et l'inverse : une météo Mud avec un EC Dry ou Very Dry, faut-il un EC Mud ? Rien n'est forcé aujourd'hui.
+3. **Fog** : niveau (E3.31) et densité (E3.311) sont dans `asl-tables.js`, mais la fiche ne dit pas de les tirer. Signalé « à saisir ».
+4. **Snow** : la DYO Snow Chart (E3.7) n'est pas tirée (impossible en 9/39 et 10/39 : Snow* vaut Overcast hors mars et novembre). Signalé « à saisir ».
+5. **Direction du vent** : le journal donne le numéro du dr (direction B.8). Le pion Wind Direction n'est pas posé par VASLweb : « à saisir ».
+6. **Changement de vent (B25.65)** et rafales (Gusty, E3.4) : ils se jouent à chaque RPh, avec le DR des Random Events. Ce n'est pas de la génération. À faire avec les Random Events.
+7. **H186** (Finlande, Leningrad-Murmansk) et F11 (Afrique du Nord) : sans objet pour la Pologne 1939. Non extraits.

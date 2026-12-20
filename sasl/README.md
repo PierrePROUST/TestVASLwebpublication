@@ -111,7 +111,15 @@ ENEMY Allied Minor polonais, en 9/39 ou 10/39. Le joueur choisit la posture
    hexes, sur les boards posés. Ne sont pas appliqués, et sont signalés
    dans « À saisir » : 4.12 à 4.14, la Location OG derrière un mur ou une
    haie, les étages des bâtiments (seul le sol compte), la NOTE 4.1e.
-7. **Résumé** dans le panneau.
+7. **Météo, EC, vent** (tables de l'eASLRB, `js/donnees/asl-tables.js`, en
+   attendant S12.3) :
+   - météo E3 (DR, colonne de la saison du mois), puis EC B25.5 (dr + drm du
+     mois), avant l'OB ;
+   - Fog/Mist : dr E3.3 et EC Moist d'office ;
+   - un EC Snow ou Mud sans la météo correspondante n'active pas ses règles
+     (seul le DRM EC) ;
+   - force du vent B25.63 (dr) et direction B25.64 (dr) à la fin.
+8. **Résumé** dans le panneau.
 
 Chaque jet passe par les dés de VASLweb, avec les catégories de `SASLDice`
 de VASL. Chaque décision est écrite au chat (`* SASL #n …`), donc au

@@ -517,6 +517,10 @@ function _saslAfficher(w){
         + (r.ob.mode === 'achat' ? `) : ${r.ob.depense} BPV, ${r.ob.equivalent} Équivalent squads</i><br>leaders <i>à saisir (H1.8)</i>`
                                  : `, au lieu de l'achat S15.1)</i><br>leaders ${r.ob.leaders.map(_esc).join(', ')}`)
         + '<br>' + r.ob.unites.map(u => `${u.n} × ${_esc(u.unite)}`).join(', ')],
+      ['Météo et EC', !r.meteo ? v(undefined) : _esc(r.meteo.meteo + (r.meteo.brume ? ` (${r.meteo.brume})` : ''))
+        + ` ; EC ${_esc(r.meteo.ec)} (DRM ${r.meteo.ecDrm > 0 ? '+' : ''}${r.meteo.ecDrm})`
+        + (r.meteo.ecActif === false ? ' <i>— règles non actives, seul le DRM</i>' : '') + ' <i>(E3, B25.5 ; S12.3 à venir)</i>'],
+      ['Vent', !r.vent ? v(undefined) : _esc(r.vent.force) + (r.vent.direction ? `, vers la direction ${r.vent.direction} (B.8)` : '')],
       ['VPO', r.vpo ? _esc(JSON.stringify(r.vpo)) : 'aucun'],
       ['S?', !r.suspects ? v(undefined) : `méthode ${_esc(r.suspects.method)}, au moins ${r.suspects.minimum}`
         + (r.placementsS && r.placementsS.length
