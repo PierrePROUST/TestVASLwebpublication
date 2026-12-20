@@ -629,6 +629,48 @@ function _appliquerSuivis(p, T, S, suivis){
   }
 }
 
+// ── Escouades dont le pion VASL n'a qu'une qualité, mais que l'ELR fait
+// déchoir. L'Allied Minor 4-5-8 AE (et sa HS 2-4-8 AE) se traite comme
+// une Elite (A25.9) : ELR → 4-5-7 1sq (2-3-7 1hs). Son pion n'a qu'une
+// image par couche : il est remplacé par le 4-5-8 E générique, qui reçoit
+// son état (demi-escouade, brisé, dissimulation…), puis la touche.
+const QUALITES_REMPLACEES = [
+  {image: /al\\*\/al458Sae\.svg/, gpid: '2130', touches: ['69:1000']},
+];
+// Définition {T, S, nom} du pion qui remplace celui-ci pour la touche k,
+// si la touche change ce pion-là (rien sur une unité brisée, comme le
+// pion générique).
+function qualiteRemplacee(te, k, p){
+  if(!k || !te || typeof _bdd === 'undefined' || !_bdd) return null;
+  const r = QUALITES_REMPLACEES.find(r => r.touches.includes(k) && r.image.test(te.type));
+  const x = r && _bdd.parGpid.get(r.gpid);
+  const def = x && developperDefinition(x.cmd);
+  if(!def) return null;
+  const T0 = decoderTraits(te.type), S0 = decoderTraits(te.etat), S = def.S.slice();
+  const couches = T => T.map((t, i) => /^emb2?;/.test(t) ? i : -1).filter(i => i >= 0);
+  const e0 = couches(T0), e1 = couches(def.T);
+  if(e0.length !== e1.length) return null;
+  _reprendreEtats(T0, S0, def.T, S);
+  // Couches de même rang : l'activation de l'ancienne, au niveau 1.
+  e1.forEach((j, n) => {
+    const v = String(S[j] || '1'), m = v.match(/^-?\d+([^]*)$/);
+    const actif = !String(S0[e0[n]] || '').trim().startsWith('-');
+    S[j] = (actif ? '1' : '-1') + (m ? m[1] : '');
+  });
+  const essai = S.slice(), nAtt = _globAttente.length, globs = {..._globales};
+  try {
+    const {cmds} = commandesDe(encoderTraits(def.T));
+    _passerTouche(p, def.T, essai, cmds, k);
+  } catch(e){ return null; }
+  finally {
+    _globAttente.length = nAtt;
+    for(const g of Object.keys(_globales)) if(!(g in globs)) delete _globales[g];
+    Object.assign(_globales, globs);
+  }
+  if(essai.every((v, i) => v === S[i])) return null;
+  return {T: def.T, S, nom: x.n};
+}
+
 // ── Envoie une touche à un pion. Les états changés sont réécrits et
 // consignés par un « D/ » ; les effets (poser, retirer, cloner,
 // déplacer) passent après, chacun avec ses propres commandes de log.
@@ -642,6 +684,14 @@ function executerTouche(p, touche, cmdDirecte, lot){
   if(refuser(p, k)) return false;
   const te = tePion(p);
   if(!te) return false;
+  const rq = qualiteRemplacee(te, k, p);
+  if(rq){
+    const nom = nomRapport(p);
+    const q = poserTraits(rq.T, rq.S, p.x, p.y, p, 2);
+    retirer(p, true);
+    rapport(`${nom} traitée comme Elite (${rq.nom})`);
+    return executerTouche(q, k);
+  }
   const S = decoderTraits(te.etat);
   const avant = S.join('\x00');
   const {cmds, suivis, T} = commandesDe(te.type);

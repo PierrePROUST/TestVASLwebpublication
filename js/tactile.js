@@ -348,11 +348,14 @@ function _iconeSmokeGrenade(adj, cote){
 function _apercuCommande(p, touche, monte){
   const te = tePion(p);
   if(!te) return null;
-  const S = decoderTraits(te.etat), avant = S.slice();
+  // Pion remplacé par un autre pour cette touche (AE des alliés mineurs).
+  const rq = qualiteRemplacee(te, touche, p);
+  const type = rq ? encoderTraits(rq.T) : te.type;
+  const S = rq ? rq.S.slice() : decoderTraits(te.etat), avant = rq ? null : S.slice();
   // Les propriétés globales qu'elle toucherait sont rétablies ensuite.
   const globs = typeof _globales === 'object' ? {..._globales} : null, nAtt = _globAttente.length;
   try {
-    const {cmds, T} = commandesDe(te.type);
+    const {cmds, T} = commandesDe(type);
     _passerTouche(p, T, S, cmds, touche);
   } catch(e){ return null; }
   finally {
@@ -361,6 +364,7 @@ function _apercuCommande(p, touche, monte){
   }
   // Le pion relu dans son nouvel état : la face (SQ → HS, ELR) suit les
   // couches comme sur la carte.
+  if(rq) return lirePiece('+/0/' + type + '/' + encoderTraits(S));
   if(S.every((x, i) => x === avant[i])) return null;
   let tour = false;
   for(let i = 0; i < S.length && monte !== undefined; i++){
