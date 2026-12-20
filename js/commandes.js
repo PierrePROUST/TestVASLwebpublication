@@ -638,8 +638,8 @@ function _appliquerSuivis(p, T, S, suivis){
 // reçoit son état (demi-escouade, dissimulation…) puis la touche :
 // 4-5-8 AE allié mineur → 4-5-7 1sq, 6-2-8 AE russe → 5-2-7 1sq… Une AE
 // ainsi remplacée perd ses capacités, même si elle se durcit ensuite.
-// Les nations dont VASL n'a pas d'ELR sur les Elite (Allemands, SS,
-// Américains, Britanniques, Finlandais, Suédois) sont laissées telles.
+// Les SS, Finlandais et Suédois sont laissés tels. La 5-4-8 AE allemande
+// a déjà son ELR dans VASL (→ 4-4-7 2sq, comme la 5-4-8 E).
 const TOUCHE_ELR = '69:1000', TOUCHE_SQHS = '86:1000';
 const QUALITES_REMPLACEES = [
   {image: /al\\*\/al458Sae\.svg/, gpid: '2130'},   // Allied Minor 4-5-8 E
@@ -650,6 +650,9 @@ const QUALITES_REMPLACEES = [
   {image: /it\\*\/it447Sae\.svg/, gpid: '15558'},  // Italien 4-4-7 E
   {image: /hu\\*\/hu447Sae\.svg/, gpid: '3924'},   // Hongrois 4-4-7 E
   {image: /ax\\*\/ax447Sae\.svg/, gpid: '11491'},  // Axis Minor 4-4-7 E
+  {image: /ge\\*\/ge838Sae\.svg/, gpid: '2363'},   // Allemand 4-6-8 E → 4-6-7
+  {image: /am\\*\/am747Sae\.svg/, gpid: '782'},    // Américain 6-6-7 E → 6-6-6
+  {image: /br\\*\/br648Sae\.svg/, gpid: '1075'},   // Britannique 4-5-8 E → 4-5-7
 ];
 const _regleQualite = type => QUALITES_REMPLACEES.find(r => r.image.test(type));
 // Définition {T, S, nom} du pion qui remplace celui-ci pour la touche k,
