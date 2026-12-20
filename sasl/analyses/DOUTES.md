@@ -154,11 +154,10 @@ Ce qui est fait : par board, A6d → nombre de chits ; tirage des chits ; dr + 2
 **Tranché par Pierre (20/12/2026)** : le Concealment Terrain est le terrain écrit **en rouge** dans le Terrain Chart (`js/donnees/terrain-chart-b.js`, transcrit de sa capture). La correspondance avec les terrains de VASL est dans `SASL_CONCEALMENT` (`sasl/donnees/sasl-tables.js`).
 
 À confirmer :
-1. **Correspondance VASL → chart** :
-   - Pine Woods (B13.8) compte comme Woods ;
-   - Mudflats est exclu, car seul « Marsh » est en rouge ;
-   - Dense Orchard (FB) et Lumberyard ne sont pas dans le chart : exclus ;
-   - Orchard et Grain comptent quelle que soit la saison (aucune SSR de saison n'est appliquée).
+1. **Correspondance VASL → chart** — **tranché par Pierre (20/12/2026)** :
+   - Pine Woods (B13.8) compte comme Woods ; Mudflats est exclu (seul « Marsh » est en rouge) ; Dense Orchard (FB) et Lumberyard, absents du chart, sont exclus ;
+   - le **verger** compte en toute saison ;
+   - le **Grain** n'est du Concealment Terrain qu'**en saison** : mois marqué « G » dans le terrain de saison de B25.5 (Scenario Aid Card, `ASL_TABLES.B25_5.saison` : juin à septembre). Il compte donc en 9/39, pas en 10/39. Le journal dit « Grain en saison » ou « hors saison ».
    Les terrains rouges qui sont des pions (Pillbox, Rail Cars, Wrecked Rail Cars, PFZ Vineyard) ne sont pas sur les boards.
 2. **Terrain d'un hex** : seul compte le terrain du centre de l'hex (données LOS de VASL), et seule la **Location au sol** : les étages d'un bâtiment ne reçoivent pas de S?.
 3. **Rayon** : il se mesure sur toute la carte, d'un board à l'autre (portée de VASL). Les demi-hexes de deux boards voisins forment une seule Location.

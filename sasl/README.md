@@ -97,6 +97,8 @@ ENEMY Allied Minor polonais, en 9/39 ou 10/39. Le joueur choisit la posture
      placement hex, au plus 2 par Location ;
    - le Concealment Terrain est le terrain écrit en rouge dans le Terrain
      Chart du Chapter B (`js/donnees/terrain-chart-b.js`, choix de Pierre).
+     Le Grain ne compte qu'en saison (B25.5 : juin à septembre), le verger
+     en toute saison ;
      Le terrain de chaque hex vient des données LOS de VASL ;
    - la portée est celle de VASL (`LosMap.range`). Elle se mesure sur la
      carte entière, boards placés et retournés selon la mission ;

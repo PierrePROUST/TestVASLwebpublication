@@ -457,6 +457,23 @@ essai('S? 4.1e : un S? par Location de Concealment Terrain dans le rayon, au plu
   assert.ok(g.resume.S.every(x => x.n >= 1 && x.n <= 2));
   assert.ok(g.resume.aSaisir.some(x => /4\.12 \(A9e\) non appliqué/.test(x)), 'board 49 bâti (v)');
 });
+essai('S? : Grain compte seulement en saison (B25.5 : juin à septembre) ; le verger en toute saison', () => {
+  const des = B40_49 + ' 5 6 6 1 4 6' + SQ2 + SQ;
+  const grain = g => g.journal.find(x => x.etape === 'S? : Grain');
+  const g9 = gen({posture: 'offense', date: '9/39'}, des, null), g10 = gen({posture: 'offense', date: '10/39'}, des, null);
+  assert.strictEqual(grain(g9).resultat, 'en saison');
+  assert.strictEqual(grain(g10).resultat, 'hors saison');
+  const premier = g => g.journal.find(x => x.etape === 'S? : total').resultat;
+  assert.strictEqual(premier(g9), '12 S? en 11 Location(s)');
+  assert.strictEqual(premier(g10), '6 S? en 6 Location(s)');
+  // Q6 sur le board 40 : en 9/39, des S? sur du Grain ; en 10/39, aucun.
+  const {SASL_TERRAIN: TR} = require('../donnees/sasl-terrain.js');
+  const grains = TR['40'].cachettes.Grain.split(' ');
+  const q6 = g => g.journal.find(x => x.etape === 'Board 40 S? : Q6, rayon 3').effet.split(' ').map(h => h.slice(2));
+  assert.ok(q6(g9).some(h => grains.includes(h)));
+  assert.ok(!q6(g10).some(h => grains.includes(h)));
+  assert.ok(q6(g10).some(h => TR['40'].cachettes.Orchard.split(' ').includes(h)), 'verger en octobre');
+});
 essai('S? : Concealment Terrain = les terrains en rouge du chart B ; terrain des boards lu dans VASL', () => {
   const {SASL_CONCEALMENT: C} = require('../donnees/sasl-tables.js');
   const B = require('../../js/donnees/terrain-chart-b.js');

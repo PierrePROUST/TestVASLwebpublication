@@ -20,6 +20,7 @@ const _CAMPS = typeof SASL_CAMPS_VASL !== 'undefined' ? SASL_CAMPS_VASL : requir
 // Boards de VASL (boards/v5boardVersions.xml, js/donnees/boards-vasl.js).
 const _BOARDS = () => typeof BOARDS_VASL !== 'undefined' ? BOARDS_VASL : require('../../js/donnees/boards-vasl.js');
 const _M = typeof SASL_MISSIONS !== 'undefined' ? SASL_MISSIONS : require('../donnees/sasl-tables.js').SASL_MISSIONS;
+const _T_CONC = () => typeof SASL_CONCEALMENT !== 'undefined' ? SASL_CONCEALMENT : require('../donnees/sasl-tables.js').SASL_CONCEALMENT;
 const _PR = typeof SASL_PONTS_RIVIERE !== 'undefined' ? SASL_PONTS_RIVIERE : require('../donnees/sasl-tables.js').SASL_PONTS_RIVIERE;
 // Cours d'eau et ponts d'un hex des boards, lus dans les données LOS de
 // VASL (sasl/donnees/sasl-terrain.js, généré par sasl/outils/sasl-terrain.js).
@@ -30,6 +31,8 @@ const _OBREF = () => typeof OB_REF !== 'undefined' ? OB_REF
   : typeof require === 'function' ? require('../../js/donnees/ob-reference.js') : null;
 // BPV des MMC et allotissement des SW du Chapter H (js/donnees/dyo-infanterie.js, données ASL de VASLweb).
 const _DYO = typeof DYO_INFANTERIE !== 'undefined' ? DYO_INFANTERIE : require('../../js/donnees/dyo-infanterie.js');
+// Tables ASL (js/donnees/asl-tables.js) : terrain de saison du mois (B25.5).
+const _ASL = () => typeof ASL_TABLES !== 'undefined' ? ASL_TABLES : require('../../js/donnees/asl-tables.js');
 // Grille et portée de VASL (js/los-moteur.js).
 const _LOSMAP = () => typeof LosMap !== 'undefined' ? LosMap : require('../../js/los-moteur.js').LosMap;
 const _TERRAIN = () => typeof SASL_TERRAIN !== 'undefined' ? SASL_TERRAIN : require('../donnees/sasl-terrain.js').SASL_TERRAIN;
@@ -479,6 +482,9 @@ function tirerSuspects(mis, des, J, R){
     return;
   }
   const geo = _geoSuspects(R);
+  for(const [t, oui] of Object.entries(geo.saison || {}))
+    J.ajouter({etape: `S? : ${t}`, regle: 'S4.1e, B25.5', table: 'terrain de saison du mois (Scenario Aid Card)', resultat: oui ? 'en saison' : 'hors saison',
+      effet: oui ? 'Concealment Terrain' : 'pas de S? (Concealment Terrain en saison seulement)'});
   for(let essai = 1; ; essai++){
     const placements = _tirage41e(des, J, R);
     R.placementsS = placements;
@@ -589,15 +595,21 @@ function _geoSuspects(R){
     }
   }
   const LM = _LOSMAP(), portee = (a, b) => LM.range(_hexGrille(...a), _hexGrille(...b), g0.config);
+  // Terrain de saison (B25.5) : Grain compte seulement en saison.
+  const C = _T_CONC(), codes = (_ASL().B25_5.saison[mois(R.date) % 12 || 12] || '').split(' ');
+  const saison = {};
+  for(const [t, code] of Object.entries(C.saison || {})) saison[t] = codes.includes(code);
   const lieux = new Map();
-  for(const b of R.boards) for(const [terrain, hexes] of Object.entries(TR[b.nom].cachettes || {}))
+  for(const b of R.boards) for(const [terrain, hexes] of Object.entries(TR[b.nom].cachettes || {})){
+    if(saison[terrain] === false) continue;
     for(const hex of hexes.split(' ')){
       const p = globale(b.nom, hex), cle = p.join(',');
       if(lieux.has(cle)) continue;
       const fbe = Math.min(...horsCarte.map(h => portee(p, h)));
       lieux.set(cle, {board: b.nom, hex, terrain, p, fbe});
     }
-  return {lieux, globale, portee};
+  }
+  return {lieux, globale, portee, saison};
 }
 // Un S? par Location éligible dans le rayon de chaque placement hex, au
 // plus 2 par Location ; rien à 3 hexes ou moins d'un hex hors carte entier

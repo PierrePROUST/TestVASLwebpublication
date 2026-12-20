@@ -206,7 +206,7 @@ const SASL_MISSIONS = {
 // VASL). Les terrains rouges qui sont des pions (Pillbox, Rail Cars,
 // Wrecked Rail Cars, PFZ Vineyard) ne sont pas dans les données des boards.
 // Mudflats (VASL) va sur la ligne « Marsh [Mudflat] », mais seul « Marsh »
-// est en rouge : exclu.
+// est en rouge : exclu. Grain : seulement en saison (saison ci-dessous).
 const SASL_CONCEALMENT = {
   source: 'Terrain Chart B (eASLRB v3.15), noms en rouge ; décision de Pierre du 20/12/2026',
   lignes: {
@@ -225,7 +225,12 @@ const SASL_CONCEALMENT = {
     'ETO:Rubble': 'Rubble',
     'ETO:Debris': 'Debris'
   },
-  exclusVASL: ['Mudflats']
+  exclusVASL: ['Mudflats'],
+  // Concealment Terrain seulement en saison (Pierre, 20/12/2026) : la
+  // lettre du terrain de saison du mois (B25.5, Scenario Aid Card :
+  // ASL_TABLES.B25_5.saison, « G » = Grain, de juin à septembre).
+  // Le verger compte en toute saison (Pierre).
+  saison: {Grain: 'G'}
 };
 
 if(typeof module === 'object' && module.exports) module.exports = {SASL_TABLES, SASL_MISSIONS, SASL_ROSTER, SASL_CAMPS_VASL, SASL_PONTS_RIVIERE, SASL_CONCEALMENT};
