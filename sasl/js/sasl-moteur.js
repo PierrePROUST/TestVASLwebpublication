@@ -28,8 +28,8 @@ const _PR = typeof SASL_PONTS_RIVIERE !== 'undefined' ? SASL_PONTS_RIVIERE : req
 const _OB = typeof SASL_OB !== 'undefined' ? SASL_OB : require('../donnees/sasl-ob.js');
 const _OBREF = () => typeof OB_REF !== 'undefined' ? OB_REF
   : typeof require === 'function' ? require('../../js/donnees/ob-reference.js') : null;
-// BPV des MMC et allotissement des SW du Chapter H (sasl/donnees/dyo-infanterie.js).
-const _DYO = typeof DYO_INFANTERIE !== 'undefined' ? DYO_INFANTERIE : require('../donnees/dyo-infanterie.js');
+// BPV des MMC et allotissement des SW du Chapter H (js/donnees/dyo-infanterie.js, données ASL de VASLweb).
+const _DYO = typeof DYO_INFANTERIE !== 'undefined' ? DYO_INFANTERIE : require('../../js/donnees/dyo-infanterie.js');
 const _TERRAIN = () => typeof SASL_TERRAIN !== 'undefined' ? SASL_TERRAIN : require('../donnees/sasl-terrain.js').SASL_TERRAIN;
 
 // « le3 », « ge11 », « 6-8 », « 4 » → [min, max].

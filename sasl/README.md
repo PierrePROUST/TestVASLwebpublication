@@ -28,7 +28,9 @@ Dans un seul sens : SASL se sert de VASLweb, jamais l'inverse.
   - pions : `chargerModulesOb` (`ob-reference.js`, `ob-horscarte.js`),
     `slotPalette`, `developperDefinition`, `poserTraits`, `executerTouche`,
     `_empriseBoards`, `nouvellePartie` ;
-  - données : `BOARDS_VASL` (`js/donnees/boards-vasl.js`) ; le générateur
+  - données : `BOARDS_VASL` (`js/donnees/boards-vasl.js`), `DYO_INFANTERIE`
+    (`js/donnees/dyo-infanterie.js` : BPV des MMC, SW Allotment H1.83,
+    équivalence H1.74, Chapter H) ; le générateur
     `sasl/outils/sasl-terrain.js` lit le terrain par le moteur LOS de
     VASLweb (`js/los-moteur.js`).
 
@@ -125,7 +127,6 @@ sont dans `sasl/analyses/` (`DOUTES.md`).
 | `sasl/js/sasl-moteur.js` | Génération (fonctions pures), export, relecture d'un journal, dés imposés |
 | `sasl/js/sasl.js` | Bouton, panneau, dés de VASLweb, chat |
 | `sasl/outils/test-sasl.js` | Essais sous Node à dés imposés (`node sasl/outils/test-sasl.js`, avec ceux de l'indépendance de l'ajout) |
-| `sasl/donnees/dyo-infanterie.js` | BPV des MMC (National Capabilities Chart), SW Allotment H1.83, équivalence H1.74 |
 | `sasl/donnees/sasl-ob.js` | OB SASL du Chapitre S : compagnies 18.5, leaders 17.81/18.3, remplacements |
 | `sasl/donnees/sasl-terrain.js` | Cours d'eau et ponts d'un hex des boards de A9, lus dans les données LOS de VASL (généré) |
 | `sasl/outils/sasl-terrain.js` | Génère `sasl/donnees/sasl-terrain.js` (Playwright, VASLweb servi en local) |

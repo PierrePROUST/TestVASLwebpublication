@@ -8,7 +8,6 @@ const SASL_FICHIERS = [
   'sasl/donnees/sasl-tables.js',
   'sasl/donnees/sasl-terrain.js',
   'sasl/donnees/sasl-ob.js',
-  'sasl/donnees/dyo-infanterie.js',
   'sasl/js/sasl-moteur.js',
   'sasl/js/sasl.js'
 ];

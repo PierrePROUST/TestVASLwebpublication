@@ -1,5 +1,6 @@
 // ═══════════════════════════════════════════════════════════════
-// ACHAT D'INFANTERIE DYO (Chapter H) — données pour l'OB SASL (S15.1)
+// ACHAT D'INFANTERIE DYO (Chapter H) — données ASL de VASLweb ; l'ajout SASL
+// s'en sert pour l'achat de son OB (S15.1)
 // Sources, dans le dépôt :
 // - docs/regles_achat_infanterie_DYO_H1.md : BPV des MMC (A./G. National
 //   Capabilities Chart, eASLRB p. 109), règles H1.1-.29, H1.74 ;

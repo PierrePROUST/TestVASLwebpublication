@@ -122,7 +122,7 @@ Pierre a choisi la **compagnie S18.5** (`sasl/donnees/sasl-ob.js`) comme OB FRIE
 1. **Majority Squad Type (17.81)** : le 4-6-7 compte comme un squad de 1st Line allemand (aucun drm) — **confirmé par Pierre** (`_PREMIERE_LIGNE` dans le moteur).
 2. ~~« Relancer si le leader n'est pas dans le stock de pions »~~ — **tranché par Pierre : à ignorer**. Cette relance sert quand le joueur n'a pas assez de pions physiques ; dans VASL, on ne relance jamais. Un leader que VASL n'aurait pas est signalé à la pose (« pions VASL introuvables »).
 3. **Pions sur la carte** — **tranché par Pierre** : toutes les SW vont dans une seule pile à part, posée après les piles d'unités. Les leaders gardent une pile par type.
-4. **15.1 — fait** avec `docs/regles_achat_infanterie_DYO_H1.md` (BPV des MMC, H1.2-.29, venu de main). Les données sont dans `sasl/donnees/dyo-infanterie.js`.
+4. **15.1 — fait** avec `docs/regles_achat_infanterie_DYO_H1.md` (BPV des MMC, H1.2-.29, venu de main). Les données sont dans `js/donnees/dyo-infanterie.js`.
    - Le panneau propose l'**achat de 130 BPV** (par défaut) ou la **compagnie S18.5**.
    - Le coût est BPV × nombre. Les limites sont vérifiées : au plus 26 par type (H1.11), au plus 1 HS par type (H1.212), au plus 130 BPV.
    - Les **Équivalent squads** suivent H1.74 : élite × 4/3 FRD, conscrit × 2/3 FRU, HS non comptés.
