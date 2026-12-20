@@ -35,7 +35,9 @@ function slotPalette(gpid, image){
       const k = l.images.findIndex(s => s.replace(/^.*\//, '').replace(/\.(svg|gif|png)$/i, '') === image);
       if(k < 0) continue;
       const v = String(S[l.i] || '');
+      const avant = Math.abs(parseInt(v, 10)) || 1;
       S[l.i] = /^-?\d+/.test(v) ? v.replace(/^-?\d+/, String(k + 1)) : String(k + 1);
+      alignerCouchesLiees(def.T, S, l.i, avant);
       break;
     }
   }
