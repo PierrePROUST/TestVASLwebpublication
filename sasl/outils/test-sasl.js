@@ -70,10 +70,10 @@ essai('Mission 2, bornes : ENEMY SAN DR 2 → 7, DR 9 → 4 ; Boobytrap dr 1 →
   assert.strictEqual(r.enemyRE, '4/5'); assert.strictEqual(r.friendlyRE, '4/5'); assert.strictEqual(r.boobytrap, 'C');
 });
 
-essai('A7 Off. DR 7 puis dr 5 → The Fortress (6), non transcrite', () => {
+essai('A7 Off. DR 7 puis dr 5 → The Fortress (6), transcrite', () => {
   const g = gen({posture: 'offense'}, '3+4 5');
   assert.strictEqual(g.resume.mission, 6);
-  assert.strictEqual(g.resume.transcrite, false);
+  assert.strictEqual(g.resume.transcrite, true);
   assert.strictEqual(g.journal[0].resultat, '1-3 Pursuit / 4-6 The Fortress');
   assert.strictEqual(g.journal[1].table, 'A7 [4-6]');
   assert.strictEqual(g.journal[1].effet, 'Mission 6');
@@ -154,10 +154,10 @@ essai('dés au hasard : 200 générations sans erreur', () => {
 
 essai('suivi : chaque ligne émise avant le jet suivant', () => {
   const ordre = [];
-  const file = S.desImposes(S.lireDesImposes('3+4 5'), null, (t, c, v) => ordre.push('jet ' + v.join(',')));
-  S.genererMission({posture: 'offense'}, file, e => ordre.push('ligne ' + e.n));
+  const file = S.desImposes(S.lireDesImposes('3+4 5'), suiteFixe(), (t, c, v) => ordre.push('jet ' + v.join(',')));
+  const g = S.genererMission({posture: 'offense'}, file, e => ordre.push('ligne ' + e.n));
   assert.deepStrictEqual(ordre.slice(0, 4), ['jet 3,4', 'ligne 1', 'jet 5', 'ligne 2']);
-  assert.strictEqual(ordre.filter(x => x.startsWith('ligne')).length, 6);
+  assert.strictEqual(ordre.filter(x => x.startsWith('ligne')).length, g.journal.length);
 });
 
 essai('Campaign Game Roster : Attitude, AC#, RE# des deux camps, S? Allied Minors en case ENEMY', () => {
@@ -388,7 +388,7 @@ essai('OB → pions VASL (ob-reference.js : buildFile de VASL)', () => {
   assert.deepStrictEqual(p['leader 9-2'], [1, '2431', 'geL92']);
   assert.deepStrictEqual(piles.filter(x => x.sw).map(x => x.libelle), ['HMG', 'MMG', 'LMG', '50mm MTR', 'ATR']);
 });
-essai('Journal : générateur 7 (météo, EC, vent)', () => assert.strictEqual(S.GENERATEUR, 7));
+essai('Journal : générateur 8 (les 21 missions)', () => assert.strictEqual(S.GENERATEUR, 8));
 
 // ── S15.1 : achat de 130 BPV (Chapter H).
 essai('Achat : BPV (National Capabilities Chart) et limites H1.11 / H1.212', () => {
@@ -571,4 +571,107 @@ essai('Ajout : le cœur de VASLweb (js/, css/) ne nomme pas SASL', () => {
   }
 });
 
+// ── Les 21 missions (Missions p.1 à p.21).
+const {SASL_MISSIONS: MIS} = require('../donnees/sasl-tables.js');
+essai('Missions : les 21 sont transcrites, chaque table couvre tous les jets', () => {
+  assert.deepStrictEqual(Object.keys(MIS).map(Number), Array.from({length: 21}, (_, i) => i + 1));
+  for(const [m, mi] of Object.entries(MIS)){
+    assert.strictEqual(mi.id, +m);
+    const nom = x => x.toLowerCase().replace(/[^a-z ]/g, '');
+    assert.strictEqual(nom(mi.name), nom(T.MISSIONS[m]), `nom ${m}`);
+    assert.strictEqual(mi.source, `Missions p.${m}`);
+    assert.ok(['Hold', 'Advance'].includes(mi.attitude), `attitude ${m}`);
+    for(const [cle, t] of Object.entries(mi.tables)){
+      const [a, b] = t.die === 'DR' ? [2, 12] : [1, 6];
+      for(let v = a; v <= b; v++) assert.ok(S.ligne(t.rows, v), `Mission ${m} ${cle} : ${t.die} ${v}`);
+    }
+    for(const cle of ['enemySAN', 'friendlySAN', 'enemyAC', 'enemyRE', 'friendlyRE'])
+      assert.ok(mi.tables[cle], `Mission ${m} : ${cle}`);
+    const mb = mi.mapboards;
+    const specs = mb.tablesParBoard || [mb.table];
+    assert.strictEqual(specs.length === 1 && !mb.tablesParBoard ? 1 : specs.length, mb.tablesParBoard ? mb.initialCount : 1);
+    for(const c of mb.configurations) assert.strictEqual(mb.plans[c].length, mb.initialCount, `plan ${m} ${c}`);
+  }
+});
+essai('Missions : chacune se génère jusqu\'au bout (dés fixes, Offense)', () => {
+  for(const m of Object.keys(MIS)){
+    const g = gen({posture: 'offense', missionImposee: +m}, '');
+    assert.strictEqual(g.resume.transcrite, true);
+    assert.strictEqual(g.resume.boards.length, MIS[m].mapboards.initialCount, `Mission ${m}`);
+    assert.ok(S.boardsPourBoardSwapper(g.resume).boards.length, `Mission ${m}`);
+  }
+});
+essai('Missions : RE Numbers imprimée une fois → un dr par camp sur la même table', () => {
+  // Mission 1 : SAN DR 2+2, 3+3 ; AC dr 2 ; RE dr 1 (ENEMY) puis dr 5 (FRIENDLY).
+  const r = gen({posture: 'offense', missionImposee: 1}, '2+2 3+3 2 1 5').resume;
+  assert.strictEqual(r.enemySAN, 6); assert.strictEqual(r.friendlySAN, 3); assert.strictEqual(r.enemyAC, 3);
+  assert.strictEqual(r.enemyRE, '5/6'); assert.strictEqual(r.friendlyRE, '3/4');
+  assert.strictEqual(r.boobytrap, null);  // pas de table : pas de piège
+});
+essai('Mission 6 : A8b à l\'ouest, colonne City à l\'est, moitié en jeu, Fortress', () => {
+  // Paramètres (4 jets), puis A8b DR 3+3 → Village, A9 DR 2+2 → v12, dr 1 ;
+  // City sans A8 : A9 DR 4+4 → c21, dr 2 ; moitié dr 5 → sud.
+  const g = gen({posture: 'offense', missionImposee: 6}, '2+2 2+2 1 1 1 3+3 2+2 1 4+4 2 5');
+  const R = g.resume;
+  assert.deepStrictEqual(R.boards.map(b => [b.colonne, b.nom]), [['Village', '12'], ['City', '21']]);
+  assert.strictEqual(g.journal.find(e => e.etape === 'Board 1 colonne').table, 'A8b [≥6]');
+  assert.strictEqual(g.journal.find(e => e.etape === 'Board 2 colonne').effet, 'colonne City de A9 imposée, sans A8');
+  assert.strictEqual(R.moitie, 'sud');
+  assert.deepStrictEqual(R.fortress, {board: '21', hexes: ['G7', 'Z6']});
+});
+essai('Mission 5 : DRM −1 à chaque DR de A9, trois boards en rangée', () => {
+  const g = gen({posture: 'offense', missionImposee: 5}, '');
+  const a9 = g.journal.filter(e => /^Board \d numéro$/.test(e.etape));
+  assert.ok(a9.length >= 3 && a9.every(e => e.drm === -1 && e.final === e.bruts[0] + e.bruts[1] - 1));
+  const bs = S.boardsPourBoardSwapper(g.resume);
+  // Nord à gauche : l'ouest (FBE) en bas, le 1er board sur la rangée du bas.
+  assert.deepStrictEqual(bs.boards.map(b => [b.col, b.row]), [[0, 2], [0, 1], [0, 0]]);
+});
+essai('Mission 7 : un board City, numéro vers l\'est sur dr ≤ 3', () => {
+  const g = gen({posture: 'offense', missionImposee: 7}, '2+2 2+2 1 1 1 1 4+4 2');
+  assert.strictEqual(g.resume.boards[0].nom, '21');
+  assert.strictEqual(g.resume.boards[0].alignement, 'est');
+  assert.deepStrictEqual(S.boardsPourBoardSwapper(g.resume).boards.map(b => b.reversed), [true]);
+});
+essai('Mission 8 : sous-table de A8 tirée au dr (6 relancé), la même pour les deux boards', () => {
+  const g = gen({posture: 'offense', missionImposee: 8}, '2+2 2+2 1 1 1 6 3');
+  const t = g.journal.filter(e => e.etape === 'Sous-table A8');
+  assert.deepStrictEqual(t.map(e => [e.final, !!e.relance]), [[6, true], [3, false]]);
+  assert.ok(g.journal.filter(e => /^Board \d colonne$/.test(e.etape)).every(e => /^A8c /.test(e.table)));
+});
+essai('Mission 9 : dr ≤ 2 → board ouest sur A8b', () => {
+  const g = gen({posture: 'offense', missionImposee: 9}, '2+2 2+2 1 1 1 2');
+  assert.match(g.journal.find(e => e.etape === 'Board 1 colonne').table, /^A8b /);
+  assert.match(g.journal.find(e => e.etape === 'Board 2 colonne').table, /^A8e /);
+});
+essai('Mission 13 : board de rivière au dr, pont de la MSR 2 (rangée et type), A8e −1 à l\'est', () => {
+  // Paramètres (5 jets), dr 6 → board 40, alignement dr 1, puis board est.
+  const g = gen({posture: 'offense', missionImposee: 13}, '2+2 2+2 1 1 1 6 1');
+  assert.strictEqual(g.resume.boards[0].nom, '40');
+  const E = g.resume.eau.find(x => x.board === '40');
+  assert.strictEqual(E.riviere.ponts.length, 1);
+  assert.strictEqual(E.riviere.ponts[0].type, 'Two-lane stone');
+  assert.ok(['I', 'Q'].includes(E.riviere.ponts[0].rangee));
+  assert.ok(!g.journal.some(e => /^A9a/.test(e.table)));
+  assert.strictEqual(g.journal.find(e => e.etape === 'Board 2 numéro').drm, -1);
+});
+essai('Missions 17 et 18 : rivière sans pont (13.6 NA)', () => {
+  for(const m of [17, 18]){
+    const g = gen({posture: 'offense', missionImposee: m}, '2+2 2+2 1 1 1 3');
+    assert.strictEqual(g.resume.boards[0].nom, '08');
+    assert.deepStrictEqual(g.resume.eau.find(x => x.board === '08').riviere.ponts, []);
+    assert.strictEqual(g.journal.find(e => e.etape === 'Board 08 ponts de rivière').resultat, 'aucun pont');
+  }
+});
+essai('Mission 16 : un board « w » est relancé', () => {
+  // Configuration dr 1 (A), A8d DR 7 → Rural, A9 DR 6 → w32 relancé, DR 2 → 37.
+  const g = gen({posture: 'offense', missionImposee: 16}, '2+2 2+2 1 1 1 1 3+4 3+3 1+1');
+  const e = g.journal.find(x => x.relance && /exclu/.test(x.effet));
+  assert.ok(e, 'relance « w »');
+  assert.strictEqual(g.resume.boards[0].nom, '37');
+});
+essai('Missions sans placement 4.1e : texte de la mission dans « à saisir »', () => {
+  const g = gen({posture: 'offense', missionImposee: 9}, '');
+  assert.ok(g.resume.aSaisir.some(x => /^S\? : placement non automatisé \(reserve\) — Réserve hors carte/.test(x)));
+});
 console.log(`${n} essais réussis`);

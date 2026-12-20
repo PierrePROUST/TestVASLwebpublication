@@ -142,15 +142,27 @@ seulement). VASLweb lit cette extension (`js/extensions.js`) : sa carte
 contrôles d'activation, et ses tables forment l'onglet « SASL Charts » de
 la QRDC. L'ancienne extension SASLDice n'est pas lue : VASL l'a intégrée.
 
-Seule la Mission 2 (Pockets) est transcrite ; une autre mission s'arrête à
-son nom, avec « à saisir ». Sa disposition des boards (configurations A et
-B) reste à transcrire : en attendant, les boards sont posés en rangée. VPO,
-S? et OB sont les étapes suivantes. Les documents de travail, les doutes et les choix à confirmer
-sont dans `sasl/analyses/` (`DOUTES.md`).
+Les 21 missions sont transcrites (Missions p.1 à p.21, relues sur les
+images des pages). Pour chacune, le générateur tire :
+- les paramètres (SAN, AC#, RE#, Boobytrap) ;
+- les boards, selon la mission : sous-table de A8 imposée, tirée ou par
+  board, colonne de A9 imposée, board de rivière, DRM de A8/A9, board
+  ouest sur une autre table, boards « w » exclus ;
+- les ponts : celui de la MSR de la Mission 13, ou aucun pont (Missions
+  17 et 18).
+Il donne aussi la moitié en jeu et la Fortress de la Mission 6, et la
+disposition à l'écran.
+
+Les S? ne sont placés que pour la méthode 4.1e (Mission 2). Les autres
+méthodes (4.1a-d, réserve hors carte, Human Wave, colonne…) vont dans
+« À saisir », avec le texte de la mission. VPO, VP, MSR et fin sont
+montrés dans le résumé comme du texte. Les conventions où le livret ne
+chiffre pas un dr sont dans `DOUTES.md`. Les documents de travail, les
+doutes et les choix à confirmer sont dans `sasl/analyses/` (`DOUTES.md`).
 
 | Fichier | Rôle |
 |---|---|
-| `sasl/donnees/sasl-tables.js` | Tables A6, A7, A8, A9, A9e, ELR et Mission 2, saisies comme données |
+| `sasl/donnees/sasl-tables.js` | Tables A6, A7, A8, A9, A9e, ELR et les 21 missions, saisies comme données |
 | `sasl/js/sasl-moteur.js` | Génération (fonctions pures), export, relecture d'un journal, dés imposés |
 | `sasl/js/sasl.js` | Bouton, panneau, dés de VASLweb, chat |
 | `sasl/outils/test-sasl.js` | Essais sous Node à dés imposés (`node sasl/outils/test-sasl.js`, avec ceux de l'indépendance de l'ajout) |

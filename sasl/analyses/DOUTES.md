@@ -186,3 +186,23 @@ Ordre de la génération :
 5. **Direction du vent** : le journal donne le numéro du dr (direction B.8). Le pion Wind Direction n'est pas posé par VASLweb : « à saisir ».
 6. **Changement de vent (B25.65)** et rafales (Gusty, E3.4) : ils se jouent à chaque RPh, avec le DR des Random Events. Ce n'est pas de la génération. À faire avec les Random Events.
 7. **H186** (Finlande, Leningrad-Murmansk) et F11 (Afrique du Nord) : sans objet pour la Pologne 1939. Non extraits.
+
+## Les 21 missions — transcrites le 20/12/2026 depuis « 03_SASL_Missions.pdf »
+Chaque mission est relue sur l'image de sa page (Missions p.1 à p.21), comme la Mission 2. Le PDF est un scan sans texte. Les tables (SAN, AC#, RE#, Boobytrap), l'Attitude, les boards, les VPO, les S?, la séquence, la fin, les VP et les MSR sont dans `sasl/donnees/sasl-tables.js`. Les VP, MSR, VPO, S? et la fin sont du texte, montré dans le résumé. Le moteur tire les paramètres et les boards de toutes les missions. Il ne place les S? que pour la méthode 4.1e (Mission 2). Les autres méthodes sont données « à saisir », avec le texte de la mission.
+
+Choix de lecture à confirmer :
+1. **Table imprimée une seule fois pour les deux camps** : « RE Numbers » (Missions 1, 3, 6, 8, 9, 10, 14, 19) et « Enemy/Friendly SAN » (Mission 8). VASLweb fait **un jet par camp** sur la même table (marquée `commun`). Faut-il plutôt un seul jet, qui donne la même valeur aux deux camps ?
+2. **Configurations A/B** (Missions 4, 16, 20, 21) : même convention que pour la Mission 2, dr 1-3 → A, 4-6 → B. Le livret ne chiffre pas ce dr.
+3. **Mission 8, « A8* »** : la sous-table de A8 est « déterminée par Random dr ». Le livret ne dit pas quel dr donne quelle table. Convention de VASLweb : dr 1 A8a, 2 A8b, 3 A8c, 4 A8d, 5 A8e, et 6 relancé. Elle est dite au journal.
+4. **Missions 13, 17, 18 : board de rivière** « 7, 8 ou 40 » tiré par un Random dr. Convention : dr 1-2 → 7, 3-4 → 8, 5-6 → 40.
+5. **Missions 20 et 21, « (a −1 DRM applies) »** après « a separate DR for each {A8e} » : lu comme un DRM −1 au DR de **A8e**. Ce pourrait être le DR de A9, comme dans les autres missions ; à confirmer.
+6. **Mission 18** : « a −1 DRM applies to the subsequent {A9} DR » est appliqué aux deux boards de l'est.
+7. **Mission 12** : l'Attitude est imprimée « Advance {A2b} » ({A2b} est la table Hold) : gardée Advance. Ordre des boards d'ouest en est : Farmland, Village (centre), Farmland. Le nord du schéma est « ? » (le FBE se fixe en jeu, MSR 6). VASLweb met le nord à gauche comme ailleurs.
+8. **Mission 11** : la sous-table (A8c, A8d ou A8e) est au choix du joueur pour chaque board. VASLweb prend A8c et le signale « à saisir ». Faut-il un choix dans le panneau ?
+9. **Mission 3** : le bas de la page est mal scanné (une bande décalée). La fin de « Mapboard Activation » et les MSR 1-3 sont lus au mieux. À relire sur le papier.
+10. **Disposition à l'écran** : une mission à une seule configuration (boards debout côte à côte sur le schéma) a le nord à gauche et le FBE en bas, comme la configuration A de la Mission 2. La Mission 7 (un board couché) a le nord en haut et le FBE à gauche.
+11. **Mission 6** : la Fortress dépend de la moitié en jeu (dr ≤ 3 nord, ≥ 4 sud). Le journal donne les deux hexes du board de l'est. Le joueur prend celui de la moitié en jeu (« à saisir »).
+12. **Mission 13** : le pont de la MSR 2 remplace A9a/A9b sur le board de rivière. Il est Two-lane stone. Sur le board 40, les rangées I et Q ont un overlay VASL. Les rangées AA et Y (boards 7 et 8) se posent à la main. Missions 17 et 18 : S13.6 NA, aucun pont, rivière Deep d'office.
+13. **Mission 16** : un board « w » est relancé comme un board absent de VASL (même journal).
+14. Le **générateur passe à la version 8**. Un journal de la Mission 2 se rejoue à l'identique. Un journal d'une autre mission, écrit par une version antérieure, n'a pas les mêmes jets.
+15. **Boobytrap Level** : seules les Missions 2, 4 et 7 en ont une table. Sans table, VASLweb compte « aucun piège ». Faut-il plutôt tirer sur la table d'une autre mission ?

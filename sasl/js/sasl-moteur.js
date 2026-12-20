@@ -138,8 +138,11 @@ function parametresMission(mis, p, des, J, R){
   for(const [cle, nom, cat, txt] of PARAMS){
     const t = mis.tables && mis.tables[cle];
     if(!t){
-      J.ajouter({etape: nom, regle: '12.32', table: `Mission ${mis.id}`, resultat: 'table absente de la mission', effet: 'à vérifier'});
-      R[cle] = undefined;
+      // Pas de table Boobytrap Level dans la mission : pas de piège.
+      const bt = cle === 'boobytrap';
+      J.ajouter({etape: nom, regle: '12.32', table: `Mission ${mis.id}`, resultat: bt ? 'aucun' : 'table absente de la mission',
+        effet: bt ? 'pas de table Boobytrap Level dans la mission' : 'à vérifier'});
+      R[cle] = bt ? null : undefined;
       continue;
     }
     const j = _jet(des, t.die, cat);
@@ -214,7 +217,7 @@ function _generer(p, des, J){
       resultat: 'mission non transcrite', effet: 'à saisir depuis le livret (sasl/donnees/sasl-tables.js)'});
     R.aSaisir.push(`Mission ${m} (${R.nom}) : section MISSION TABLES non transcrite`);
   } else {
-    R.attitude = mis.attitude;
+    R.attitude = mis.attitude; R.attitudeNote = mis.attitudeNote; R.note = mis.note;
     parametresMission(mis, p, des, J, R);
     R.mapboards = mis.mapboards; R.vpo = mis.vpo; R.suspects = mis.suspects; R.sequence = mis.sequence;
     R.end = mis.end; R.vp = mis.vp; R.msr = mis.msr; R.source = mis.source;
@@ -362,6 +365,28 @@ function tirerEau(des, J, R, terrain){
     if(t.ponts.length) R.aSaisir.push(`Board ${b.nom} : ponts d'un hex sur le Road Network intacts d'office (13.2311), à vérifier`);
     // 13.6 : board de rivière.
     if(!estRiv) continue;
+    const mbR = R.mapboards || {};
+    if(mbR.riviere === 'sans pont'){
+      E.riviere = {ponts: []};
+      J.ajouter({etape: `Board ${b.nom} ponts de rivière`, regle: '13.6 (mission)', table: '—', resultat: 'aucun pont',
+        effet: `Mission ${R.mission} : S13.6 NA, rivière Deep d'office`});
+      continue;
+    }
+    if(mbR.pontMission){
+      // Mission 13, MSR 2 : un seul pont de plusieurs hexes, de type imposé,
+      // dans la rangée que donne un dr selon le board.
+      const pm = mbR.pontMission;
+      const j = _jet(des, 'dr', 'Other');
+      const l = ligne(pm.table, j.final);
+      const r = l.valeur[b.nom];
+      const vasl = (_PR[b.nom] || {})[r] || null;
+      E.riviere = {ponts: [{rangee: r, type: pm.type, vasl}]};
+      J.ajouter({etape: `Board ${b.nom} pont de rivière`, regle: 'MSR 2 (mission)', table: `Mission ${R.mission} [${_plage(l.cle)}]`, de: 'dr', cat: 'Other',
+        bruts: j.bruts, final: j.final, resultat: `rangée ${r}, ${pm.type}` + (vasl ? ` ${vasl.hexes}` : ''),
+        effet: vasl ? 'A9a/A9b remplacés par la MSR 2' : `aucun overlay VASL de pont en rangée ${r} : à poser à la main`});
+      if(!vasl) R.aSaisir.push(`Board ${b.nom} : pont de rivière rangée ${r} (${pm.type}, MSR 2) à poser à la main`);
+      continue;
+    }
     const ja = _jet(des, 'dr', 'Other');
     const la = ligne(_T.A9a.lignes, ja.final);
     const rangees = la.cle === 'ge5' ? [] : la.valeur.split(' et ').map(x => x.endsWith('*') ? _T.A9a.etoile[String(+b.nom)] : x);
@@ -547,8 +572,8 @@ function tirerSuspects(mis, des, J, R){
   const su = mis.suspects;
   R.placementsS = [];
   if(su.method !== '4.1e'){
-    J.ajouter({etape: 'S? placement', regle: `S4.1 (${su.method})`, table: '—', resultat: 'méthode non transcrite', effet: 'à saisir'});
-    R.aSaisir.push(`S? : placement ${su.method} non transcrit`);
+    J.ajouter({etape: 'S? placement', regle: `S4.1 (${su.method})`, table: '—', resultat: 'placement non automatisé', effet: 'à faire à la main'});
+    R.aSaisir.push(`S? : placement non automatisé (${su.method}) — ${su.texte || 'voir la mission'}`);
     return;
   }
   const geo = _geoSuspects(R);
@@ -747,6 +772,16 @@ function nomBoardVASL(numero){
 const _ALIGN = {nord: 'numéro vers le nord', sud: 'numéro vers le sud', est: 'numéro vers l\'est', ouest: 'numéro vers l\'ouest'};
 const _OPPOSE = {nord: 'sud', sud: 'nord', est: 'ouest', ouest: 'est'};
 
+// Le tirage du board i (1…n, d'ouest en est) : sous-table de A8, colonne
+// de A9 imposée ou board de rivière au dr, et leurs drm.
+function _specBoard(mb, i, ctx){
+  let s = mb.tablesParBoard ? mb.tablesParBoard[i - 1] : ctx.table;
+  s = Object.assign({}, typeof s === 'string' ? {table: s} : s);
+  if(s.table && i === 1 && ctx.ouest) s.table = ctx.ouest;
+  if(s.drmA9 === undefined) s.drmA9 = mb.drmA9 || 0;
+  s.drmA8 = (s.drmA8 || mb.drmA8 || 0) + (i === 1 && mb.drmA8Ouest ? mb.drmA8Ouest : 0);
+  return s;
+}
 function tirerBoards(mis, des, J, R, dispo){
   const mb = mis.mapboards;
   const enJeu = new Set();
@@ -767,22 +802,71 @@ function tirerBoards(mis, des, J, R, dispo){
       R.aSaisir.push(`Mission ${mis.id} : dr de la configuration (${mb.configurations.join('/')}) et place des boards`);
     }
   }
-  const sousA8 = _T.A8[mb.table];
-  if(!sousA8) throw new Error(`table ${mb.table} absente`);
+  // Sous-table de A8 commune à tous les boards : tirée au dr (Mission 8)
+  // ou au choix du joueur (Mission 11 : la première par défaut).
+  const ctx = {table: mb.table};
+  if(mb.tableDr){
+    const conv = mb.tableDrConvention ? `convention VASLweb : ${mb.tableDr.map(([k, t]) => `${k} ${t}`).join(' / ')}, sinon relancé (le livret ne le dit pas)` : '';
+    for(let essai = 0; !ctx.tableTiree; essai++){
+      if(essai >= 50) throw new Error(`Mission ${mis.id} : sous-table de A8, trop de relances`);
+      const j = _jet(des, 'dr', 'Other');
+      const l = ligne(mb.tableDr, j.final);
+      const e = J.ajouter({etape: 'Sous-table A8', regle: 'S13 (mission)', table: `Mission ${mis.id}` + (l ? ` [${_plage(l.cle)}]` : ''), de: 'dr', cat: 'Other',
+        bruts: j.bruts, final: j.final, resultat: l ? `${l.valeur} pour tous les boards` : 'aucune', effet: conv});
+      if(!l){ e.effet = 'relance ; ' + conv; e.relance = true; continue; }
+      ctx.table = ctx.tableTiree = l.valeur;
+    }
+  }
+  if(mb.choixJoueur){
+    ctx.table = mb.choixJoueur[0];
+    J.ajouter({etape: 'Sous-table A8', regle: 'S13 (mission)', table: `Mission ${mis.id}`, resultat: `${ctx.table} pour chaque board`,
+      effet: `au choix du joueur (${mb.choixJoueur.join('/')}) : VASLweb prend ${ctx.table}`});
+    R.aSaisir.push(`Mission ${mis.id} : sous-table de A8 au choix du joueur (${mb.choixJoueur.join('/')}) pour chaque board — ${ctx.table} prise par défaut`);
+  }
+  // Board ouest tiré sur une autre table sur un dr (Missions 9 et 14).
+  if(mb.ouestA8b){
+    const j = _jet(des, 'dr', 'Other');
+    const oui = !!ligne([[mb.ouestA8b.dr, true]], j.final);
+    if(oui) ctx.ouest = mb.ouestA8b.table;
+    J.ajouter({etape: 'Board ouest : table', regle: 'S13 (mission)', table: `Mission ${mis.id} [${_plage(mb.ouestA8b.dr)}]`, de: 'dr', cat: 'Other',
+      bruts: j.bruts, final: j.final, resultat: oui ? mb.ouestA8b.table : (mb.table || ctx.table),
+      effet: `board le plus à l'ouest sur ${mb.ouestA8b.table} si dr ${_plage(mb.ouestA8b.dr)}`});
+  }
+  const exclus = mb.exclureTypes || [];
   for(let i = 1; i <= mb.initialCount; i++){
-    // 2. A8 : la colonne de terrain.
-    const j8 = _jet(des, 'DR', 'Other');
-    const l8 = ligne(sousA8, j8.final);
-    const col = l8.valeur;
-    J.ajouter({etape: `Board ${i} colonne`, regle: '13.21', table: `${mb.table} [${_plage(l8.cle)}]`, de: 'DR', cat: 'Other',
-      bruts: j8.bruts, final: j8.final, resultat: col});
-    // 3. A9 : le board ; 13.22, relancé s'il manque à VASL ou s'il est déjà en jeu.
-    let b = null;
+    const sp = _specBoard(mb, i, ctx);
+    let col = null, b = null;
+    if(sp.boardDr){
+      // Board de rivière tiré au dr (Missions 13, 17, 18).
+      const j = _jet(des, 'dr', 'Other');
+      const l = ligne(sp.boardDr, j.final);
+      const nom = nomBoardVASL(l.valeur);
+      J.ajouter({etape: `Board ${i} (rivière)`, regle: 'S13 (mission)', table: `Mission ${mis.id} [${_plage(l.cle)}]`, de: 'dr', cat: 'Other',
+        bruts: j.bruts, final: j.final, resultat: `board ${nom}`,
+        effet: sp.boardDrConvention ? `convention VASLweb : ${sp.boardDr.map(([k, x]) => `${k} ${x}`).join(' / ')} (le livret dit « 7, 8 ou 40 » sans chiffrer le dr)` : ''});
+      if(!dispo.includes(nom)) throw new Error(`board ${nom} absent de VASL`);
+      b = {rang: i, colonne: 'rivière', numero: l.valeur, nom};
+    } else if(sp.colonne){
+      col = sp.colonne;
+      J.ajouter({etape: `Board ${i} colonne`, regle: 'S13 (mission)', table: `Mission ${mis.id}`, resultat: col, effet: `colonne ${col} de A9 imposée, sans A8`});
+    } else {
+      // 2. A8 : la colonne de terrain.
+      const sousA8 = _T.A8[sp.table];
+      if(!sousA8) throw new Error(`table ${sp.table} absente`);
+      const j8 = _jet(des, 'DR', 'Other', sp.drmA8);
+      const l8 = ligne(sousA8, j8.final);
+      if(!l8) throw new Error(`${sp.table} : aucune ligne pour ${j8.final}`);
+      col = l8.valeur;
+      J.ajouter({etape: `Board ${i} colonne`, regle: '13.21', table: `${sp.table} [${_plage(l8.cle)}]`, de: 'DR', cat: 'Other',
+        bruts: j8.bruts, drm: sp.drmA8, drmOrigine: sp.drmA8 ? `Mission ${mis.id}` : '', final: j8.final, resultat: col});
+    }
+    // 3. A9 : le board ; 13.22, relancé s'il manque à VASL ou s'il est déjà en jeu
+    // (et, selon la mission, s'il est d'un type exclu).
     for(let essai = 0; essai < 50 && !b; essai++){
-      const j9 = _jet(des, 'DR', 'Other');
+      const j9 = _jet(des, 'DR', 'Other', sp.drmA9);
       let cell = _T.A9[col][Math.min(12, Math.max(1, j9.final))];
       const e = J.ajouter({etape: `Board ${i} numéro`, regle: '13.22', table: `A9 ${col}`, de: 'DR', cat: 'Other',
-        bruts: j9.bruts, final: j9.final});
+        bruts: j9.bruts, drm: sp.drmA9, drmOrigine: sp.drmA9 ? `Mission ${mis.id}` : '', final: j9.final});
       if(Array.isArray(cell)){
         e.resultat = cell.map(([k, x]) => `${k} ${x}`).join(' / ');
         e.effet = '→ jet suivant';
@@ -794,6 +878,7 @@ function tirerBoards(mis, des, J, R, dispo){
       } else e.resultat = cell;
       const nom = nomBoardVASL(cell);
       const fin = J.lignes[J.lignes.length - 1];
+      if(exclus.includes(_typeBoard(cell))){ fin.effet = `relance : board « ${_typeBoard(cell)} » exclu (Mission ${mis.id})`; fin.relance = true; continue; }
       if(!dispo.includes(nom)){ fin.effet = `relance : board ${nom} absent de VASL (13.22)`; fin.relance = true; continue; }
       if(enJeu.has(nom)){ fin.effet = `relance : board ${nom} déjà en jeu (13.22, 13.3)`; fin.relance = true; continue; }
       fin.effet = `board ${nom}`;
@@ -820,6 +905,25 @@ function tirerBoards(mis, des, J, R, dispo){
       bruts: ja.bruts, final: ja.final, resultat: res, effet: b.alignement === null ? 'selon la configuration' : ''});
     b.alignementTexte = res;
     R.boards.push(b);
+  }
+  // Moitié de la carte en jeu (Mission 6), après l'alignement.
+  if(mb.moitie){
+    const j = _jet(des, 'dr', 'Other');
+    const l = ligne(mb.moitie, j.final);
+    R.moitie = l.valeur;
+    J.ajouter({etape: 'Moitié en jeu', regle: 'S13 (mission)', table: `Mission ${mis.id} [${_plage(l.cle)}]`, de: 'dr', cat: 'Other',
+      bruts: j.bruts, final: j.final, resultat: `moitié ${l.valeur}`, effet: 'rangée Q exclue'});
+    R.aSaisir.push(`Mission ${mis.id} : seule la moitié ${l.valeur} de la carte est en jeu (rangée Q exclue) — à marquer à la main`);
+  }
+  // « Fortress » (Mission 6) : le VPO du board le plus à l'est.
+  if(mis.fortress){
+    const est = R.boards[R.boards.length - 1];
+    const f = mis.fortress[String(+est.nom)];
+    R.fortress = f ? {board: est.nom, hexes: f} : null;
+    J.ajouter({etape: 'Fortress', regle: '14 (mission)', table: `Mission ${mis.id}`, resultat: f ? `board ${est.nom} : ${f.join(' ou ')}` : `board ${est.nom} absent du tableau`,
+      effet: f ? 'celui de la moitié en jeu' : 'à saisir'});
+    R.aSaisir.push(f ? `Mission ${mis.id} : Fortress en ${est.nom}${f[0]} ou ${est.nom}${f[1]} — celui de la moitié en jeu`
+      : `Mission ${mis.id} : board ${est.nom} absent du tableau des Fortress`);
   }
 }
 
@@ -937,7 +1041,7 @@ const _cellules = e => [e.n, e.etape, e.regle, e.table, e.de, e.cat, e.bruts.joi
 // Version du générateur : à augmenter quand les jets changent (tables,
 // ordre, étapes). 1 : A7 et paramètres ; 2 : + configuration, boards et
 // alignement (étape 2). Un journal sans « generateur= » est de la version 1.
-const GENERATEUR = 7;   // 3 : ponts et cours d'eau (13.4-13.6) ; 4 : OB FRIENDLY ; 5 : S? 4.1e (A6d, chits, A6f) ; 6 : S? posés, total ≥ 15 ou tout refaire ; 7 : météo, EC, vent
+const GENERATEUR = 8;   // 3 : ponts et cours d'eau (13.4-13.6) ; 4 : OB FRIENDLY ; 5 : S? 4.1e (A6d, chits, A6f) ; 6 : S? posés, total ≥ 15 ou tout refaire ; 7 : météo, EC, vent ; 8 : les 21 missions
 const _entete = p => `# SASL v1 ; generateur=${GENERATEUR} ; friendly=${p.friendly} ; enemy=${p.enemy} ; date=${p.date} ; posture=${p.postureDemandee || p.posture}`
   + (p.missionImposee ? ` ; mission=${p.missionImposee}` : '')
   + (p.ob ? ` ; ob=${p.ob.mode}${p.ob.mode === 'achat' ? ':' + (p.ob.achat || []).filter(x => x.n > 0).map(x => `${x.unite}*${x.n}`).join(',') : ''}` : '');
