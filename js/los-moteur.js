@@ -3528,3 +3528,6 @@ async function construireCarteLOS(boards, terrainsXML, archiveDe, opts = {}){
   m.boards = boards;
   return m;
 }
+
+// Sous Node (essais) : la grille et la portée de VASL.
+if(typeof module === 'object' && module.exports) module.exports = {LosMap};

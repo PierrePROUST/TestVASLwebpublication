@@ -28,7 +28,9 @@ Dans un seul sens : SASL se sert de VASLweb, jamais l'inverse.
   - pions : `chargerModulesOb` (`ob-reference.js`, `ob-horscarte.js`),
     `slotPalette`, `developperDefinition`, `poserTraits`, `executerTouche`,
     `_empriseBoards`, `nouvellePartie` ;
-  - données : `BOARDS_VASL` (`js/donnees/boards-vasl.js`), `DYO_INFANTERIE`
+  - données : `TERRAIN_CHART_B` (`js/donnees/terrain-chart-b.js`, essais), `LosMap.range`
+    (`js/los-moteur.js`), `_hexParNomLOS`, `centreHexLOS`, `carteLOS`,
+    `BOARDS_VASL` (`js/donnees/boards-vasl.js`), `DYO_INFANTERIE`
     (`js/donnees/dyo-infanterie.js` : BPV des MMC, SW Allotment H1.83,
     équivalence H1.74, Chapter H) ; le générateur
     `sasl/outils/sasl-terrain.js` lit le terrain par le moteur LOS de
@@ -90,8 +92,23 @@ ENEMY Allied Minor polonais, en 9/39 ou 10/39. Le joueur choisit la posture
      de VASL ; au journal, un chit se note par sa lettre et se rejoue ;
    - par chit, un dr + 2 donne la coordonnée, donc le « placement hex » ;
    - un dr A6f donne le rayon.
-   Les S? eux-mêmes (un par Location de Concealment Terrain éligible dans
-   le rayon, 4.11-4.14, au moins 15) restent à placer à la main.
+   Puis les S? :
+   - un S? par Location de Concealment Terrain dans le rayon de chaque
+     placement hex, au plus 2 par Location ;
+   - le Concealment Terrain est le terrain écrit en rouge dans le Terrain
+     Chart du Chapter B (`js/donnees/terrain-chart-b.js`, choix de Pierre).
+     Le terrain de chaque hex vient des données LOS de VASL ;
+   - la portée est celle de VASL (`LosMap.range`). Elle se mesure sur la
+     carte entière, boards placés et retournés selon la mission ;
+   - rien à 3 hexes ou moins d'un hex hors carte entier le long du FBE
+     (4.11) ;
+   - moins de 15 S? : tout le placement est refait (A6d, chits, dr). Le
+     journal garde chaque essai.
+
+   « Poser les S? » pose les pions Suspect de VASL (gpid 362) dans leurs
+   hexes, sur les boards posés. Ne sont pas appliqués, et sont signalés
+   dans « À saisir » : 4.12 à 4.14, la Location OG derrière un mur ou une
+   haie, les étages des bâtiments (seul le sol compte), la NOTE 4.1e.
 7. **Résumé** dans le panneau.
 
 Chaque jet passe par les dés de VASLweb, avec les catégories de `SASLDice`
@@ -128,7 +145,7 @@ sont dans `sasl/analyses/` (`DOUTES.md`).
 | `sasl/js/sasl.js` | Bouton, panneau, dés de VASLweb, chat |
 | `sasl/outils/test-sasl.js` | Essais sous Node à dés imposés (`node sasl/outils/test-sasl.js`, avec ceux de l'indépendance de l'ajout) |
 | `sasl/donnees/sasl-ob.js` | OB SASL du Chapitre S : compagnies 18.5, leaders 17.81/18.3, remplacements |
-| `sasl/donnees/sasl-terrain.js` | Cours d'eau et ponts d'un hex des boards de A9, lus dans les données LOS de VASL (généré) |
+| `sasl/donnees/sasl-terrain.js` | Boards de A9, lus dans les données LOS de VASL (généré) : cours d'eau, ponts d'un hex, grille, hexes de Concealment Terrain |
 | `sasl/outils/sasl-terrain.js` | Génère `sasl/donnees/sasl-terrain.js` (Playwright, VASLweb servi en local) |
 | `sasl/fichiers.js` | Liste des fichiers de l'ajout (VASLweb.html, sw.js) |
 | `sasl/css/sasl.css` | Styles du panneau |

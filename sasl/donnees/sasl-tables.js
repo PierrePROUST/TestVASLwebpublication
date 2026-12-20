@@ -198,4 +198,34 @@ const SASL_MISSIONS = {
     source: 'Missions p.2'}
 };
 
-if(typeof module === 'object' && module.exports) module.exports = {SASL_TABLES, SASL_MISSIONS, SASL_ROSTER, SASL_CAMPS_VASL, SASL_PONTS_RIVIERE};
+// ── Concealment Terrain (S4.1e) : les terrains écrits en rouge dans le
+// Terrain Chart du Chapter B (js/donnees/terrain-chart-b.js) — décision de
+// Pierre, 20/12/2026. Ligne du chart de mouvement de VASLweb (_LIGNE_TEC,
+// js/mf.js : terrain VASL → ligne) → nom de la ligne rouge du chart B.
+// Sur la carte, seul compte le terrain du centre de l'hex (données LOS de
+// VASL). Les terrains rouges qui sont des pions (Pillbox, Rail Cars,
+// Wrecked Rail Cars, PFZ Vineyard) ne sont pas dans les données des boards.
+// Mudflats (VASL) va sur la ligne « Marsh [Mudflat] », mais seul « Marsh »
+// est en rouge : exclu.
+const SASL_CONCEALMENT = {
+  source: 'Terrain Chart B (eASLRB v3.15), noms en rouge ; décision de Pierre du 20/12/2026',
+  lignes: {
+    'ETO:Brush (½)': 'Brush',
+    'ETO:Vineyard': 'Vineyard',
+    'ETO:Woods': 'Woods',
+    'ETO:Woods-Pine': 'Woods',
+    'ETO:Woods-Light': 'Light Woods',
+    'ETO:Orchard': 'Orchard',
+    'ETO:Cactus Patch*': 'Cactus Patch*',
+    'ETO:Olive Grove*': 'Olive Grove*',
+    'ETO:Grain (½)': 'Grain',
+    'ETO:Marsh [Mudflat] (½)': 'Marsh [Mudflat]',
+    'ETO:Building-Wooden': 'Wooden Building',
+    'ETO:Building-Stone': 'Stone Building',
+    'ETO:Rubble': 'Rubble',
+    'ETO:Debris': 'Debris'
+  },
+  exclusVASL: ['Mudflats']
+};
+
+if(typeof module === 'object' && module.exports) module.exports = {SASL_TABLES, SASL_MISSIONS, SASL_ROSTER, SASL_CAMPS_VASL, SASL_PONTS_RIVIERE, SASL_CONCEALMENT};

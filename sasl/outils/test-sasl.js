@@ -9,10 +9,11 @@ let n = 0;
 const essai = (nom, f) => { f(); n++; console.log('ok', nom); };
 // Après les dés imposés, une suite fixe (les boards de l'étape 3 quand
 // l'essai ne les impose pas) : toujours la même, sans hasard.
-const suiteFixe = () => { let a = 0, b = 0; return {DR: () => { a++; return [1 + a % 6, 1 + (a * 5 + 2) % 6]; }, dr: () => [1 + b++ % 6],
-                                               chit: (c, r) => r[0]}; };
-// Dés des S? (4.1e) pour deux boards : A6d dr 4 → 1 chit, la lettre, dr+2, A6f.
-const SQ = ' 4 A 1 1 4 A 1 1';
+const suiteFixe = () => { let a = 0, b = 0, k = 0; return {DR: () => { a++; return [1 + a % 6, 1 + (a * 5 + 2) % 6]; }, dr: () => [1 + b++ % 6],
+                                               chit: (c, r) => r[(k++ * 11) % r.length]}; };
+// Dés des S? (4.1e) pour deux boards : A6d dr 4 → 1 chit, la lettre, dr+2,
+// A6f dr 1 → rayon 3 ; 17 S? sur 40 et 49 comme sur 08 et 40 (≥ 15).
+const SQ = ' 4 CC 1 1 4 A 1 1';
 const gen = (p, des, secours = suiteFixe()) => S.genererMission(p, S.desImposes(S.lireDesImposes(des), secours));
 const genStrict = (p, des) => S.genererMission(p, S.desImposes(S.lireDesImposes(des), null));
 const etapes = g => g.journal.map(e => e.etape);
@@ -383,7 +384,7 @@ essai('OB → pions VASL (ob-reference.js : buildFile de VASL)', () => {
   assert.deepStrictEqual(p['leader 9-2'], [1, '2431', 'geL92']);
   assert.deepStrictEqual(piles.filter(x => x.sw).map(x => x.libelle), ['HMG', 'MMG', 'LMG', '50mm MTR', 'ATR']);
 });
-essai('Journal : générateur 5 (S? 4.1e)', () => assert.strictEqual(S.GENERATEUR, 5));
+essai('Journal : générateur 6 (S? posés)', () => assert.strictEqual(S.GENERATEUR, 6));
 
 // ── S15.1 : achat de 130 BPV (Chapter H).
 essai('Achat : BPV (National Capabilities Chart) et limites H1.11 / H1.212', () => {
@@ -428,17 +429,44 @@ essai('Achat : l\'en-tête du journal garde l\'achat ; le rejeu refait le même 
 
 
 // ── S? : placement 4.1e (Mission 2).
-const SQ2 = ' 3 Q S 4 1 2 5 6 G 3 2';   // bd40 : 2 chits Q, S ; bd49 : 1 chit G
+// bd40 : 2 chits Q, S ; bd49 : 1 chit G → 12 S? (< 15), tout refaire ; puis SQ → 17 S?.
+const SQ2 = ' 3 Q S 4 1 2 5 6 G 3 2';
 essai('S? 4.1e : A6d → nombre de chits, chits sans remise, dr+2 → placement hex, A6f → rayon', () => {
-  const g = gen({posture: 'offense'}, B40_49 + ' 5 6 6 1 4 6' + SQ2, null);
-  assert.deepStrictEqual(g.resume.placementsS, [
-    {board: '40', hex: 'Q6', rayon: 3}, {board: '40', hex: 'S4', rayon: 2}, {board: '49', hex: 'G5', rayon: 2}]);
+  const g = gen({posture: 'offense'}, B40_49 + ' 5 6 6 1 4 6' + SQ2 + SQ, null);
   const e = g.journal.filter(x => x.regle === 'S4.1e');
-  assert.strictEqual(e.length, 3 + 2 + 2 * 3);
   assert.match(e[0].table, /^A6d \[/);
   assert.match(e[0].resultat, /2 Letter Chit/);
-  assert.deepStrictEqual(e.filter(x => x.de === 'chit').map(x => x.resultat), ['Q', 'S', 'G']);
-  assert.ok(g.resume.aSaisir.some(x => /S\? \(4\.1e\).*au moins 15/.test(x)));
+  assert.deepStrictEqual(e.filter(x => x.de === 'chit').map(x => x.resultat), ['Q', 'S', 'G', 'CC', 'A']);
+  assert.deepStrictEqual(e.filter(x => /coordonnée/.test(x.etape)).map(x => x.resultat),
+    ['placement hex 40Q6', 'placement hex 40S4', 'placement hex 49G5', 'placement hex 40CC3', 'placement hex 49A3']);
+});
+essai('S? 4.1e : un S? par Location de Concealment Terrain dans le rayon, au plus 2 ; 4.11 ; moins de 15 → tout refaire', () => {
+  const g = gen({posture: 'offense'}, B40_49 + ' 5 6 6 1 4 6' + SQ2 + SQ, null);
+  const t = g.journal.filter(x => x.etape === 'S? : total');
+  assert.deepStrictEqual(t.map(x => [x.resultat, !!x.relance]), [['12 S? en 11 Location(s)', true], ['17 S? en 17 Location(s)', false]]);
+  // Premier essai : R5 est dans le rayon de Q6 et de S4 → 2 S?.
+  const q6 = g.journal.find(x => x.etape === 'Board 40 S? : Q6, rayon 3');
+  assert.strictEqual(q6.effet, '40N7 40N5 40R5 40R6 40T6 40T7 40N6');
+  assert.strictEqual(g.journal.find(x => x.etape === 'Board 40 S? : S4, rayon 2').effet, '40R5');
+  // 4.11 : le board 40 touche le FBE (bas de l'écran, rangée 10) : rien
+  // en rangée 8 ou au-delà (3 hexes ou moins d'un hex hors carte entier).
+  assert.ok(!/40[A-Z]+(8|9|10)\b/.test(q6.effet));
+  assert.deepStrictEqual(g.resume.placementsS, [{board: '40', hex: 'CC3', rayon: 3}, {board: '49', hex: 'A3', rayon: 3}]);
+  assert.strictEqual(g.resume.totalS, 17);
+  assert.deepStrictEqual(g.resume.S.slice(0, 2), [{board: '40', hex: 'AA1', terrain: 'Marsh [Mudflat]', n: 1}, {board: '40', hex: 'DD3', terrain: 'Marsh [Mudflat]', n: 1}]);
+  assert.ok(g.resume.S.every(x => x.n >= 1 && x.n <= 2));
+  assert.ok(g.resume.aSaisir.some(x => /4\.12 \(A9e\) non appliqué/.test(x)), 'board 49 bâti (v)');
+});
+essai('S? : Concealment Terrain = les terrains en rouge du chart B ; terrain des boards lu dans VASL', () => {
+  const {SASL_CONCEALMENT: C} = require('../donnees/sasl-tables.js');
+  const B = require('../../js/donnees/terrain-chart-b.js');
+  for(const n of Object.values(C.lignes)) assert.ok(B.find(x => x.nom === n && x.rouge), n);
+  const {SASL_TERRAIN: TR} = require('../donnees/sasl-terrain.js');
+  for(const [b, x] of Object.entries(TR)){
+    assert.deepStrictEqual(x.grille, {config: 'HalfHexWidthLeftHexFullHeight', largeur: 33, hauteurs: [10, 11]}, b);
+    for(const k of Object.keys(x.cachettes)) assert.ok(Object.values(C.lignes).includes(k), `${b} ${k}`);
+  }
+  assert.ok(Object.values(TR['40'].cachettes).some(h => h.split(' ').includes('N7')));
 });
 essai('S? 4.1e : un chit déjà tiré sur le board est refusé', () => {
   assert.throws(() => gen({posture: 'offense'}, B40_49 + ' 5 6 6 1 4 6 3 Q Q', null), /Letter Chit Q : déjà tiré/);
@@ -448,12 +476,13 @@ essai('S? 4.1e : lettres A à GG (pion Letter Chit VASL), jeton illisible refus�
   assert.deepStrictEqual(S.lireDesImposes('Q 3 GG').map(x => x.type), ['chit', 'dr', 'chit']);
   assert.throws(() => S.lireDesImposes('HH'), /Letter Chit illisible/);
 });
-essai('S? 4.1e : rejeu du journal (chits compris) identique', () => {
-  const g = gen({posture: 'offense'}, B40_49 + ' 5 6 6 1 4 6' + SQ2, null);
+essai('S? 4.1e : rejeu du journal (chits et « tout refaire » compris) identique', () => {
+  const g = gen({posture: 'offense'}, B40_49 + ' 5 6 6 1 4 6' + SQ2 + SQ, null);
   for(const exp of [S.versTexte(g), S.versCSV(g)]){
     const j = S.lireJournal(exp);
     const g2 = S.genererMission(j.params, S.desImposes(j.des, null));
     assert.deepStrictEqual(g2.resume.placementsS, g.resume.placementsS);
+    assert.deepStrictEqual(g2.resume.S, g.resume.S);
     assert.deepStrictEqual(S.comparer(j.rangs, g2.journal), []);
   }
 });

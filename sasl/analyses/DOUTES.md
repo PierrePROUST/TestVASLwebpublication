@@ -148,15 +148,23 @@ Pierre a choisi la **compagnie S18.5** (`sasl/donnees/sasl-ob.js`) comme OB FRIE
 - **A10a / A10b** (VPO) : non transcrites.
 - **Missions sans sens en Pologne 1939** (Amphibious Assault, Beach Defense, Airlanding) : gardées telles quelles. Le livret ne les exclut pas.
 
-## Étape 5 : S? (4.1e, Mission 2) — à trancher
-Ce qui est fait : par board, A6d (dr) → nombre de chits ; tirage des chits ; dr + 2 → placement hex ; A6f (dr) → rayon. Le reste est « à saisir ».
-1. **Concealment Terrain** — réponse de Pierre : c'est le terrain **souligné** dans la liste du terrain (Terrain Chart). Le chart est transcrit dans `js/donnees/terrain-chart-b.js`, d'après sa capture de l'eASLRB du 20/12/2026. Il porte **deux marques** :
-   - **en rouge** : Brush, Vineyard, Woods, Orchard, Cactus Patch, Olive Grove, Grain, Marsh, Wooden/Stone Building, Rubble, Pillbox, Rail Cars, Wrecked Rail Cars, Stream-Woods/-Brush/-Orchard, Light Woods, PFZ Vineyard, Debris ;
-   - **souligné** : Woods, Wooden/Stone Building, [Trench], Pillbox, Stream-Woods, [Tower Location], Light Woods.
+## Étape 5 : S? (4.1e, Mission 2)
+Ce qui est fait : par board, A6d → nombre de chits ; tirage des chits ; dr + 2 → placement hex ; A6f → rayon. Puis un S? par Location de Concealment Terrain dans le rayon (au plus 2 par Location), sauf à 3 hexes ou moins d'un hex hors carte entier le long du FBE (4.11). Moins de 15 S? : tout le placement est refait. « Poser les S? » met les pions Suspect (gpid 362) sur la carte.
 
-   À trancher : laquelle des deux désigne le Concealment Terrain ? Indice dans le dépôt : TotR SSR 1.1 dit « Graveyard = Concealment Terrain », et TotR SSR 2.1 distingue « Entrenched/Concealment Terrain ». Graveyard n'est donc normalement pas du Concealment Terrain, et un retranchement non plus. Or le Trench est souligné mais pas rouge. Cela va dans le sens du **rouge** : le soulignement du chart papier serait rendu en rouge dans l'eASLRB, et le soulignement de l'eASLRB servirait à autre chose (des liens ?). Plusieurs cases sont cachées sur la capture (TEM de Stream-Orchard, Tower, Light Woods ; Debris).
-2. **Réserve de chits** : le tirage se fait sans remise **par board** (réserve A-GG remise à neuf sur chaque board). Faut-il plutôt une seule réserve pour toute la carte ? Le pion VASL (gpid 359) tire avec remise ; VASLweb tire parmi les lettres pas encore sorties.
-3. **NOTE 4.1e** (« si deux S? tombent sur le même chit, on refait le tirage ») : non appliquée ; le sens est à préciser (même lettre ? même placement hex ?).
-4. **4.11-4.14** (3 hexes du FBE, A9e sur les boards bâtis, bois sur dr impair, Crest) et **OG + mur/haie** : non appliqués ; règles à préciser avant de les coder.
-5. **Catégorie de dés** : les jets S? sont classés « Other », comme les autres jets de génération, et non « ENEMY Other ».
-6. **Minimum 15 / tout refaire** : non vérifiable tant que les S? ne sont pas comptés.
+**Tranché par Pierre (20/12/2026)** : le Concealment Terrain est le terrain écrit **en rouge** dans le Terrain Chart (`js/donnees/terrain-chart-b.js`, transcrit de sa capture). La correspondance avec les terrains de VASL est dans `SASL_CONCEALMENT` (`sasl/donnees/sasl-tables.js`).
+
+À confirmer :
+1. **Correspondance VASL → chart** :
+   - Pine Woods (B13.8) compte comme Woods ;
+   - Mudflats est exclu, car seul « Marsh » est en rouge ;
+   - Dense Orchard (FB) et Lumberyard ne sont pas dans le chart : exclus ;
+   - Orchard et Grain comptent quelle que soit la saison (aucune SSR de saison n'est appliquée).
+   Les terrains rouges qui sont des pions (Pillbox, Rail Cars, Wrecked Rail Cars, PFZ Vineyard) ne sont pas sur les boards.
+2. **Terrain d'un hex** : seul compte le terrain du centre de l'hex (données LOS de VASL), et seule la **Location au sol** : les étages d'un bâtiment ne reçoivent pas de S?.
+3. **Rayon** : il se mesure sur toute la carte, d'un board à l'autre (portée de VASL). Les demi-hexes de deux boards voisins forment une seule Location.
+4. **4.11** : « hex hors carte entier » est lu comme la rangée (ou la colonne) d'hexes juste au-delà du bord des boards qui touchent le FBE (au-delà des demi-hexes). Exemple : FBE au bas du board 40 → rien en rangée 8, 9, 10.
+5. **Tout refaire** : on refait A6d, les chits et les dr de tous les boards. Au-delà de 100 essais sous 15 S?, la génération s'arrête avec une erreur. Cette borne est un garde-fou de VASLweb, pas une règle.
+6. **Non appliqués** (signalés dans « À saisir ») : 4.12 (A9e sur les boards bâtis), 4.13 (board boisé), 4.14 (Crest), la Location OG comptée si une ligne depuis le FBE traverse un mur ou une haie, et la NOTE 4.1e (deux S? sur le même chit).
+7. **Réserve de chits** : la réserve A-GG est remise à neuf pour chaque board.
+8. **Catégorie de dés** : les jets S? sont en « Other ».
+9. **Pions** : le S? posé est le Suspect de base (gpid 362), sans nationalité ; c'est le S? de nationalité de la case ENEMY du Roster qui la donne.

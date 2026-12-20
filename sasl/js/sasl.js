@@ -101,7 +101,7 @@ function ouvrirSasl(){
         <details class="saslTest"><summary>Mode test</summary>
           <label>Mission imposée <select class="saslMission"><option value="">— (A7)</option>${missions}</select></label>
           <label>Dés imposés <input type="text" class="saslDes" placeholder="ex. 2+3 2+2 1+1 5 3 1 6" spellcheck="false"></label>
-          <div class="saslAide">DR : « a+b », dr : « d », dans l'ordre des jets ; ensuite, dés au hasard.
+          <div class="saslAide">DR : « a+b », dr : « d », Letter Chit : sa lettre (« Q », « GG »), dans l'ordre des jets ; ensuite, dés au hasard.
             Les dés imposés sont écrits au chat comme tels, jamais comme un jet du DiceBot.</div>
         </details>
       </fieldset>
@@ -113,6 +113,7 @@ function ouvrirSasl(){
         <button type="button" class="saslExpCsv">Exporter (CSV)</button>
         <button type="button" class="saslBoards" title="Ouvre le dialogue des boards (BoardSwapper) avec les boards tirés">Poser les boards…</button>
         <button type="button" class="saslOB" title="Pose les pions de l'OB FRIENDLY en piles hors carte, le long du FBE">Poser l'OB</button>
+        <button type="button" class="saslS" title="Pose les S? (pion Suspect de VASL) dans leurs Locations, sur les boards posés">Poser les S?</button>
         <button type="button" class="saslRejouer">Rejouer avec ces dés…</button>
         <button type="button" class="saslRecommencer">Recommencer</button>
         <input type="file" class="saslFichier" accept=".txt,.csv,text/plain,text/csv" hidden>
@@ -133,6 +134,7 @@ function ouvrirSasl(){
   q('.saslRejouer').addEventListener('click', () => q('.saslFichier').click());
   q('.saslBoards').addEventListener('click', () => _saslPoserBoards(w));
   q('.saslOB').addEventListener('click', () => _saslPoserOB(w));
+  q('.saslS').addEventListener('click', () => _saslPoserS(w));
   q('.saslFichier').addEventListener('change', async e => {
     const f = e.target.files[0];
     e.target.value = '';
@@ -428,6 +430,38 @@ async function _saslPoserOB(w){
   _saslEtat(w, `OB posé : ${poses} pions ${ou}.` + (manque.length ? ' Manque : ' + manque.join(', ') : ''));
 }
 
+// Les S? de la mission (4.1e) : n pions Suspect de base (gpid 362) dans
+// chaque Location, au centre de son hex sur la carte LOS des boards posés.
+async function _saslPoserS(w){
+  const g = _sasl.derniere;
+  if(!g || !g.resume.S) return;
+  if(_net){ chatLog('⚠️ SASL : pas pendant une partie à distance.'); return; }
+  const noms = g.resume.boards.map(b => b.nom);
+  if(!_source || !_losBoards || noms.some(n => !_losBoards.some(b => b.name === n))){
+    _saslEtat(w, 'Poser d\'abord les boards de la mission (« Poser les boards… », puis Ok).'); return;
+  }
+  try { await chargerBDD(); } catch(e){}
+  const slot = slotPalette(ICONE_SASL.gpid);
+  const def = slot && developperDefinition(slot.cmd);
+  if(!def){ _saslEtat(w, 'Pion Suspect (gpid 362) introuvable dans la palette.'); return; }
+  const {map: m} = await carteLOS();
+  if(!m){ _saslEtat(w, 'Carte LOS indisponible : les S? ne peuvent pas être posés.'); return; }
+  let poses = 0;
+  const absents = [];
+  for(const L of g.resume.S){
+    const h = _hexParNomLOS(m, L.board + L.hex);
+    if(!h){ absents.push(L.board + L.hex); continue; }
+    const c = centreHexLOS(h), pos = positionDepot(c.x, c.y);
+    for(let i = 0; i < L.n; i++){
+      executerTouche(poserTraits(def.T, def.S, pos.x, pos.y, null, 0), TOUCHE_MOUVEMENT);
+      poses++;
+    }
+  }
+  rapport(`SASL — S? (4.1e) : ${poses} S? posés en ${g.resume.S.length - absents.length} Locations`);
+  if(absents.length) chatLog('⚠️ SASL : hexes introuvables sur la carte : ' + absents.join(', '));
+  _saslEtat(w, `${poses} S? posés.` + (absents.length ? ' Introuvables : ' + absents.join(', ') : ''));
+}
+
 function _saslExporter(fmt){
   const g = _sasl.derniere;
   if(!g){ chatLog('⚠️ SASL : aucun journal à exporter.'); return; }
@@ -443,6 +477,7 @@ function _saslAfficher(w){
   for(const b of w.querySelectorAll('.saslExpTxt, .saslExpCsv')) b.disabled = !g;
   w.querySelector('.saslBoards').disabled = !(g && g.resume.boards && g.resume.boards.length);
   w.querySelector('.saslOB').disabled = !(g && g.resume.ob);
+  w.querySelector('.saslS').disabled = !(g && g.resume.S && g.resume.S.length);
   if(!g){
     res.innerHTML = '<p class="saslVide">Aucune mission générée.</p>'; jou.innerHTML = '';
     w.querySelector('.saslRoster').hidden = true;
@@ -486,7 +521,8 @@ function _saslAfficher(w){
       ['S?', !r.suspects ? v(undefined) : `méthode ${_esc(r.suspects.method)}, au moins ${r.suspects.minimum}`
         + (r.placementsS && r.placementsS.length
           ? '<br>' + r.placementsS.map(P => `placement hex <b>${_esc(P.board + P.hex)}</b>, rayon ${P.rayon}`).join('<br>')
-            + '<br><i>un S? par Location de Concealment Terrain éligible dans le rayon : à placer à la main</i>'
+            + (r.S ? `<br><b>${r.totalS} S?</b> : ` + r.S.map(L => _esc(L.board + L.hex) + (L.n > 1 ? ' ×' + L.n : '')).join(' ')
+                   : '<br><i>un S? par Location de Concealment Terrain éligible dans le rayon : à placer à la main</i>')
           : '')],
       ['Séquence', r.sequence ? _esc(`${r.sequence.suspectsFirst ? 'S? d\'abord ; ' : ''}FRIENDLY ${r.sequence.friendly} ; premier : ${r.sequence.firstMover}`) : v(undefined)],
       ['Fin (12.7)', r.end ? _esc(`au moins ${r.end.minTurns} tours ; ${r.end.check}`) : v(undefined)],

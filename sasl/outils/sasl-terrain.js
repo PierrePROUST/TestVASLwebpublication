@@ -32,9 +32,16 @@ for(const b of T.A9a.boards) noms.add(S.nomBoardVASL(b));
     for(const nom of noms){
       await chargerGeoBoard(nom);
       const m = await construireCarteLOS([{name: nom, px: 0, py: 0, zoom: 1, reversed: false, crop: null}], xml, _archive);
-      const cours = [], ponts = [];
+      const cours = [], ponts = [], cachettes = {};
+      const H = m.getHexGrid().map(c => c.length);
+      const grille = {config: m.getMapConfiguration(), largeur: H.length, hauteurs: [H[0], H[1]]};
+      if(H.some((h, i) => h !== H[i % 2])) throw new Error(`board ${nom} : colonnes irrégulières ${H}`);
+      const C = SASL_CONCEALMENT;
       for(const col of m.getHexGrid()) for(const h of col){
         if(!h) continue;
+        const t = h.centerLocation.getTerrain();
+        const ligne = t && !C.exclusVASL.includes(t.getName()) ? C.lignes[_ligneTerrain(t)] : null;
+        if(ligne) (cachettes[ligne] = cachettes[ligne] || []).push(h.getName());
         const dep = h.centerLocation.getDepressionTerrain();
         if(dep && /Stream/.test(dep.getName())) cours.push(h.getName());
         if(h.hasBridge()){
@@ -42,7 +49,8 @@ for(const b of T.A9a.boards) noms.add(S.nomBoardVASL(b));
           ponts.push({hex: h.getName(), terrain: h.getBridge().terrain.getName(), sur: sous ? sous.getName() : null});
         }
       }
-      out[nom] = {cours, ponts};
+      for(const k of Object.keys(cachettes)) cachettes[k] = cachettes[k].join(' ');
+      out[nom] = {cours, ponts, grille, cachettes};
     }
     return out;
   }, [...noms].sort());
@@ -53,6 +61,10 @@ for(const b of T.A9a.boards) noms.add(S.nomBoardVASL(b));
 // « … Stream » au centre de l'hex) et ponts d'un hex (terrain BRIDGE), lus
 // dans les données LOS de VASL (LOSData de chaque board, terrainTypes de
 // SharedBoardMetadata.xml).
+// grille : configuration de la grille de VASL, nombre de colonnes, nombre
+// d'hexes des colonnes paires (A, C…) et impaires (B, D…).
+// cachettes : hexes dont le terrain du centre est du Concealment Terrain
+// (SASL_CONCEALMENT, sasl/donnees/sasl-tables.js), par ligne du chart B.
 const SASL_TERRAIN = {
 ${lignes.join(',\n')}
 };

@@ -30,6 +30,8 @@ const _OBREF = () => typeof OB_REF !== 'undefined' ? OB_REF
   : typeof require === 'function' ? require('../../js/donnees/ob-reference.js') : null;
 // BPV des MMC et allotissement des SW du Chapter H (js/donnees/dyo-infanterie.js, données ASL de VASLweb).
 const _DYO = typeof DYO_INFANTERIE !== 'undefined' ? DYO_INFANTERIE : require('../../js/donnees/dyo-infanterie.js');
+// Grille et portée de VASL (js/los-moteur.js).
+const _LOSMAP = () => typeof LosMap !== 'undefined' ? LosMap : require('../../js/los-moteur.js').LosMap;
 const _TERRAIN = () => typeof SASL_TERRAIN !== 'undefined' ? SASL_TERRAIN : require('../donnees/sasl-terrain.js').SASL_TERRAIN;
 
 // « le3 », « ge11 », « 6-8 », « 4 » → [min, max].
@@ -476,6 +478,40 @@ function tirerSuspects(mis, des, J, R){
     R.aSaisir.push(`S? : placement ${su.method} non transcrit`);
     return;
   }
+  const geo = _geoSuspects(R);
+  for(let essai = 1; ; essai++){
+    const placements = _tirage41e(des, J, R);
+    R.placementsS = placements;
+    if(!geo.lieux){
+      R.aSaisir.push(`S? (4.1e) : ${geo.manque} — un S? par Location éligible de Concealment Terrain dans le rayon de chaque `
+        + `placement hex (4.11 ; au plus 2 S? par Location), au moins ${su.minimum}, à placer à la main`);
+      return;
+    }
+    const pose = _poserSuspects(geo, placements, J);
+    const total = pose.reduce((t, x) => t + x.n, 0);
+    const ok = total >= su.minimum;
+    J.ajouter({etape: 'S? : total', regle: 'S4.1e', table: '—', resultat: `${total} S? en ${pose.length} Location(s)`,
+      effet: ok ? `au moins ${su.minimum} : placement retenu` : `moins de ${su.minimum} : tout le placement est refait (${su.onFail})`,
+      relance: !ok});
+    if(ok){ R.S = pose; R.totalS = total; break; }
+    if(essai >= _ESSAIS_S) throw new Error(`S? (4.1e) : moins de ${su.minimum} S? après ${essai} placements`);
+  }
+  R.aSaisir.push('S? (4.1e) : non appliqués — Location OG comptée si une ligne depuis le FBE traverse un mur ou une haie ; '
+    + 'étages des bâtiments (seule la Location au sol compte) ; NOTE 4.1e (même chit)');
+  for(const b of R.boards){
+    const t = _typeBoard(b.numero);
+    if(t === 'c' || t === 'v') R.aSaisir.push(`S? : board ${b.nom} bâti (${t}) — 4.12 (A9e) non appliqué`);
+    if(t === 'w') R.aSaisir.push(`S? : board ${b.nom} boisé — 4.13 non appliqué`);
+  }
+}
+// « Tout refaire » (4.1e, Mission 2) : borne du nombre de placements,
+// pour qu'une carte trop pauvre en Concealment Terrain ne tourne pas sans fin.
+const _ESSAIS_S = 100;
+
+// Par board : dr A6d → nombre de Letter Chits ; chits tirés sans remise
+// (A à GG) ; par chit, dr + 2 → coordonnée, dr A6f → rayon.
+function _tirage41e(des, J, R){
+  const placements = [];
   for(const b of R.boards){
     const ja = _jet(des, 'dr', CAT_S);
     const la = ligne(_T.A6.d, ja.final);
@@ -497,14 +533,90 @@ function tirerSuspects(mis, des, J, R){
         bruts: jc.bruts, drm: 2, drmOrigine: '4.1e', final: jc.final, resultat: `placement hex ${b.nom}${hex}`});
       const jr = _jet(des, 'dr', CAT_S);
       const lr = ligne(_T.A6.f, jr.final);
-      R.placementsS.push({board: b.nom, hex, rayon: lr.valeur});
+      placements.push({board: b.nom, hex, rayon: lr.valeur});
       J.ajouter({etape: `Board ${b.nom} S? : rayon (${hex})`, regle: 'S4.1e', table: `A6f [${_plage(lr.cle)}]`, de: 'dr', cat: CAT_S,
-        bruts: jr.bruts, final: jr.final, resultat: `rayon ${lr.valeur}`,
-        effet: 'un S? par Location éligible de Concealment Terrain dans ce rayon : à placer (4.1e)'});
+        bruts: jr.bruts, final: jr.final, resultat: `rayon ${lr.valeur}`});
     }
   }
-  R.aSaisir.push(`S? (4.1e) : un S? par Location éligible de Concealment Terrain dans le rayon de chaque placement hex `
-    + `(4.11 : rien à 3 hexes ou moins du FBE ; au plus 2 S? par Location) — au moins ${su.minimum}, sinon tout refaire`);
+  return placements;
+}
+
+// ── Géométrie des S? : la grille de VASL (sasl/donnees/sasl-terrain.js)
+// mise à la place de chaque board dans la disposition de la mission
+// (_boardsGrille : colonne et rangée à l'écran, board retourné ou non).
+// Les boards sont en paysage : la colonne globale suit les lettres, la
+// rangée globale les numéros. Deux boards voisins partagent leur rangée de
+// demi-hexes (B10 de l'un = B0 de l'autre) ou leur colonne (GG = A) ; un
+// board retourné (180°) inverse colonnes et rangées. La portée est celle
+// de VASL (LosMap.range).
+function _colRang(nom){
+  const m = /^([A-Z])(\1*)(\d+)$/.exec(nom);
+  if(!m) throw new Error('hex illisible : ' + nom);
+  const col = m[1].charCodeAt(0) - 65 + 26 * m[2].length;
+  return [col, +m[3] - (col % 2 === 0 ? 1 : 0)];
+}
+const _hexGrille = (c, r) => ({getColumnNumber: () => c, getRowNumber: () => r});
+function _geoSuspects(R){
+  const TR = _TERRAIN();
+  const sans = R.boards.filter(b => !TR[b.nom] || !TR[b.nom].grille).map(b => b.nom);
+  if(sans.length) return {manque: `terrain des boards ${sans.join(', ')} non lu (sasl/outils/sasl-terrain.js)`};
+  const lay = _boardsGrille(R);
+  if(!lay.fbe) return {manque: 'disposition des boards non transcrite'};
+  const g0 = TR[R.boards[0].nom].grille;
+  if(R.boards.some(b => JSON.stringify(TR[b.nom].grille) !== JSON.stringify(g0)))
+    return {manque: 'grilles de boards différentes'};
+  const W = g0.largeur, H = g0.hauteurs, pasC = W - 1, pasR = Math.min(...H);
+  // Colonne et rangée globales (décalées de 2 colonnes : la colonne
+  // hors carte à gauche du FBE garde sa parité).
+  const place = {};
+  lay.boards.forEach(b => { place[b.nom] = b; });
+  const globale = (board, nom) => {
+    const [c, r] = _colRang(nom), b = place[board];
+    const c2 = b.reversed ? W - 1 - c : c, r2 = b.reversed ? H[c % 2] - 1 - r : r;
+    return [2 + b.col * pasC + c2, b.row * pasR + r2];
+  };
+  // Hexes hors carte entiers le long du FBE (4.11) : la colonne ou la
+  // rangée juste au-delà du bord des boards qui le touchent.
+  const maxCol = Math.max(...lay.boards.map(b => b.col)), maxRow = Math.max(...lay.boards.map(b => b.row));
+  const horsCarte = [];
+  for(const b of lay.boards){
+    const c0 = 2 + b.col * pasC, r0 = b.row * pasR;
+    if(lay.fbe === 'bas' && b.row === maxRow || lay.fbe === 'haut' && b.row === 0)
+      for(let c = c0; c < c0 + W; c++) horsCarte.push([c, lay.fbe === 'haut' ? r0 - 1 : r0 + H[c % 2]]);
+    if(lay.fbe === 'gauche' && b.col === 0 || lay.fbe === 'droite' && b.col === maxCol){
+      const c = lay.fbe === 'gauche' ? c0 - 1 : c0 + W;
+      for(let r = r0; r < r0 + H[c % 2]; r++) horsCarte.push([c, r]);
+    }
+  }
+  const LM = _LOSMAP(), portee = (a, b) => LM.range(_hexGrille(...a), _hexGrille(...b), g0.config);
+  const lieux = new Map();
+  for(const b of R.boards) for(const [terrain, hexes] of Object.entries(TR[b.nom].cachettes || {}))
+    for(const hex of hexes.split(' ')){
+      const p = globale(b.nom, hex), cle = p.join(',');
+      if(lieux.has(cle)) continue;
+      const fbe = Math.min(...horsCarte.map(h => portee(p, h)));
+      lieux.set(cle, {board: b.nom, hex, terrain, p, fbe});
+    }
+  return {lieux, globale, portee};
+}
+// Un S? par Location éligible dans le rayon de chaque placement hex, au
+// plus 2 par Location ; rien à 3 hexes ou moins d'un hex hors carte entier
+// le long du FBE (4.11). → [{board, hex, terrain, n}]
+function _poserSuspects(geo, placements, J){
+  const n = new Map();
+  for(const P of placements){
+    const c = geo.globale(P.board, P.hex), pris = [];
+    for(const [cle, L] of geo.lieux){
+      if(geo.portee(c, L.p) > P.rayon || L.fbe <= 3) continue;
+      if((n.get(cle) || 0) >= 2) continue;
+      n.set(cle, (n.get(cle) || 0) + 1);
+      pris.push(`${L.board}${L.hex}`);
+    }
+    J.ajouter({etape: `Board ${P.board} S? : ${P.hex}, rayon ${P.rayon}`, regle: 'S4.1e, 4.11', table: '—',
+      resultat: `${pris.length} S?`, effet: pris.join(' ')});
+  }
+  return [...n].map(([cle, k]) => ({...geo.lieux.get(cle), n: k}))
+    .map(({board, hex, terrain, n}) => ({board, hex, terrain, n}));
 }
 
 // Nom de nationalité dans ob-reference.js (OB_REF.vasl, OB_REF.leaders ; OB_REF.sw).
@@ -743,7 +855,7 @@ const _cellules = e => [e.n, e.etape, e.regle, e.table, e.de, e.cat, e.bruts.joi
 // Version du générateur : à augmenter quand les jets changent (tables,
 // ordre, étapes). 1 : A7 et paramètres ; 2 : + configuration, boards et
 // alignement (étape 2). Un journal sans « generateur= » est de la version 1.
-const GENERATEUR = 5;   // 3 : ponts et cours d'eau (13.4-13.6) ; 4 : OB FRIENDLY ; 5 : S? 4.1e (A6d, chits, A6f)
+const GENERATEUR = 6;   // 3 : ponts et cours d'eau (13.4-13.6) ; 4 : OB FRIENDLY ; 5 : S? 4.1e (A6d, chits, A6f) ; 6 : S? posés, total ≥ 15 ou tout refaire
 const _entete = p => `# SASL v1 ; generateur=${GENERATEUR} ; friendly=${p.friendly} ; enemy=${p.enemy} ; date=${p.date} ; posture=${p.postureDemandee || p.posture}`
   + (p.missionImposee ? ` ; mission=${p.missionImposee}` : '')
   + (p.ob ? ` ; ob=${p.ob.mode}${p.ob.mode === 'achat' ? ':' + (p.ob.achat || []).filter(x => x.n > 0).map(x => `${x.unite}*${x.n}`).join(',') : ''}` : '');
