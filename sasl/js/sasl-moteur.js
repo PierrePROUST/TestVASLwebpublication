@@ -1,0 +1,1055 @@
+// ═══════════════════════════════════════════════════════════════
+// SASL — MOTEUR DE GÉNÉRATION D'UNE MISSION (v1 : FRIENDLY allemand,
+// ENEMY Allied Minor polonais, 9/39 ou 10/39)
+// Fonctions pures : des paramètres et une source de dés donnent un
+// journal (une ligne par jet ou par lecture de table) et un résumé.
+// Aucune règle n'est inventée : les tables viennent de
+// sasl/donnees/sasl-tables.js ; ce qui n'y est pas est signalé « à saisir ».
+//
+// Source de dés : {DR(cat) → [a, b], dr(cat) → [d]}. Les catégories sont
+// celles de VASL.build.module.SASLDice / ASLDiceBot : « Other » pour un
+// jet de génération du joueur, « ENEMY Other » pour un jet sur une table
+// ENEMY (voir sasl/analyses/DOUTES.md).
+// Étape v1 (ordre de livraison §6.1) : A7 + paramètres de la mission →
+// résumé. Cartes, VPO, S? et OB viendront ensuite.
+// ═══════════════════════════════════════════════════════════════
+const saslMoteur = (() => {
+const _T = typeof SASL_TABLES !== 'undefined' ? SASL_TABLES : require('../donnees/sasl-tables.js').SASL_TABLES;
+const _ROSTER = typeof SASL_ROSTER !== 'undefined' ? SASL_ROSTER : require('../donnees/sasl-tables.js').SASL_ROSTER;
+const _CAMPS = typeof SASL_CAMPS_VASL !== 'undefined' ? SASL_CAMPS_VASL : require('../donnees/sasl-tables.js').SASL_CAMPS_VASL;
+// Boards de VASL (boards/v5boardVersions.xml, js/donnees/boards-vasl.js).
+const _BOARDS = () => typeof BOARDS_VASL !== 'undefined' ? BOARDS_VASL : require('../../js/donnees/boards-vasl.js');
+const _M = typeof SASL_MISSIONS !== 'undefined' ? SASL_MISSIONS : require('../donnees/sasl-tables.js').SASL_MISSIONS;
+const _T_CONC = () => typeof SASL_CONCEALMENT !== 'undefined' ? SASL_CONCEALMENT : require('../donnees/sasl-tables.js').SASL_CONCEALMENT;
+const _PR = typeof SASL_PONTS_RIVIERE !== 'undefined' ? SASL_PONTS_RIVIERE : require('../donnees/sasl-tables.js').SASL_PONTS_RIVIERE;
+// Cours d'eau et ponts d'un hex des boards, lus dans les données LOS de
+// VASL (sasl/donnees/sasl-terrain.js, généré par sasl/outils/sasl-terrain.js).
+// OB SASL du Chapitre S (sasl/donnees/sasl-ob.js) ; pions VASL de l'OB
+// (js/donnees/ob-reference.js, chargé avec les modules de « Depuis un PDF… »).
+const _OB = typeof SASL_OB !== 'undefined' ? SASL_OB : require('../donnees/sasl-ob.js');
+const _OBREF = () => typeof OB_REF !== 'undefined' ? OB_REF
+  : typeof require === 'function' ? require('../../js/donnees/ob-reference.js') : null;
+// BPV des MMC et allotissement des SW du Chapter H (js/donnees/dyo-infanterie.js, données ASL de VASLweb).
+const _DYO = typeof DYO_INFANTERIE !== 'undefined' ? DYO_INFANTERIE : require('../../js/donnees/dyo-infanterie.js');
+// Tables ASL (js/donnees/asl-tables.js) : terrain de saison du mois (B25.5).
+const _ASL = () => typeof ASL_TABLES !== 'undefined' ? ASL_TABLES : require('../../js/donnees/asl-tables.js');
+// Grille et portée de VASL (js/los-moteur.js).
+const _LOSMAP = () => typeof LosMap !== 'undefined' ? LosMap : require('../../js/los-moteur.js').LosMap;
+const _TERRAIN = () => typeof SASL_TERRAIN !== 'undefined' ? SASL_TERRAIN : require('../donnees/sasl-terrain.js').SASL_TERRAIN;
+
+// « le3 », « ge11 », « 6-8 », « 4 » → [min, max].
+function borne(cle){
+  let m;
+  if((m = /^le(-?\d+)$/.exec(cle))) return [-Infinity, +m[1]];
+  if((m = /^ge(-?\d+)$/.exec(cle))) return [+m[1], Infinity];
+  if((m = /^(-?\d+)-(-?\d+)$/.exec(cle))) return [+m[1], +m[2]];
+  if(/^-?\d+$/.test(cle)) return [+cle, +cle];
+  throw new Error('borne de table illisible : ' + cle);
+}
+// La ligne d'une table [[clé, valeur]…] qui contient v ; null si aucune.
+function ligne(rows, v){
+  for(const [k, x] of rows){ const [a, b] = borne(k); if(v >= a && v <= b) return {cle: k, valeur: x}; }
+  return null;
+}
+
+// « 9/39 » → 1939 * 12 + 9 (mois comparables).
+function mois(d){
+  const m = /^(\d{1,2})\/(\d{2})$/.exec(d || '');
+  return m ? (1900 + +m[2]) * 12 + +m[1] : null;
+}
+
+const POSTURES = {offense: 'FRIENDLY on Offense', defense: 'FRIENDLY on Defense'};
+const NATIONALITES = {German: 'German', Poland: 'Allied Minor'};  // nationalité → ligne ELR
+const DATES_V1 = ['9/39', '10/39'];
+
+// ── Le journal : une entrée par jet ou par lecture.
+// suivi(e) : appelé pour chaque ligne une fois complète, juste avant le
+// jet suivant (le chat alterne ainsi jet et décision).
+function _journal(suivi){
+  const lignes = [];
+  let emises = 0;
+  return {
+    lignes,
+    vider(){ while(emises < lignes.length){ const e = lignes[emises++]; if(suivi) suivi(e); } },
+    ajouter(e){
+      const x = Object.assign({n: lignes.length + 1, etape: '', regle: '', table: '', de: '—', cat: '',
+                               bruts: [], drm: 0, drmOrigine: '', final: null, resultat: '', effet: ''}, e);
+      lignes.push(x);
+      return x;
+    }
+  };
+}
+
+// Un jet : DR (2 dés) ou dr (1 dé), drm compris.
+function _jet(des, type, cat, drm = 0){
+  const b = type === 'DR' ? des.DR(cat) : des.dr(cat);
+  const v = b.map(Number);
+  if(v.length !== (type === 'DR' ? 2 : 1) || v.some(x => !(x >= 1 && x <= 6) || x !== Math.floor(x)))
+    throw new Error(`dés invalides pour un ${type} : ${b.join(',')}`);
+  return {bruts: v, final: v.reduce((s, x) => s + x, 0) + drm};
+}
+const _plage = (cle) => cle.replace(/^le(-?\d+)$/, '≤$1').replace(/^ge(-?\d+)$/, '≥$1');
+
+// ── Étape 1 : choix de la mission (S12.2, A7).
+function choisirMission(p, des, J){
+  const col = _T.A7[p.posture];
+  const nomCol = p.posture === 'offense' ? 'A7 Off.' : 'A7 Déf.';
+  for(let essai = 0; essai < 50; essai++){
+    const j = _jet(des, 'DR', 'Other');
+    const l = ligne(col, j.final);
+    const e = J.ajouter({etape: `Choix mission (${p.posture === 'offense' ? 'Off.' : 'Déf.'})`, regle: '12.2',
+      table: nomCol, de: 'DR', cat: 'Other', bruts: j.bruts, final: j.final});
+    if(l.valeur.sous){
+      e.resultat = l.valeur.sous.map(([k, m]) => `${k} ${_T.MISSIONS[m]}`).join(' / ');
+      e.effet = '→ jet suivant';
+      const s = _jet(des, 'dr', 'Other');
+      const ls = ligne(l.valeur.sous, s.final);
+      const m = ls.valeur;
+      J.ajouter({etape: 'Choix mission (sous-dr)', regle: '12.2', table: `A7 [${ls.cle}]`, de: 'dr', cat: 'Other',
+        bruts: s.bruts, final: s.final, resultat: `${_T.MISSIONS[m]} (${m})`, effet: `Mission ${m}`});
+      return m;
+    }
+    const m = l.valeur.m;
+    e.resultat = `${_T.MISSIONS[m]} (${m})`;
+    if(l.valeur.relance === 'humanWave' && !_T.A7.humanWave.nationalites.includes(p.enemy)){
+      e.effet = `relance : Human Wave impossible contre ${p.enemy === 'Poland' ? 'la Pologne' : p.enemy} (ENEMY ni russe, ni chinois, ni japonais)`;
+      e.relance = true;
+      continue;
+    }
+    e.effet = `Mission ${m}`;
+    return m;
+  }
+  throw new Error('A7 : trop de relances');
+}
+
+// ── Étape 2 : paramètres de la mission (S12.3, 12.4, tables de la mission).
+const PARAMS = [
+  ['enemySAN', 'ENEMY SAN', 'ENEMY Other', v => `SAN ${v}`],
+  ['friendlySAN', 'FRIENDLY SAN', 'Other', v => `SAN ${v}`],
+  ['enemyAC', 'ENEMY AC#', 'ENEMY Other', v => `AC# ${v}`],
+  ['enemyRE', 'ENEMY RE Numbers', 'ENEMY Other', v => `RE ${v}`],
+  ['friendlyRE', 'FRIENDLY RE Numbers', 'Other', v => `RE ${v}`],
+  // Capacité du camp ENEMY : les RE « Boobytrap! » frappent une unité
+  // FRIENDLY (décision de Pierre, 13/12/2026, d'après les RE et B28.9).
+  ['boobytrap', 'Boobytrap Level', 'ENEMY Other', v => v === null ? 'aucun' : `Level ${v}`]
+];
+
+function parametresMission(mis, p, des, J, R){
+  for(const [cle, nom, cat, txt] of PARAMS){
+    const t = mis.tables && mis.tables[cle];
+    if(!t){
+      J.ajouter({etape: nom, regle: '12.32', table: `Mission ${mis.id}`, resultat: 'table absente de la mission', effet: 'à vérifier'});
+      R[cle] = undefined;
+      continue;
+    }
+    const j = _jet(des, t.die, cat);
+    const l = ligne(t.rows, j.final);
+    if(!l) throw new Error(`Mission ${mis.id}, ${nom} : aucune ligne pour ${j.final}`);
+    R[cle] = l.valeur;
+    J.ajouter({etape: nom, regle: '12.32', table: `Mission ${mis.id} [${_plage(l.cle)}]`, de: t.die, cat,
+      bruts: j.bruts, final: j.final, resultat: txt(l.valeur)});
+  }
+}
+
+// ELR (12.4) : lecture de table, sans dé.
+function elr(nat, date){
+  const lig = _T.ELR[NATIONALITES[nat] || nat];
+  if(!lig) return null;
+  const d = mois(date);
+  for(const x of lig)
+    if((!x.de || d >= mois(x.de)) && (!x.a || d <= mois(x.a))) return x.elr;
+  return null;
+}
+
+// ── La génération entière (étapes v1).
+//   p : {friendly: 'German', enemy: 'Poland', date: '9/39', posture: 'offense' | 'defense' | 'hasard',
+//        missionImposee: n | null (mode test : saute A7)}
+function genererMission(p, desSource, suivi){
+  p = Object.assign({friendly: 'German', enemy: 'Poland', date: '9/39', posture: 'hasard', missionImposee: null}, p);
+  if(!DATES_V1.includes(p.date)) throw new Error('date hors v1 : ' + p.date);
+  if(!['offense', 'defense', 'hasard'].includes(p.posture)) throw new Error('posture inconnue : ' + p.posture);
+  const J = _journal(suivi);
+  const des = {DR: c => (J.vider(), desSource.DR(c)), dr: c => (J.vider(), desSource.dr(c)),
+               chit: (c, restantes) => {
+                 J.vider();
+                 if(!desSource.chit) throw new Error('aucune source pour tirer un Letter Chit');
+                 return desSource.chit(c, restantes);
+               }};
+  try { return _generer(p, des, J); } finally { J.vider(); }
+}
+function _generer(p, des, J){
+  const R = {friendly: p.friendly, enemy: p.enemy, date: p.date, aSaisir: []};
+  p.postureDemandee = p.posture;
+  let posture = p.posture;
+  if(posture === 'hasard'){
+    // Tirage au sort du joueur, hors règle : dr 1-3 Offense, 4-6 Defense.
+    const j = _jet(des, 'dr', 'Other');
+    posture = j.final <= 3 ? 'offense' : 'defense';
+    J.ajouter({etape: 'Posture (au hasard)', regle: '12.2, choix du joueur', table: 'dr 1-3 Off. / 4-6 Déf.',
+      de: 'dr', cat: 'Other', bruts: j.bruts, final: j.final, resultat: POSTURES[posture]});
+  }
+  p.posture = posture;
+  R.posture = POSTURES[posture];
+
+  let m;
+  if(p.missionImposee){
+    m = +p.missionImposee;
+    J.ajouter({etape: 'Choix mission', regle: '12.2', table: 'mode test', resultat: `${_T.MISSIONS[m]} (${m})`,
+      effet: 'mission imposée : A7 non tiré'});
+  } else m = choisirMission(p, des, J);
+  R.mission = m;
+  R.nom = _T.MISSIONS[m];
+
+  // 12.21 Partisan possible : FRIENDLY allemand et 1942-44 seulement.
+  const an = Math.floor(mois(p.date) / 12);
+  const partisanPossible = p.friendly === 'German' && an >= 1942 && an <= 1944;
+  if(!partisanPossible)
+    J.ajouter({etape: 'Partisan possible', regle: '12.21', table: '—', resultat: 'sans objet',
+      effet: `FRIENDLY ${p.friendly} en ${p.date} : aucun jet`});
+
+  const mis = _M[m];
+  R.transcrite = !!mis;
+  if(!mis){
+    J.ajouter({etape: 'Paramètres de la mission', regle: '12.3', table: `Mission ${m}`,
+      resultat: 'mission non transcrite', effet: 'à saisir depuis le livret (sasl/donnees/sasl-tables.js)'});
+    R.aSaisir.push(`Mission ${m} (${R.nom}) : section MISSION TABLES non transcrite`);
+  } else {
+    R.attitude = mis.attitude;
+    parametresMission(mis, p, des, J, R);
+    R.mapboards = mis.mapboards; R.vpo = mis.vpo; R.suspects = mis.suspects; R.sequence = mis.sequence;
+    R.end = mis.end; R.vp = mis.vp; R.msr = mis.msr; R.source = mis.source;
+  }
+  // ELR : lectures de table.
+  for(const [camp, nat] of [['FRIENDLY', p.friendly], ['ENEMY', p.enemy]]){
+    const v = elr(nat, p.date);
+    R['elr' + camp] = v;
+    J.ajouter({etape: `ELR ${camp}`, regle: '12.4', table: `Chapter H (${NATIONALITES[nat] || nat})`,
+      resultat: v === null ? 'non saisi' : `ELR ${v}`, effet: v === null ? 'à saisir' : ''});
+  }
+  // Étape 3 : les boards (S13, A8, A9).
+  if(mis && mis.mapboards){
+    tirerBoards(mis, des, J, R, p.boardsVASL || _BOARDS());
+    tirerEau(des, J, R, p.terrainBoards || _TERRAIN());
+  }
+  // Météo (E3) puis EC (B25.5), avant la pose et les achats.
+  if(mis) tirerMeteo(p, des, J, R);
+  // OB FRIENDLY (S15.1 → compagnie S18.5, choix de Pierre).
+  if(mis) obFriendly(p, des, J, R);
+  // S? (S4.1), après l'OB (S15.1).
+  if(mis && mis.suspects && R.boards) tirerSuspects(mis, des, J, R);
+  // Vent (B25.63, B25.64), après la pose.
+  if(mis) tirerVent(des, J, R);
+  if(mis) R.aSaisir.push('S12.3 (ce que SASL ajoute à la météo, à l\'EC et au vent : ordre, DRM ou valeurs de la mission) : '
+    + 'non transcrit — tables de l\'eASLRB seules');
+  return {params: p, journal: J.lignes, resume: R};
+}
+
+// ── Météo, EC, vent : tables de l'eASLRB (js/donnees/asl-tables.js), en
+// attendant S12.3 (fiche de Pierre du 20/12/2026).
+// 1. Météo (E3, DR), une fois, avant la pose et les achats ; colonne de la
+//    saison du mois ; « Snow* » : mars et novembre seulement, sinon Overcast.
+//    Fog/Mist : dr E3.3 (Mist ou Fog), et EC Moist d'office, sans jet.
+// 2. EC (B25.5, dr + drm du mois). La météo l'emporte : un EC Snow ou Mud
+//    sans la météo correspondante n'active pas ces règles ; seul le DRM EC
+//    s'applique.
+// 3. Vent après la pose : force (B25.63, dr), puis direction (B25.64, dr)
+//    si Mild Breeze ou Heavy Winds.
+function tirerMeteo(p, des, J, R){
+  const A = _ASL(), m = mois(p.date) % 12 || 12;
+  const col = A.E3.saisons.findIndex(s => {
+    const [a, b] = s.split('-').map(Number);
+    return a <= b ? m >= a && m <= b : m >= a || m <= b;
+  });
+  const jm = _jet(des, 'DR', 'Other');
+  let meteo = A.E3[jm.final][col], effet = '';
+  if(meteo === 'Snow*'){
+    meteo = m === 3 || m === 11 ? 'Snow' : 'Overcast';
+    effet = 'Snow* : mars et novembre seulement, sinon Overcast';
+  }
+  if(/Gusty/.test(meteo)) effet = 'rafales sur DR ≥ 10 (E3.4)';
+  J.ajouter({etape: 'Météo', regle: 'E3', table: `E3 [${A.E3.saisons[col]}]`, de: 'DR', cat: 'Other',
+    bruts: jm.bruts, final: jm.final, resultat: meteo, effet});
+  R.meteo = {meteo, brume: null};
+  if(meteo === 'Fog/Mist'){
+    const jf = _jet(des, 'dr', 'Other');
+    const lf = ligne(A.E3_3.lignes, jf.final);
+    R.meteo.brume = lf.valeur;
+    J.ajouter({etape: 'Fog/Mist', regle: 'E3.3', table: `E3.3 [${_plage(lf.cle)}]`, de: 'dr', cat: 'Other',
+      bruts: jf.bruts, final: jf.final, resultat: lf.valeur, effet: `EC ${A.E3_3.ec} d'office`});
+    const e = A.B25_5.lignes.find(x => x[1] === A.E3_3.ec);
+    R.meteo.ec = e[1]; R.meteo.ecDrm = e[2];
+    J.ajouter({etape: 'EC', regle: 'B25.5, E3.3', table: '—', resultat: `${e[1]} (EC DRM ${_signe(e[2])})`, effet: 'Fog/Mist : sans jet'});
+    if(lf.valeur === 'Fog') R.aSaisir.push('Fog : niveau (E3.31) et densité (E3.311) non tirés, en attendant S12.3');
+    return;
+  }
+  if(meteo === 'Snow') R.aSaisir.push('Météo Snow : DYO Snow Chart (E3.7) non tiré, en attendant S12.3');
+  const drm = A.B25_5.drmMois[m] || 0;
+  const je = _jet(des, 'dr', 'Other', drm);
+  const le = ligne(A.B25_5.lignes.map(([k, ec, d]) => [k, [ec, d]]), je.final);
+  const [ec, ecDrm] = le.valeur;
+  R.meteo.ec = ec; R.meteo.ecDrm = ecDrm;
+  const inactif = ec === 'Snow' && !/Snow/.test(meteo) || ec === 'Mud' && !/Mud/.test(meteo);
+  J.ajouter({etape: 'EC', regle: 'B25.5', table: `B25.5 [${_plage(le.cle)}]`, de: 'dr', cat: 'Other',
+    bruts: je.bruts, drm, drmOrigine: 'mois (Scenario Aid Card)', final: je.final, resultat: `${ec} (EC DRM ${_signe(ecDrm)})`,
+    effet: inactif ? `météo ${meteo} : règles ${ec} non actives, seul le DRM EC s'applique` : ''});
+  R.meteo.ecActif = !inactif;
+}
+function tirerVent(des, J, R){
+  const A = _ASL();
+  const jf = _jet(des, 'dr', 'Other');
+  const lf = ligne(A.B25_63.lignes, jf.final);
+  R.vent = {force: lf.valeur, direction: null};
+  J.ajouter({etape: 'Force du vent', regle: 'B25.63', table: `B25.63 [${_plage(lf.cle)}]`, de: 'dr', cat: 'Other',
+    bruts: jf.bruts, final: jf.final, resultat: lf.valeur});
+  if(!A.B25_64.si.includes(lf.valeur)) return;
+  const jd = _jet(des, 'dr', 'Other');
+  R.vent.direction = jd.final;
+  J.ajouter({etape: 'Direction du vent', regle: 'B25.64', table: 'dr → direction (B.8)', de: 'dr', cat: 'Other',
+    bruts: jd.bruts, final: jd.final, resultat: `vers la direction ${jd.final} (B.8)`, effet: 'pion Wind Direction à poser'});
+  R.aSaisir.push(`Vent : pion Wind Direction à poser, soufflant vers la direction ${jd.final} (B.8)`);
+}
+const _signe = n => (n > 0 ? '+' : '') + n;
+
+// ── Cours d'eau et ponts des boards tirés (13.4, 13.5, 13.6, 14.12).
+// Pour chaque board, dans l'ordre du tirage : 13.4 (lecture), 13.5 (un
+// A9c puis, si intact, un A9d par pont d'un hex), 13.6 (A9a puis un A9b
+// par pont de rivière). Les hexes viennent des données LOS de VASL.
+const _typeBoard = numero => (/^([cvw])/.exec(String(numero)) || [])[1] || null;
+function tirerEau(des, J, R, terrain){
+  R.eau = [];
+  const riv = _T.A9a.boards.map(nomBoardVASL);
+  for(const b of R.boards){
+    const t = terrain[b.nom];
+    const E = {board: b.nom, cours: [], ponts: [], riviere: null};
+    R.eau.push(E);
+    if(!t){
+      J.ajouter({etape: `Board ${b.nom} cours d'eau et ponts`, regle: '13.4-13.6', table: '—',
+        resultat: 'terrain du board non lu', effet: 'à saisir (sasl/outils/sasl-terrain.js)'});
+      R.aSaisir.push(`Board ${b.nom} : cours d'eau et ponts (13.4-13.6) à relever sur le board`);
+      continue;
+    }
+    // 13.4 : profondeur (B20.4) et courant (B21.121-.122), direction au
+    // hasard. Ni ces règles ni la façon de tirer la direction ne sont
+    // transcrites : à saisir.
+    const estRiv = riv.includes(b.nom);
+    if(t.cours.length || estRiv){
+      E.cours = t.cours.slice();
+      const quoi = [t.cours.length ? `cours d'eau ${t.cours[0]}…${t.cours[t.cours.length - 1]} (${t.cours.length} hexes)` : '',
+                    estRiv ? 'rivière (13.6)' : ''].filter(Boolean).join(', ');
+      J.ajouter({etape: `Board ${b.nom} cours d'eau`, regle: '13.4', table: 'données LOS de VASL', resultat: quoi,
+        effet: 'profondeur et courant (B20.4, B21.121-.122), direction du courant au hasard : à saisir'});
+      R.aSaisir.push(`Board ${b.nom} : profondeur et courant de ${quoi} (13.4 : B20.4, B21.121-.122 ; direction au hasard)`);
+    }
+    // 13.5 : ponts d'un hex.
+    const tb = _typeBoard(b.numero);
+    const drmD = tb === 'v' ? -1 : tb === 'c' ? -2 : 0;
+    for(const pt of t.ponts){
+      const P = {hex: pt.hex, sur: pt.sur};
+      E.ponts.push(P);
+      const jc = _jet(des, 'dr', 'Other');
+      const lc = ligne(_T.A9c.lignes, jc.final);
+      P.intact = lc.cle === 'le4';
+      J.ajouter({etape: `Pont ${b.nom} ${pt.hex}`, regle: '13.5', table: `A9c [${_plage(lc.cle)}]`, de: 'dr', cat: 'Other',
+        bruts: jc.bruts, final: jc.final, resultat: lc.valeur,
+        effet: `pont d'un hex sur ${pt.sur || '?'} ; s'il est sur le Road Network : intact d'office (13.2311)`});
+      if(!P.intact) continue;
+      const jd = _jet(des, 'dr', 'Other', drmD);
+      const ld = ligne(_T.A9d.lignes, jd.final);
+      P.type = ld.valeur;
+      J.ajouter({etape: `Pont ${b.nom} ${pt.hex} type`, regle: '13.5', table: `A9d [${_plage(ld.cle)}]`, de: 'dr', cat: 'Other',
+        bruts: jd.bruts, drm: drmD, drmOrigine: drmD ? `board ${tb}` : '', final: jd.final, resultat: ld.valeur});
+    }
+    if(t.ponts.length) R.aSaisir.push(`Board ${b.nom} : ponts d'un hex sur le Road Network intacts d'office (13.2311), à vérifier`);
+    // 13.6 : board de rivière.
+    if(!estRiv) continue;
+    const ja = _jet(des, 'dr', 'Other');
+    const la = ligne(_T.A9a.lignes, ja.final);
+    const rangees = la.cle === 'ge5' ? [] : la.valeur.split(' et ').map(x => x.endsWith('*') ? _T.A9a.etoile[String(+b.nom)] : x);
+    E.riviere = {ponts: []};
+    J.ajouter({etape: `Board ${b.nom} ponts de rivière`, regle: '13.6', table: `A9a [${_plage(la.cle)}]`, de: 'dr', cat: 'Other',
+      bruts: ja.bruts, final: ja.final, resultat: rangees.length ? 'rangée ' + rangees.join(' et ') : la.valeur});
+    for(const r of rangees){
+      const vasl = (_PR[b.nom] || {})[r] || null;
+      const lg = vasl ? vasl.longueur : null;
+      const drm = lg ? -Math.floor(lg / 3) : 0;
+      const jb = _jet(des, 'dr', 'Other', drm);
+      const lb = ligne(_T.A9b.lignes, jb.final);
+      const P = {rangee: r, type: lb.valeur, vasl};
+      E.riviere.ponts.push(P);
+      const effets = [];
+      if(!vasl){
+        effets.push(`aucun overlay VASL de pont en rangée ${r} : longueur inconnue, drm de longueur non appliqué ; pont à poser à la main`);
+        R.aSaisir.push(`Board ${b.nom} : pont de rivière rangée ${r} (${lb.valeur}, sans drm de longueur) à poser à la main`);
+      }
+      // 14.12 : un pont intact de plusieurs hexes = premier VPO du board.
+      if(lg && lg > 1) effets.push(R.vpo ? 'premier VPO du board (14.12)' : '14.12 sans objet : mission sans VPO');
+      J.ajouter({etape: `Board ${b.nom} pont rangée ${r}`, regle: '13.6', table: `A9b [${_plage(lb.cle)}]`, de: 'dr', cat: 'Other',
+        bruts: jb.bruts, drm, drmOrigine: drm ? `${lg} hexes (${vasl.hexes}), FRD` : '', final: jb.final,
+        resultat: lb.valeur + (vasl ? ` ${vasl.hexes}` : ''), effet: effets.join(' ; ')});
+    }
+  }
+}
+
+// ── OB FRIENDLY. S15.1 demande un achat de 130 BPV (Chapter H) ; les BPV
+// ne sont pas saisis : sur décision de Pierre, la compagnie S18.5 de la
+// nationalité et de la date tient lieu d'OB, leaders tirés sur 17.81/18.3.
+// « AAAA-MM » → mois comparable à mois('M/AA').
+const _moisISO = t => { const m = /^(\d{4})-(\d{2})$/.exec(t); return m ? +m[1] * 12 + +m[2] : null; };
+// Période d'un drm de sasl-ob.js : « 1939-1942 », « 1944-08-1945 »,
+// « 1941-1942-09 », « 1945 », « avant 1943-08 », « 1939 ou 1942 ».
+function dansPeriode(spec, date){
+  const d = mois(date);
+  let m;
+  if((m = /^avant (\d{4})-(\d{2})$/.exec(spec))) return d < +m[1] * 12 + +m[2];
+  if((m = /^(\d{4}) ou (\d{4})$/.exec(spec))) return [+m[1], +m[2]].includes(Math.floor((d - 1) / 12));
+  const t = spec.split('-');
+  let de, a;
+  if(t.length === 1){ de = [t[0], 1]; a = [t[0], 12]; }
+  else if(t.length === 2 && t[1].length === 4){ de = [t[0], 1]; a = [t[1], 12]; }
+  else if(t.length === 2){ de = a = [t[0], t[1]]; }
+  else if(t.length === 3 && t[1].length === 2){ de = [t[0], t[1]]; a = [t[2], 12]; }
+  else if(t.length === 3){ de = [t[0], 1]; a = [t[1], t[2]]; }
+  else if(t.length === 4){ de = [t[0], t[1]]; a = [t[2], t[3]]; }
+  else throw new Error('période illisible : ' + spec);
+  return d >= +de[0] * 12 + +de[1] && d <= +a[0] * 12 + +a[1];
+}
+// Squads « 1st Line » de chaque nationalité (aucun drm de Majority Squad
+// Type, 17.81) : seulement ceux des compagnies de S18.5 utilisées en v1.
+const _PREMIERE_LIGNE = {German: ['4-6-7']};
+// p.ob : {mode: 'achat', achat: [{unite, n}]} (S15.1, défaut de VASLweb
+// quand le joueur a fait un achat) ou {mode: 'compagnie'} (S18.5). Sans
+// p.ob : la compagnie, comme les journaux de la version 4.
+function obFriendly(p, des, J, R){
+  if(p.ob && p.ob.mode === 'achat') return achatOB(p, J, R);
+  const nat = p.friendly, d = mois(p.date);
+  const c = (_OB.compagnies[nat] || []).find(x => d >= _moisISO(x.de) && d <= _moisISO(x.a));
+  if(!c){
+    J.ajouter({etape: 'OB FRIENDLY', regle: 'S15.1', table: '—', resultat: 'aucune compagnie S18.5 à cette date',
+      effet: 'à saisir (achat de 130 BPV, Chapter H)'});
+    R.aSaisir.push(`OB FRIENDLY ${nat} : achat de ${_OB.achatHorsCampagne.bpv} BPV (S15.1) — BPV du Chapter H non saisis`);
+    return;
+  }
+  R.ob = {nationalite: nat, nom: c.nom, source: c.source, de: c.de, a: c.a, unites: [], leaders: []};
+  J.ajouter({etape: 'OB FRIENDLY', regle: 'S18.5 (au lieu de S15.1)', table: `${c.nom} ${c.de}…${c.a}`,
+    resultat: c.unites.map(([u, n]) => `${n} × ${u}`).join(', '),
+    effet: `choix de Pierre : la compagnie S18.5 remplace l'achat de ${_OB.achatHorsCampagne.bpv} BPV (S15.1), faute des BPV du Chapter H`});
+  // Leaders : un dr par leader de l'OB (17.81, 18.3). La relance de 18.3
+  // (« leader absent du stock de pions ») vaut pour les pions physiques :
+  // sans objet dans VASL (décision de Pierre). Un pion que VASL n'aurait
+  // pas est signalé à la pose (piecesOB → manque).
+  const L = _OB.leader;
+  const drms = (L.drm[nat] || []).filter(x => dansPeriode(x.date, p.date));
+  const majo = c.unites.filter(([u]) => /^\d-\d-\d$/.test(u)).sort((x, y) => y[1] - x[1])[0];
+  const premiere = majo && (_PREMIERE_LIGNE[nat] || []).includes(majo[0]);
+  const drm = drms.reduce((t, x) => t + x.drm, 0);
+  const orig = drms.map(x => `${nat} ${x.date}`).concat(premiere ? [] : ['Majority Squad Type à vérifier']).join(', ');
+  const nL = (c.unites.find(([u]) => u === 'Leader') || [0, 0])[1];
+  for(let i = 1; i <= nL; i++){
+    const j = _jet(des, 'dr', 'Other', drm);
+    const l = ligne(L.lignes, j.final);
+    J.ajouter({etape: `Leader ${i}`, regle: 'S17.81, 18.3', table: `Company Leader Type [${_plage(l.cle)}]`,
+      de: 'dr', cat: 'Other', bruts: j.bruts, drm, drmOrigine: orig, final: j.final, resultat: l.valeur,
+      effet: premiere ? '' : `Majority Squad Type (${majo ? majo[0] : '?'}) : drm non déterminé`});
+    R.ob.leaders.push(l.valeur);
+  }
+  for(const [u, n] of c.unites) if(u !== 'Leader') R.ob.unites.push({unite: u, n});
+  const sw = _OB.swTeam;
+  const teams = R.ob.unites.filter(x => sw.pions.includes(x.unite)).reduce((t, x) => t + x.n, 0);
+  if(teams) J.ajouter({etape: 'OB FRIENDLY SW Teams', regle: 'S17.14, 17.141', table: '—',
+    resultat: `${teams} SW Team(s) (${sw.pions.join(' / ')})`, effet: `servants des ${sw.armes.join(', ')} de l'OB`});
+}
+// ── S15.1 : achat de 130 BPV de MMC d'infanterie (Chapter H, DYO).
+// Coût (H1.211) : BPV × nombre, sans option (ni AE, Sapper, Commando, MOL).
+// Équivalent squads (H1.74), SW (H1.83, FRD : exemple de H1.83), nombre
+// de leaders (H1.8). LG (A25) et qualité des leaders : non transcrits.
+function coutAchat(nat, achat){
+  const D = _DYO[nat];
+  if(!D) throw new Error(`pas de BPV d'infanterie pour ${nat}`);
+  const lignes = [], erreurs = [];
+  let total = 0;
+  const parUnite = new Map();
+  for(const {unite, n} of achat || []){
+    if(!(n > 0)) continue;
+    parUnite.set(unite, (parUnite.get(unite) || 0) + n);
+  }
+  for(const [unite, n] of parUnite){
+    const sq = D.squads.find(x => x.squad === unite), hs = D.squads.find(x => x.hs === unite);
+    if(!sq && !hs){ erreurs.push(`${unite} : pas un MMC ${nat} de la table`); continue; }
+    const bpv = sq ? sq.bpv : hs.bpvHS, classe = (sq || hs).classe;
+    if(sq && n > _DYO.regles.maxParType) erreurs.push(`${unite} : ${n} > ${_DYO.regles.maxParType} (H1.11)`);
+    if(!sq && n > _DYO.regles.maxHSParType) erreurs.push(`${unite} : au plus ${_DYO.regles.maxHSParType} HS par type (H1.212)`);
+    lignes.push({unite, n, bpv, classe, hs: !sq, cout: bpv * n});
+    total += bpv * n;
+  }
+  return {lignes, total, erreurs};
+}
+function equivalentSquads(lignes){
+  const E = _DYO.regles.equivalence, parClasse = {};
+  for(const l of lignes) if(!l.hs) parClasse[l.classe] = (parClasse[l.classe] || 0) + l.n;
+  let eq = 0;
+  for(const [c, n] of Object.entries(parClasse)){
+    const [num, den, arr] = E[c];
+    const v = n * num / den;
+    eq += arr === 'FRD' ? Math.floor(v) : arr === 'FRU' ? Math.ceil(v) : v;
+  }
+  return eq;
+}
+function achatOB(p, J, R){
+  const nat = p.friendly, max = _OB.achatHorsCampagne.bpv;
+  const c = coutAchat(nat, p.ob.achat);
+  if(!c.lignes.length){
+    J.ajouter({etape: 'OB FRIENDLY', regle: 'S15.1', table: '—', resultat: 'aucun achat', effet: 'à saisir'});
+    R.aSaisir.push(`OB FRIENDLY : achat de ${max} BPV de MMC d'infanterie (S15.1) à faire dans le panneau`);
+    return;
+  }
+  if(c.total > max) c.erreurs.push(`${c.total} BPV dépensés > ${max} (S15.1)`);
+  if(c.erreurs.length) throw new Error('achat de l\'OB : ' + c.erreurs.join(' ; '));
+  const eq = equivalentSquads(c.lignes);
+  R.ob = {mode: 'achat', nationalite: nat, nom: `Achat DYO (${max} BPV)`, source: 'S15.1, H1.2-.29',
+          depense: c.total, bpv: max, equivalent: eq, unites: c.lignes.map(l => ({unite: l.unite, n: l.n})), leaders: []};
+  J.ajouter({etape: 'OB FRIENDLY', regle: 'S15.1, H1.2-.211', table: 'National Capabilities Chart (BPV)',
+    resultat: c.lignes.map(l => `${l.n} × ${l.unite} (${l.bpv})`).join(', '),
+    effet: `${c.total} BPV sur ${max}` + (c.total < max ? ` ; ${max - c.total} non dépensés` : '')});
+  J.ajouter({etape: 'OB FRIENDLY Équivalent squads', regle: 'H1.74', table: 'élite × 4/3 FRD, ligne × 1, conscrit × 2/3 FRU',
+    resultat: String(eq), effet: 'HS non comptés (H1.212)'});
+  // H1.83 : une SW par tranche complète d'Équivalent squads de la période.
+  const d = mois(p.date);
+  const per = ((_DYO[nat].sw || {}).periodes || []).find(x => d >= _moisISO(x.de) && d <= _moisISO(x.a));
+  if(!per){
+    J.ajouter({etape: 'OB FRIENDLY SW', regle: 'H1.83', table: '—', resultat: 'période non transcrite', effet: 'à saisir'});
+    R.aSaisir.push(`OB FRIENDLY : SW (H1.83) pour ${p.date} non transcrites`);
+  } else {
+    const sw = [];
+    for(const [arme, k] of Object.entries(per)) if(!['de', 'a'].includes(arme) && k){
+      const n = Math.floor(eq / k);
+      if(n) sw.push({unite: arme === 'LT. MTR' ? '50mm MTR' : arme, n, k});
+    }
+    for(const x of sw) R.ob.unites.push({unite: x.unite, n: x.n});
+    J.ajouter({etape: 'OB FRIENDLY SW', regle: 'H1.83', table: `German SW Allotment ${per.de.slice(0, 4)}-${per.a.slice(0, 4)}`,
+      resultat: sw.length ? sw.map(x => `${x.n} × ${x.unite} (1 pour ${x.k})`).join(', ') : 'aucune',
+      effet: `${eq} Équivalent squads, FRD ; FT/DC selon les Assault Engineers (aucun)`});
+  }
+  // H1.8 : nombre de leaders ; LG (A25) et qualité non transcrits.
+  J.ajouter({etape: 'OB FRIENDLY leaders', regle: 'H1.8', table: '—', resultat: `${eq} Équivalent squads ÷ LG`,
+    effet: 'à saisir : LG (A25) et qualité des leaders non transcrits'});
+  R.aSaisir.push(`OB FRIENDLY : leaders (H1.8 : ${eq} Équivalent squads ÷ LG de A25, reste → un 7-0) — LG et qualité à saisir`);
+}
+
+// ── S? : placement S4.1e (Mission 2). Par board : dr sur A6d → nombre de
+// Letter Chits ; les chits tirés sans remise (lettres A à GG, comme le pion
+// Letter Chit de VASL, gpid 359) ; pour chaque chit, dr + 2 → numéro de
+// coordonnée (« placement hex ») puis dr sur A6f → rayon. Le choix des
+// Locations (Concealment Terrain, 4.11-.14) n'est pas transcrit : à saisir.
+const LETTRES = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T',
+                 'U', 'V', 'W', 'X', 'Y', 'Z', 'AA', 'BB', 'CC', 'DD', 'EE', 'FF', 'GG'];
+const CAT_S = 'Other';
+function tirerSuspects(mis, des, J, R){
+  const su = mis.suspects;
+  R.placementsS = [];
+  if(su.method !== '4.1e'){
+    J.ajouter({etape: 'S? placement', regle: `S4.1 (${su.method})`, table: '—', resultat: 'méthode non transcrite', effet: 'à saisir'});
+    R.aSaisir.push(`S? : placement ${su.method} non transcrit`);
+    return;
+  }
+  const geo = _geoSuspects(R);
+  for(const [t, oui] of Object.entries(geo.saison || {}))
+    J.ajouter({etape: `S? : ${t}`, regle: 'S4.1e, B25.5', table: 'terrain de saison du mois (Scenario Aid Card)', resultat: oui ? 'en saison' : 'hors saison',
+      effet: oui ? 'Concealment Terrain' : 'pas de S? (Concealment Terrain en saison seulement)'});
+  for(let essai = 1; ; essai++){
+    const placements = _tirage41e(des, J, R);
+    R.placementsS = placements;
+    if(!geo.lieux){
+      R.aSaisir.push(`S? (4.1e) : ${geo.manque} — un S? par Location éligible de Concealment Terrain dans le rayon de chaque `
+        + `placement hex (4.11 ; au plus 2 S? par Location), au moins ${su.minimum}, à placer à la main`);
+      return;
+    }
+    const pose = _poserSuspects(geo, placements, J);
+    const total = pose.reduce((t, x) => t + x.n, 0);
+    const ok = total >= su.minimum;
+    J.ajouter({etape: 'S? : total', regle: 'S4.1e', table: '—', resultat: `${total} S? en ${pose.length} Location(s)`,
+      effet: ok ? `au moins ${su.minimum} : placement retenu` : `moins de ${su.minimum} : tout le placement est refait (${su.onFail})`,
+      relance: !ok});
+    if(ok){ R.S = pose; R.totalS = total; break; }
+    if(essai >= _ESSAIS_S) throw new Error(`S? (4.1e) : moins de ${su.minimum} S? après ${essai} placements`);
+  }
+  R.aSaisir.push('S? (4.1e) : non appliqués — Location OG comptée si une ligne depuis le FBE traverse un mur ou une haie ; '
+    + 'étages des bâtiments (seule la Location au sol compte) ; NOTE 4.1e (même chit)');
+  for(const b of R.boards){
+    const t = _typeBoard(b.numero);
+    if(t === 'c' || t === 'v') R.aSaisir.push(`S? : board ${b.nom} bâti (${t}) — 4.12 (A9e) non appliqué`);
+    if(t === 'w') R.aSaisir.push(`S? : board ${b.nom} boisé — 4.13 non appliqué`);
+  }
+}
+// « Tout refaire » (4.1e, Mission 2) : borne du nombre de placements,
+// pour qu'une carte trop pauvre en Concealment Terrain ne tourne pas sans fin.
+const _ESSAIS_S = 100;
+
+// Par board : dr A6d → nombre de Letter Chits ; chits tirés sans remise
+// (A à GG) ; par chit, dr + 2 → coordonnée, dr A6f → rayon.
+function _tirage41e(des, J, R){
+  const placements = [];
+  for(const b of R.boards){
+    const ja = _jet(des, 'dr', CAT_S);
+    const la = ligne(_T.A6.d, ja.final);
+    J.ajouter({etape: `Board ${b.nom} S? : Letter Chits`, regle: 'S4.1e', table: `A6d [${_plage(la.cle)}]`, de: 'dr', cat: CAT_S,
+      bruts: ja.bruts, final: ja.final, resultat: `${la.valeur} Letter Chit(s)`});
+    const restantes = LETTRES.slice(), chits = [];
+    for(let i = 1; i <= la.valeur; i++){
+      const l = des.chit(CAT_S, restantes.slice());
+      if(!restantes.includes(l)) throw new Error(`Letter Chit ${l} : déjà tiré ou inconnu`);
+      restantes.splice(restantes.indexOf(l), 1);
+      chits.push(l);
+      J.ajouter({etape: `Board ${b.nom} S? : chit ${i}`, regle: 'S4.1e', table: 'Letter Chits A-GG, sans remise', de: 'chit', cat: CAT_S,
+        bruts: [l], resultat: l});
+    }
+    for(const l of chits){
+      const jc = _jet(des, 'dr', CAT_S, 2);
+      const hex = `${l}${jc.final}`;
+      J.ajouter({etape: `Board ${b.nom} S? : coordonnée (${l})`, regle: 'S4.1e', table: 'dr + 2', de: 'dr', cat: CAT_S,
+        bruts: jc.bruts, drm: 2, drmOrigine: '4.1e', final: jc.final, resultat: `placement hex ${b.nom}${hex}`});
+      const jr = _jet(des, 'dr', CAT_S);
+      const lr = ligne(_T.A6.f, jr.final);
+      placements.push({board: b.nom, hex, rayon: lr.valeur});
+      J.ajouter({etape: `Board ${b.nom} S? : rayon (${hex})`, regle: 'S4.1e', table: `A6f [${_plage(lr.cle)}]`, de: 'dr', cat: CAT_S,
+        bruts: jr.bruts, final: jr.final, resultat: `rayon ${lr.valeur}`});
+    }
+  }
+  return placements;
+}
+
+// ── Géométrie des S? : la grille de VASL (sasl/donnees/sasl-terrain.js)
+// mise à la place de chaque board dans la disposition de la mission
+// (_boardsGrille : colonne et rangée à l'écran, board retourné ou non).
+// Les boards sont en paysage : la colonne globale suit les lettres, la
+// rangée globale les numéros. Deux boards voisins partagent leur rangée de
+// demi-hexes (B10 de l'un = B0 de l'autre) ou leur colonne (GG = A) ; un
+// board retourné (180°) inverse colonnes et rangées. La portée est celle
+// de VASL (LosMap.range).
+function _colRang(nom){
+  const m = /^([A-Z])(\1*)(\d+)$/.exec(nom);
+  if(!m) throw new Error('hex illisible : ' + nom);
+  const col = m[1].charCodeAt(0) - 65 + 26 * m[2].length;
+  return [col, +m[3] - (col % 2 === 0 ? 1 : 0)];
+}
+const _hexGrille = (c, r) => ({getColumnNumber: () => c, getRowNumber: () => r});
+function _geoSuspects(R){
+  const TR = _TERRAIN();
+  const sans = R.boards.filter(b => !TR[b.nom] || !TR[b.nom].grille).map(b => b.nom);
+  if(sans.length) return {manque: `terrain des boards ${sans.join(', ')} non lu (sasl/outils/sasl-terrain.js)`};
+  const lay = _boardsGrille(R);
+  if(!lay.fbe) return {manque: 'disposition des boards non transcrite'};
+  const g0 = TR[R.boards[0].nom].grille;
+  if(R.boards.some(b => JSON.stringify(TR[b.nom].grille) !== JSON.stringify(g0)))
+    return {manque: 'grilles de boards différentes'};
+  const W = g0.largeur, H = g0.hauteurs, pasC = W - 1, pasR = Math.min(...H);
+  // Colonne et rangée globales (décalées de 2 colonnes : la colonne
+  // hors carte à gauche du FBE garde sa parité).
+  const place = {};
+  lay.boards.forEach(b => { place[b.nom] = b; });
+  const globale = (board, nom) => {
+    const [c, r] = _colRang(nom), b = place[board];
+    const c2 = b.reversed ? W - 1 - c : c, r2 = b.reversed ? H[c % 2] - 1 - r : r;
+    return [2 + b.col * pasC + c2, b.row * pasR + r2];
+  };
+  // Hexes hors carte entiers le long du FBE (4.11) : la colonne ou la
+  // rangée juste au-delà du bord des boards qui le touchent.
+  const maxCol = Math.max(...lay.boards.map(b => b.col)), maxRow = Math.max(...lay.boards.map(b => b.row));
+  const horsCarte = [];
+  for(const b of lay.boards){
+    const c0 = 2 + b.col * pasC, r0 = b.row * pasR;
+    if(lay.fbe === 'bas' && b.row === maxRow || lay.fbe === 'haut' && b.row === 0)
+      for(let c = c0; c < c0 + W; c++) horsCarte.push([c, lay.fbe === 'haut' ? r0 - 1 : r0 + H[c % 2]]);
+    if(lay.fbe === 'gauche' && b.col === 0 || lay.fbe === 'droite' && b.col === maxCol){
+      const c = lay.fbe === 'gauche' ? c0 - 1 : c0 + W;
+      for(let r = r0; r < r0 + H[c % 2]; r++) horsCarte.push([c, r]);
+    }
+  }
+  const LM = _LOSMAP(), portee = (a, b) => LM.range(_hexGrille(...a), _hexGrille(...b), g0.config);
+  // Terrain de saison (B25.5) : Grain compte seulement en saison.
+  const C = _T_CONC(), codes = (_ASL().B25_5.saison[mois(R.date) % 12 || 12] || '').split(' ');
+  const saison = {};
+  for(const [t, code] of Object.entries(C.saison || {})) saison[t] = codes.includes(code);
+  const lieux = new Map();
+  for(const b of R.boards) for(const [terrain, hexes] of Object.entries(TR[b.nom].cachettes || {})){
+    if(saison[terrain] === false) continue;
+    for(const hex of hexes.split(' ')){
+      const p = globale(b.nom, hex), cle = p.join(',');
+      if(lieux.has(cle)) continue;
+      const fbe = Math.min(...horsCarte.map(h => portee(p, h)));
+      lieux.set(cle, {board: b.nom, hex, terrain, p, fbe});
+    }
+  }
+  return {lieux, globale, portee, saison};
+}
+// Un S? par Location éligible dans le rayon de chaque placement hex, au
+// plus 2 par Location ; rien à 3 hexes ou moins d'un hex hors carte entier
+// le long du FBE (4.11). → [{board, hex, terrain, n}]
+function _poserSuspects(geo, placements, J){
+  const n = new Map();
+  for(const P of placements){
+    const c = geo.globale(P.board, P.hex), pris = [];
+    for(const [cle, L] of geo.lieux){
+      if(geo.portee(c, L.p) > P.rayon || L.fbe <= 3) continue;
+      if((n.get(cle) || 0) >= 2) continue;
+      n.set(cle, (n.get(cle) || 0) + 1);
+      pris.push(`${L.board}${L.hex}`);
+    }
+    J.ajouter({etape: `Board ${P.board} S? : ${P.hex}, rayon ${P.rayon}`, regle: 'S4.1e, 4.11', table: '—',
+      resultat: `${pris.length} S?`, effet: pris.join(' ')});
+  }
+  return [...n].map(([cle, k]) => ({...geo.lieux.get(cle), n: k}))
+    .map(({board, hex, terrain, n}) => ({board, hex, terrain, n}));
+}
+
+// Nom de nationalité dans ob-reference.js (OB_REF.vasl, OB_REF.leaders ; OB_REF.sw).
+const _NAT_REF = {German: 'GERMAN'};
+const _NAT_SW = {German: 'German'};
+
+// Pions VASL de l'OB : [{libelle, n, gpid, image, sw}], d'après OB_REF (noms
+// et images du buildFile de VASL). Une unité sans pion trouvé va dans
+// « manque ».
+function piecesOB(ob, ref = _OBREF()){
+  const out = [], manque = [];
+  if(!ob) return {piles: out, manque};
+  if(!ref) return {piles: out, manque: ['ob-reference.js non chargé']};
+  const nat = _NAT_REF[ob.nationalite], natSw = _NAT_SW[ob.nationalite];
+  const premier = o => { const im = o && Object.keys(o)[0]; return im ? {gpid: o[im][0][0], image: im} : null; };
+  const compte = new Map();
+  for(const t of ob.leaders) compte.set(t, (compte.get(t) || 0) + 1);
+  for(const [t, n] of compte){
+    const x = premier(((ref.leaders || {})[nat] || {})[t]);
+    if(x) out.push(Object.assign({libelle: `leader ${t}`, n}, x)); else manque.push(`leader ${t}`);
+  }
+  const sw = (ref.sw || {})[natSw] || [];
+  for(const {unite, n} of ob.unites){
+    let x = null;
+    if(/^\d-\d-\d$/.test(unite)){
+      const v = (ref.vasl || {})[nat] || {};
+      x = premier(v[`${unite} S`]) || premier(v[`${unite} H`]) || premier(v[`${unite} C`]);
+    } else {
+      // SW : par nom VASL ; « 50mm MTR » → le MTR de 50 mm de VASL (« 50* MTR »).
+      const m = /^(\d+)mm MTR$/.exec(unite);
+      const s = m ? sw.find(y => y.type === 'MTR' && String(y.valeurs).startsWith(m[1] + ' ')) : sw.find(y => y.nom === unite);
+      if(s) x = {gpid: s.gpid, image: s.image, sw: true};
+    }
+    if(x) out.push(Object.assign({libelle: unite, n}, x)); else manque.push(unite);
+  }
+  return {piles: out, manque};
+}
+
+// ── Étape 3 : boards de la mission (S13, A8, A9).
+// Numéro de A9 → nom du board VASL : sans le préfixe de type (c City,
+// v Village, w Woods), sur deux chiffres comme VASL (« 6 » → « 06 »).
+function nomBoardVASL(numero){
+  const n = String(numero).replace(/^[cvw]/, '');
+  return /^\d$/.test(n) ? '0' + n : n;
+}
+const _ALIGN = {nord: 'numéro vers le nord', sud: 'numéro vers le sud', est: 'numéro vers l\'est', ouest: 'numéro vers l\'ouest'};
+const _OPPOSE = {nord: 'sud', sud: 'nord', est: 'ouest', ouest: 'est'};
+
+function tirerBoards(mis, des, J, R, dispo){
+  const mb = mis.mapboards;
+  const enJeu = new Set();
+  R.boards = [];
+  // 1. Configuration, quand la mission en propose plusieurs.
+  R.configuration = mb.configurations && mb.configurations.length === 1 ? mb.configurations[0] : undefined;
+  if(mb.configurations && mb.configurations.length > 1){
+    if(mb.configDr){
+      const j = _jet(des, 'dr', 'Other');
+      const l = ligne(mb.configDr, j.final);
+      R.configuration = l.valeur;
+      J.ajouter({etape: 'Configuration des boards', regle: 'S13 (mission)', table: `Mission ${mis.id} [${l.cle}]`,
+        de: 'dr', cat: 'Other', bruts: j.bruts, final: j.final, resultat: `configuration ${l.valeur}`,
+        effet: mb.configDrConvention ? `convention VASLweb : ${mb.configDr.map(([k, c]) => `${k} ${c}`).join(' / ')} (le livret ne le dit pas)` : ''});
+    } else {
+      J.ajouter({etape: 'Configuration des boards', regle: 'S13 (mission)', table: `Mission ${mis.id}`,
+        resultat: `${mb.configurations.join(' ou ')} : tirage non transcrit`, effet: 'à saisir'});
+      R.aSaisir.push(`Mission ${mis.id} : dr de la configuration (${mb.configurations.join('/')}) et place des boards`);
+    }
+  }
+  const sousA8 = _T.A8[mb.table];
+  if(!sousA8) throw new Error(`table ${mb.table} absente`);
+  for(let i = 1; i <= mb.initialCount; i++){
+    // 2. A8 : la colonne de terrain.
+    const j8 = _jet(des, 'DR', 'Other');
+    const l8 = ligne(sousA8, j8.final);
+    const col = l8.valeur;
+    J.ajouter({etape: `Board ${i} colonne`, regle: '13.21', table: `${mb.table} [${_plage(l8.cle)}]`, de: 'DR', cat: 'Other',
+      bruts: j8.bruts, final: j8.final, resultat: col});
+    // 3. A9 : le board ; 13.22, relancé s'il manque à VASL ou s'il est déjà en jeu.
+    let b = null;
+    for(let essai = 0; essai < 50 && !b; essai++){
+      const j9 = _jet(des, 'DR', 'Other');
+      let cell = _T.A9[col][Math.min(12, Math.max(1, j9.final))];
+      const e = J.ajouter({etape: `Board ${i} numéro`, regle: '13.22', table: `A9 ${col}`, de: 'DR', cat: 'Other',
+        bruts: j9.bruts, final: j9.final});
+      if(Array.isArray(cell)){
+        e.resultat = cell.map(([k, x]) => `${k} ${x}`).join(' / ');
+        e.effet = '→ jet suivant';
+        const s = _jet(des, 'dr', 'Other');
+        const ls = ligne(cell, s.final);
+        cell = ls.valeur;
+        J.ajouter({etape: `Board ${i} numéro (sous-dr)`, regle: '13.22', table: `A9 ${col} [${ls.cle}]`, de: 'dr', cat: 'Other',
+          bruts: s.bruts, final: s.final, resultat: cell});
+      } else e.resultat = cell;
+      const nom = nomBoardVASL(cell);
+      const fin = J.lignes[J.lignes.length - 1];
+      if(!dispo.includes(nom)){ fin.effet = `relance : board ${nom} absent de VASL (13.22)`; fin.relance = true; continue; }
+      if(enJeu.has(nom)){ fin.effet = `relance : board ${nom} déjà en jeu (13.22, 13.3)`; fin.relance = true; continue; }
+      fin.effet = `board ${nom}`;
+      b = {rang: i, colonne: col, numero: cell, nom};
+    }
+    if(!b) throw new Error(`Board ${i} : trop de relances (13.22)`);
+    enJeu.add(b.nom);
+    // 4. 13.23 Alignement : dr <= 3, le numéro va vers le nord (ou la
+    // direction que donne la mission pour sa configuration).
+    const ja = _jet(des, 'dr', 'Other');
+    // dr > 3 : l'alignement inverse (sud ; ouest quand la mission met
+    // l'est sur dr <= 3).
+    const exc = mb.alignementParConfig || {};
+    const sens = d => ja.final <= 3 ? d : _OPPOSE[d];
+    let res;
+    if(R.configuration !== undefined || !Object.keys(exc).length){
+      b.alignement = sens(exc[R.configuration] || 'nord');
+      res = _ALIGN[b.alignement];
+    } else {
+      b.alignement = null;
+      res = `${_ALIGN[sens('nord')]}, sauf configuration ${Object.entries(exc).map(([c, d]) => `${c} : ${_ALIGN[sens(d)]}`).join(', ')}`;
+    }
+    J.ajouter({etape: `Board ${i} alignement`, regle: '13.23', table: '—', de: 'dr', cat: 'Other',
+      bruts: ja.bruts, final: ja.final, resultat: res, effet: b.alignement === null ? 'selon la configuration' : ''});
+    b.alignementTexte = res;
+    R.boards.push(b);
+  }
+}
+
+// Les boards tirés, prêts pour le BoardSwapper (js/boards.js).
+// Repère : le nord de la mission est d'un côté de l'écran (nordEcran de
+// la mission pour sa configuration) ; le FBE est toujours le bord ouest
+// (glossaire SASL). Dans VASL, les boards sont en paysage et le numéro est
+// imprimé sur le petit côté gauche : un numéro à gauche de l'écran = sens
+// normal, à droite = board retourné (flip, 180°) ; en haut ou en bas,
+// impossible dans VASL.
+const _ECRAN = ['haut', 'droite', 'bas', 'gauche'];
+const _BOUSSOLE = ['nord', 'est', 'sud', 'ouest'];
+function ecranDe(direction, nordEcran){
+  const k = _ECRAN.indexOf(nordEcran);
+  return _ECRAN[(k + _BOUSSOLE.indexOf(direction)) % 4];
+}
+function boardsPourBoardSwapper(R){
+  if(!R.boards || !R.boards.length) return null;
+  const r = _boardsGrille(R);
+  _avisEau(R, r);
+  return r;
+}
+// Ponts et cours d'eau tirés : options Terrain SSR de VASL à cocher
+// (overlay de pont de rivière), et avis pour ce qui se pose à la main.
+function _avisEau(R, r){
+  r.options = [];
+  for(const E of R.eau || []){
+    for(const P of E.ponts)
+      r.avis.push(`board ${E.board} ${P.hex} : pont d'un hex ${P.intact ? 'intact, ' + P.type : 'détruit (décombres au niveau Depression)'} (13.5)`);
+    for(const P of (E.riviere ? E.riviere.ponts : [])){
+      if(P.vasl){
+        r.options.push({board: E.board, option: P.vasl.option, regle: P.vasl.regle});
+        r.avis.push(`board ${E.board} : pont de rivière ${P.vasl.hexes}, ${P.type} (13.6) — overlay VASL « ${P.vasl.option} »`);
+      } else r.avis.push(`board ${E.board} : pont de rivière rangée ${P.rangee}, ${P.type} (13.6) — aucun overlay VASL, à poser à la main`);
+    }
+    if(E.riviere && !E.riviere.ponts.length) r.avis.push(`board ${E.board} : aucun pont de rivière (13.6)`);
+  }
+}
+function _boardsGrille(R){
+  const mb = R.mapboards || {};
+  const c = R.configuration;
+  const plan = mb.plans && c !== undefined ? mb.plans[c] : null;
+  const nordEcran = mb.nordEcran && c !== undefined ? mb.nordEcran[c] : null;
+  const avis = [];
+  if(!plan || !nordEcran){
+    avis.push(`disposition ${c !== undefined ? 'de la configuration ' + c + ' ' : ''}non transcrite : boards posés en rangée, dans l'ordre du tirage`);
+    const boards = R.boards.map((b, i) => ({nom: b.nom, reversed: false, col: i, row: 0}));
+    for(const b of R.boards) avis.push(`board ${b.nom} : ${b.alignementTexte} (13.23) — sens à régler dans la grille`);
+    return {boards, avis};
+  }
+  // Place à l'écran de chaque board : ses pas vers l'est et vers le sud
+  // dans le repère de la mission, tournés comme le nord à l'écran.
+  const pas = {haut: [0, -1], droite: [1, 0], bas: [0, 1], gauche: [-1, 0]};
+  const est = pas[ecranDe('est', nordEcran)], sud = pas[ecranDe('sud', nordEcran)];
+  const places = R.boards.map((b, i) => {
+    const p = plan[i] || {ouest: i, nord: 0};
+    return [p.ouest * est[0] + p.nord * sud[0], p.ouest * est[1] + p.nord * sud[1]];
+  });
+  const x0 = Math.min(...places.map(p => p[0])), y0 = Math.min(...places.map(p => p[1]));
+  const fbe = ecranDe('ouest', nordEcran);
+  avis.push(`configuration ${c} : nord ${{haut: 'en haut', bas: 'en bas', gauche: 'à gauche', droite: 'à droite'}[nordEcran]}, FBE = ${fbe}`);
+  const boards = R.boards.map((b, i) => {
+    const ecran = b.alignement ? ecranDe(b.alignement, nordEcran) : null;
+    if(ecran === 'haut' || ecran === 'bas') throw new Error(`board ${b.nom} : numéro ${ecran === 'haut' ? 'en haut' : 'en bas'} de l'écran, impossible dans VASL`);
+    const reversed = ecran === 'droite';
+    avis.push(`board ${b.nom} : ${b.alignementTexte} → numéro ${ecran === 'droite' ? 'à droite (retourné)' : 'à gauche'}`);
+    return {nom: b.nom, reversed, col: places[i][0] - x0, row: places[i][1] - y0};
+  });
+  return {boards, avis, fbe};
+}
+
+// ── La fiche INFO de VASL (ScenInfo : SAN et pièges, Axis / Allied)
+// d'après le résumé. Le camp VASL de chacun se déduit de sa nationalité
+// (SASL_CAMPS_VASL), jamais « FRIENDLY = Axis » : SAN FRIENDLY et SAN
+// ENEMY dans leur camp, Boobytrap Level dans celui de l'ENEMY, « ? »
+// (aucun piège) dans l'autre. null : rien à reporter (mission non
+// transcrite) ; erreur si un camp manque ou si les deux sont du même camp.
+function ficheInfo(R){
+  if(!R.transcrite) return null;
+  const f = _CAMPS[R.friendly], e = _CAMPS[R.enemy];
+  if(!f || !e) throw new Error(`camp VASL inconnu pour ${!f ? R.friendly : R.enemy}`);
+  if(f === e) throw new Error(`FRIENDLY ${R.friendly} et ENEMY ${R.enemy} du même camp VASL (${f})`);
+  const fi = {};
+  fi['san' + f] = R.friendlySAN;
+  fi['san' + e] = R.enemySAN;
+  fi['bb' + e] = R.boobytrap === null || R.boobytrap === undefined ? '?' : R.boobytrap;
+  fi['bb' + f] = '?';
+  return fi;
+}
+
+// ── Le Campaign Game Roster rempli d'après le résumé : où va chaque
+// pion de la carte « SASL Campaign Roster ». {pile} : une pile de départ
+// de la carte (SetupStack), déplacée dans {region} si elle est donnée ;
+// {gpid} : un pion de la palette posé dans {region} ; {image} : la face
+// à montrer. manque : ce qui reste à poser par le joueur.
+function placementsRoster(R){
+  const out = [], manque = [];
+  if(R.attitude) out.push({pile: _ROSTER.attitude.pile, image: _ROSTER.attitude.images[R.attitude], quoi: `Attitude ${R.attitude}`});
+  if(R.enemyAC !== undefined) out.push({pile: _ROSTER.ac.pile, region: _ROSTER.ac.region(R.enemyAC), quoi: `AC# ${R.enemyAC}`});
+  if(R.friendlyRE) out.push({pile: _ROSTER.reFriendly.pile, region: _ROSTER.reFriendly.region(R.friendlyRE), quoi: `FRIENDLY RE# ${R.friendlyRE}`});
+  if(R.enemyRE) out.push({pile: _ROSTER.reEnemy.pile, region: _ROSTER.reEnemy.region(R.enemyRE), quoi: `ENEMY RE# ${R.enemyRE}`});
+  const s = _ROSTER.suspectNationalite[R.enemy];
+  if(s) out.push({gpid: s.gpid, region: _ROSTER.enemy, quoi: `S? ${s.nationalite} (nationalité ENEMY)`});
+  else manque.push(`S? de nationalité ${R.enemy} dans la case ENEMY`);
+  manque.push(`un pion ${R.friendly} (SMC ou MMC) dans la case FRIENDLY (${_ROSTER.friendly}), pour l'activation (S2.7)`);
+  if(!R.transcrite) manque.push('Attitude, AC# et RE# : mission non transcrite');
+  return {carte: _ROSTER.carte, board: _ROSTER.board, placements: out, manque};
+}
+
+// ── Journal : export texte et CSV, et relecture des dés pour le rejeu.
+const COLONNES = ['#', 'Étape', 'Règle', 'Table', 'Dé', 'Cat.', 'Dés bruts', 'drm', 'Final', 'Résultat', 'Effet'];
+const _cellules = e => [e.n, e.etape, e.regle, e.table, e.de, e.cat, e.bruts.join('+'),
+  e.drm ? (e.drm > 0 ? '+' : '') + e.drm + (e.drmOrigine ? ' (' + e.drmOrigine + ')' : '') : '0',
+  e.final === null ? '' : e.final, e.resultat, e.effet];
+// Version du générateur : à augmenter quand les jets changent (tables,
+// ordre, étapes). 1 : A7 et paramètres ; 2 : + configuration, boards et
+// alignement (étape 2). Un journal sans « generateur= » est de la version 1.
+const GENERATEUR = 7;   // 3 : ponts et cours d'eau (13.4-13.6) ; 4 : OB FRIENDLY ; 5 : S? 4.1e (A6d, chits, A6f) ; 6 : S? posés, total ≥ 15 ou tout refaire ; 7 : météo, EC, vent
+const _entete = p => `# SASL v1 ; generateur=${GENERATEUR} ; friendly=${p.friendly} ; enemy=${p.enemy} ; date=${p.date} ; posture=${p.postureDemandee || p.posture}`
+  + (p.missionImposee ? ` ; mission=${p.missionImposee}` : '')
+  + (p.ob ? ` ; ob=${p.ob.mode}${p.ob.mode === 'achat' ? ':' + (p.ob.achat || []).filter(x => x.n > 0).map(x => `${x.unite}*${x.n}`).join(',') : ''}` : '');
+
+function versTexte(g){
+  return [_entete(g.params), COLONNES.join(' | '), ...g.journal.map(e => _cellules(e).join(' | '))].join('\n') + '\n';
+}
+function versCSV(g){
+  const q = v => { const s = String(v); return /[";\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+  return [_entete(g.params), COLONNES.map(q).join(';'), ...g.journal.map(e => _cellules(e).map(q).join(';'))].join('\n') + '\n';
+}
+
+// Relit un journal exporté (texte ou CSV) : les paramètres et la suite
+// des dés, dans l'ordre.
+function lireJournal(texte){
+  const lignes = texte.replace(/\r/g, '').split('\n').filter(l => l.trim());
+  const tete = lignes.find(l => l.startsWith('# SASL'));
+  if(!tete) throw new Error('journal SASL illisible : en-tête « # SASL » absent');
+  const params = {};
+  for(const morceau of tete.replace(/^# SASL v\d+\s*;?/, '').split(';')){
+    const m = /^\s*(\w+)=(.*?)\s*$/.exec(morceau);
+    if(m) params[m[1]] = m[2];
+  }
+  const p = {friendly: params.friendly, enemy: params.enemy, date: params.date, posture: params.posture,
+             missionImposee: params.mission ? +params.mission : null};
+  if(params.ob){
+    const [mode, liste] = params.ob.split(':');
+    p.ob = {mode};
+    if(mode === 'achat') p.ob.achat = (liste || '').split(',').filter(Boolean).map(x => { const [unite, n] = x.split('*'); return {unite, n: +n}; });
+  }
+  const generateur = params.generateur ? +params.generateur : 1;
+  const sep = lignes.some(l => l.startsWith('#;') || l.startsWith('"#";')) ? ';' : '|';
+  const des = [], rangs = [];
+  for(const l of lignes){
+    if(l.startsWith('#')) continue;
+    const c = sep === '|' ? l.split(' | ') : _csv(l);
+    if(!/^\d+$/.test(String(c[0]).trim())) continue;
+    rangs.push(c.map(x => String(x).trim()).join(' | '));
+    const de = String(c[4]).trim(), bruts = String(c[6]).trim();
+    if(de === 'chit'){ des.push({type: 'chit', valeurs: [bruts]}); continue; }
+    if(de !== 'DR' && de !== 'dr') continue;
+    des.push({type: de, valeurs: bruts.split('+').map(Number)});
+  }
+  return {params: p, des, rangs, generateur};
+}
+function _csv(l){
+  const r = []; let cur = '', q = false;
+  for(let i = 0; i < l.length; i++){
+    const ch = l[i];
+    if(q){ if(ch === '"' && l[i + 1] === '"'){ cur += '"'; i++; } else if(ch === '"') q = false; else cur += ch; }
+    else if(ch === '"') q = true;
+    else if(ch === ';'){ r.push(cur); cur = ''; }
+    else cur += ch;
+  }
+  r.push(cur);
+  return r;
+}
+
+// Source de dés imposés : une file (« 3+4 5 2,2 » ou la liste d'un
+// journal) ; ensuite, la source de secours (null : erreur).
+function lireDesImposes(s){
+  return (s || '').split(/[\s;]+/).filter(Boolean).map(t => {
+    if(/^[A-Z]{1,2}$/.test(t)){
+      if(!LETTRES.includes(t)) throw new Error('Letter Chit illisible : ' + t);
+      return {type: 'chit', valeurs: [t]};
+    }
+    const v = t.split(/[+,]/).map(Number);
+    if(v.some(x => !(x >= 1 && x <= 6))) throw new Error('dé imposé illisible : ' + t);
+    if(v.length > 2) throw new Error('dé imposé illisible : ' + t);
+    return {type: v.length === 2 ? 'DR' : 'dr', valeurs: v};
+  });
+}
+function desImposes(file, secours, surImpose){
+  let i = 0;
+  const tirer = (type, cat) => {
+    if(i < file.length){
+      const x = file[i++];
+      if(x.type !== type) throw new Error(`dé imposé n° ${i} : ${x.type} donné, ${type} attendu (${cat})`);
+      if(surImpose) surImpose(type, cat, x.valeurs);
+      return x.valeurs.slice();
+    }
+    if(!secours) throw new Error(`plus de dés imposés : ${type} attendu (${cat})`);
+    return secours[type](cat);
+  };
+  const chit = (cat, restantes) => {
+    if(i < file.length){
+      const x = file[i++];
+      if(x.type !== 'chit') throw new Error(`dé imposé n° ${i} : ${x.type} donné, Letter Chit attendu (${cat})`);
+      if(surImpose) surImpose('chit', cat, x.valeurs);
+      return x.valeurs[0];
+    }
+    if(!secours || !secours.chit) throw new Error(`plus de dés imposés : Letter Chit attendu (${cat})`);
+    return secours.chit(cat, restantes);
+  };
+  return {DR: cat => tirer('DR', cat), dr: cat => tirer('dr', cat), chit, utilises: () => i};
+}
+
+// Compare deux journaux, ligne par ligne (rejeu = non-régression). Un
+// journal est une liste d'entrées, ou les lignes relues d'un export
+// (lireJournal(...).rangs).
+const _rang = e => typeof e === 'string' ? e : _cellules(e).map(x => String(x).trim()).join(' | ');
+function comparer(a, b){
+  const diffs = [];
+  const n = Math.max(a.length, b.length);
+  for(let i = 0; i < n; i++){
+    const x = a[i] ? _rang(a[i]) : '(absent)', y = b[i] ? _rang(b[i]) : '(absent)';
+    if(x !== y) diffs.push({n: i + 1, avant: x, apres: y});
+  }
+  return diffs;
+}
+
+return {borne, ligne, mois, elr, dansPeriode, piecesOB, coutAchat, equivalentSquads, LETTRES, choisirMission, genererMission, placementsRoster, ficheInfo, nomBoardVASL, boardsPourBoardSwapper, versTexte, versCSV, lireJournal,
+        lireDesImposes, desImposes, comparer, GENERATEUR, ecranDe, COLONNES, POSTURES, DATES_V1};
+})();
+if(typeof module === 'object' && module.exports) module.exports = saslMoteur;

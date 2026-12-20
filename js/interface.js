@@ -115,6 +115,27 @@ function _dessinerReperes(){
 // lettre du bouton, « L » pour la LOS, « l » pour la LOS silencieuse.
 const ICONE_LOS = 'https://raw.githubusercontent.com/vassalengine/vassal/master/vassal-app/src/main/resources/images/thread.gif';
 
+// ── AJOUTS : un ajout (SASL, sasl/) se développe à part, dans son
+// dossier, avec ses propres scripts, données, styles, essais et
+// extensions VASL. VASLweb ne le nomme pas : c'est l'ajout qui se déclare,
+// au chargement de son script (après celui-ci, avant DOMContentLoaded),
+// par enregistrerAjout({nom, actions, barreDes, rail, extensions}) :
+// - actions : ses entrées de ACTIONS ;
+// - barreDes : ses boutons dans la barre des dés (affichage ordinateur),
+//   précédés d'un séparateur ;
+// - rail : ses boutons dans la colonne tactile, après les dés ;
+// - extensions : les .vmdx de VASL qu'il demande (js/extensions.js).
+// Une page qui ne charge pas l'ajout (pdftovasl.html) ne l'a pas.
+const AJOUTS = {liste: [], rail: []};
+function enregistrerAjout(a){
+  if(AJOUTS.liste.some(x => x.nom === a.nom)) return;
+  AJOUTS.liste.push(a);
+  Object.assign(ACTIONS, a.actions || {});
+  if(a.barreDes && a.barreDes.length) DISPOSITIONS.pc.barreDes.push('|', ...a.barreDes);
+  AJOUTS.rail.push(...(a.rail || []));
+  for(const e of a.extensions || []) if(!EXTENSIONS.includes(e)) EXTENSIONS.push(e);
+}
+
 const ACTIONS = {
   ouvrir:   {lib: 'Ouvrir .vsav / .vlog', court: 'Ouvrir', ico: '📂', faire: doOpen},
   // New Game : la partie neuve du module, puis le choix des boards. Icône :
@@ -456,9 +477,11 @@ function rendreAction(id, forme = 'icone'){
 // Carte.
 const ICONE_PION = {gpid: '3b5:8394', nom: 'Monclar'};
 const ICONE_NORTH = {gpid: '291', ico: '🗺'};
-const _modelesIconePion = new Map();     // gpid → Promise<modèle | null>
+const _modelesIconePion = new Map();     // gpid (et face) → Promise<modèle | null>
 function _composerIconePion(spec = ICONE_PION){
-  if(!_modelesIconePion.has(spec.gpid)) _modelesIconePion.set(spec.gpid, chargerBDD().then(async bdd => {
+  // Un même pion peut servir sous deux faces (image, brk, nom).
+  const cle = [spec.gpid, spec.image || '', spec.brk ? 'brk' : '', spec.nom || ''].join('|');
+  if(!_modelesIconePion.has(cle)) _modelesIconePion.set(cle, chargerBDD().then(async bdd => {
     const x = bdd.parGpid.get(spec.gpid);
     const def = x && developperDefinition(x.cmd);
     if(!def) return null;
@@ -502,7 +525,7 @@ function _composerIconePion(spec = ICONE_PION){
     cache.remove();
     return m;
   }).catch(() => null));
-  return _modelesIconePion.get(spec.gpid);
+  return _modelesIconePion.get(cle);
 }
 function iconePion(spec = ICONE_PION){
   const b = document.createElement('span');
@@ -652,7 +675,9 @@ const DISPOSITIONS = {
     // La barre QC de VASL (Quick Counters) : marqueurs à tirer sur la carte.
     barreQC: true,
     // Les dés restent à portée, en boutons sous la barre d'icônes.
-    barreDes: [...DES.filter(d => d.id.startsWith('DR_')).map(d => d.id), '|', ...DES.filter(d => d.id.startsWith('dr_')).map(d => d.id)],
+    barreDes: [...DES.filter(d => d.id.startsWith('DR_')).map(d => d.id), '|', ...DES.filter(d => d.id.startsWith('dr_')).map(d => d.id),
+               // Les boutons des ajouts (AJOUTS), à côté des dés.
+              ],
     // Ni onglet Pile ni onglet Dés : la pile se gère comme au doigt
     // (barre de pile, éventail au double-clic), les dés sont dans la barre
     // et le menu Dés, SAN et pièges dans leur feuille. Reste la palette.
@@ -940,7 +965,7 @@ DISPOSITIONS.tactile = {
     // bas, ◀, la position et ▶. ⏭, ◀ et ▶ ne sont présents que pendant une
     // relecture. Au pied, un menu fixe (RAIL_FIXE) : carte, chat,
     // LOS, carte avec ou sans pions.
-    const premieres = ['all', 'unmoved', 'sniper', 'brises', ...DES.map(d => d.id), 'sanPieges', 'ouvrir', 'vsav', 'log', 'nouvelle', 'boards', 'couche_overlay', 'undo'];
+    const premieres = ['all', 'unmoved', 'sniper', 'brises', ...DES.map(d => d.id), ...AJOUTS.rail, 'sanPieges', 'ouvrir', 'vsav', 'log', 'nouvelle', 'boards', 'couche_overlay', 'undo'];
     const ids = [...premieres, ...RAIL_TACTILE.filter(x => !premieres.includes(x) && !RAIL_FIXE.includes(x))]
                    .flatMap(x => x === 'ouvrir' ? [x, 'relectureFin'] : [x]).concat([
                  'coteColonne', 'config', 'relectureRail']);

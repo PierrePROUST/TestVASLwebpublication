@@ -1,0 +1,624 @@
+// ═══════════════════════════════════════════════════════════════
+// SASL — BOUTON ET PANNEAU DE GÉNÉRATION D'UNE MISSION (v1)
+// FRIENDLY allemand, ENEMY Allied Minor polonais, 9/39 ou 10/39.
+// Le bouton porte le pion Suspect noir de base de VASL (PieceSlot
+// « Suspect », gpid 362, MS/SuspB.svg, panneau SASL > Basic du buildFile).
+// Le panneau lance la génération (sasl/js/sasl-moteur.js) : chaque jet passe
+// par les dés de VASLweb (lancerDR / lancerdr, catégories de SASLDice),
+// chaque décision est écrite au chat (« * SASL … ») et donc au .vlog.
+// Génération locale seulement : pas pendant une partie à distance.
+// Étape de livraison 1 : A7 + paramètres de la mission → résumé et journal
+// (export texte / CSV, rejeu d'un journal exporté, dés imposés pour les
+// essais). Cartes, VPO, S? et OB : étapes suivantes.
+// ═══════════════════════════════════════════════════════════════
+const ICONE_SASL = {gpid: '362', ico: 'S?'};
+let _sasl = {derniere: null, rejeu: null};
+
+// SASL est un ajout de VASLweb (enregistrerAjout, js/interface.js) : son
+// bouton à côté des dés et dans la colonne tactile, et son extension VASL.
+// SASL Campaign Roster (v4.1, Gordon Molek) : la fenêtre « SASL Campaign
+// Roster » (pistes AC# et RE#, Attitude, nationalités) et l'onglet « SASL
+// Charts » des tables QRDC. L'ancienne extension SASLDice n'est pas lue :
+// VASL 6.7.2 beta 2 et suivants ont ses boutons
+// (VASL.build.module.SASLDice), et l'aide du Roster demande de la retirer.
+enregistrerAjout({
+  nom: 'SASL',
+  actions: {
+    sasl: {lib: 'SASL — Solitaire ASL : générer une mission…', court: 'SASL', ico: 'S?', pion: ICONE_SASL,
+           faire: () => basculerSasl(), allume: () => !!document.getElementById('fenSasl')}
+  },
+  barreDes: ['sasl'],
+  rail: ['sasl'],
+  extensions: ['SASL Campaign Roster.vmdx']
+});
+
+// Boutons de dés SASL de VASL (VASL.build.module.SASLDice, VASL 6.7.2
+// beta 2 et suivants ; ils remplacent l'ancienne extension SASLDice, dont
+// les catégories étaient EP, AC, E RE, F RE). Catégorie = dernier argument
+// de CreateChatterDiceButton ; vert pour le FRIENDLY, gris pour l'ENEMY.
+const SASL_DES = [
+  {lib: 'CMD', titre: 'FRIENDLY CMD DR', type: 'DR', cat: 'CMD', camp: 'f'},
+  {lib: 'RE', titre: 'FRIENDLY RE DR', type: 'DR', cat: 'RE', camp: 'f'},
+  {lib: 'DR', titre: 'ENEMY DR', type: 'DR', cat: 'ENEMY Other', camp: 'e'},
+  {lib: 'IFT', titre: 'ENEMY IFT attack DR', type: 'DR', cat: 'ENEMY IFT', camp: 'e'},
+  {lib: 'TH', titre: 'ENEMY To Hit DR', type: 'DR', cat: 'ENEMY TH', camp: 'e'},
+  {lib: 'TK', titre: 'ENEMY To Kill DR', type: 'DR', cat: 'ENEMY TK', camp: 'e'},
+  {lib: 'MC', titre: 'ENEMY Morale Check DR', type: 'DR', cat: 'ENEMY MC', camp: 'e'},
+  {lib: 'TC', titre: 'ENEMY Task Check DR', type: 'DR', cat: 'ENEMY TC', camp: 'e'},
+  {lib: 'Rally', titre: 'ENEMY Rally DR', type: 'DR', cat: 'ENEMY Rally', camp: 'e'},
+  {lib: 'CC', titre: 'ENEMY Close Combat DR', type: 'DR', cat: 'ENEMY CC', camp: 'e'},
+  {lib: 'dr', titre: 'ENEMY dr', type: 'dr', cat: 'ENEMY Other', camp: 'e'},
+  {lib: 'SA', titre: 'ENEMY Sniper Activation dr', type: 'dr', cat: 'ENEMY SA', camp: 'e'},
+  {lib: 'RS', titre: 'ENEMY Random Selection dr', type: 'dr', cat: 'ENEMY RS', camp: 'e'},
+  {lib: 'AC', titre: 'ENEMY AC dr', type: 'dr', cat: 'ENEMY AC', camp: 'e'},
+  {lib: 'ACT', titre: 'ENEMY Action DR', type: 'DR', cat: 'ENEMY Action', camp: 'e'},
+  {lib: 'RE', titre: 'ENEMY RE DR', type: 'DR', cat: 'ENEMY RE', camp: 'e'}
+];
+
+function basculerSasl(){
+  const w = document.getElementById('fenSasl');
+  if(w){ w.remove(); rafraichirActions(['sasl']); return; }
+  ouvrirSasl();
+}
+
+function ouvrirSasl(){
+  const w = document.createElement('div');
+  w.id = 'fenSasl';
+  w.className = 'fenQRDC fenSasl';
+  w.setAttribute('role', 'dialog');
+  w.setAttribute('aria-label', 'SASL');
+  const dates = saslMoteur.DATES_V1.map(d => `<option>${d}</option>`).join('');
+  const missions = Object.keys(SASL_MISSIONS).map(m =>
+    `<option value="${m}">${m} — ${_esc(SASL_TABLES.MISSIONS[m])}</option>`).join('');
+  w.innerHTML = `<div class="qTitre"><span>SASL — génération d'une mission (v1)</span>`
+    + `<button type="button" class="qFermer" title="Fermer" aria-label="Fermer">✕</button></div>`
+    + `<div class="qCorps">
+      <fieldset class="saslParams"><legend>Paramètres</legend>
+        <div>FRIENDLY : <b>German</b> · ENEMY : <b>Allied Minor / Poland</b></div>
+        <label>Date <select class="saslDate">${dates}</select></label>
+        <span class="saslPosture">
+          <label><input type="radio" name="saslPosture" value="offense" checked> FRIENDLY on Offense</label>
+          <label><input type="radio" name="saslPosture" value="defense"> on Defense</label>
+          <label><input type="radio" name="saslPosture" value="hasard"> Au hasard</label>
+        </span>
+        <details class="saslOBChoix" open><summary>OB FRIENDLY</summary>
+          <span class="saslOBMode">
+            <label><input type="radio" name="saslOB" value="achat" checked> Achat de ${SASL_OB.achatHorsCampagne.bpv} BPV (S15.1)</label>
+            <label><input type="radio" name="saslOB" value="compagnie"> Compagnie (S18.5)</label>
+          </span>
+          <table class="saslTable saslAchat"><thead><tr><th>Classe</th><th>Squad</th><th>BPV</th><th>Nb</th><th>HS</th><th>BPV</th><th>Nb (≤ 1)</th></tr></thead><tbody>${
+            DYO_INFANTERIE.German.squads.map((x, i) => `<tr><td>${x.classe}</td><td>${x.squad}</td><td>${x.bpv}</td>`
+              + `<td><input type="number" min="0" max="${DYO_INFANTERIE.regles.maxParType}" value="0" data-unite="${x.squad}" aria-label="Nombre de ${x.squad}"></td>`
+              + `<td>${x.hs}</td><td>${x.bpvHS}</td>`
+              + (DYO_INFANTERIE.German.squads.findIndex(y => y.hs === x.hs) === i
+                ? `<td><input type="number" min="0" max="${DYO_INFANTERIE.regles.maxHSParType}" value="0" data-unite="${x.hs}" aria-label="Nombre de HS ${x.hs}"></td>`
+                : '<td class="saslVide">(ci-dessus)</td>') + '</tr>').join('')
+          }</tbody></table>
+          <div class="saslAchatTotal" role="status"></div>
+          <div class="saslAide">BPV : A./G. National Capabilities Chart. Pas d'Assault Engineer, Sapper, Commando ni MOL.
+            Les SW (H1.83) et le nombre de leaders (H1.8) se calculent à la génération.</div>
+        </details>
+        <details class="saslTest"><summary>Mode test</summary>
+          <label>Mission imposée <select class="saslMission"><option value="">— (A7)</option>${missions}</select></label>
+          <label>Dés imposés <input type="text" class="saslDes" placeholder="ex. 2+3 2+2 1+1 5 3 1 6" spellcheck="false"></label>
+          <div class="saslAide">DR : « a+b », dr : « d », Letter Chit : sa lettre (« Q », « GG »), dans l'ordre des jets ; ensuite, dés au hasard.
+            Les dés imposés sont écrits au chat comme tels, jamais comme un jet du DiceBot.</div>
+        </details>
+      </fieldset>
+      <div class="saslDesSasl" role="toolbar" aria-label="Dés SASL"></div>
+      <div class="saslBoutons">
+        <button type="button" class="saslGenerer">Générer la mission</button>
+        <button type="button" class="saslVoirJournal">Journal des jets</button>
+        <button type="button" class="saslExpTxt">Exporter (texte)</button>
+        <button type="button" class="saslExpCsv">Exporter (CSV)</button>
+        <button type="button" class="saslBoards" title="Ouvre le dialogue des boards (BoardSwapper) avec les boards tirés">Poser les boards…</button>
+        <button type="button" class="saslOB" title="Pose les pions de l'OB FRIENDLY en piles hors carte, le long du FBE">Poser l'OB</button>
+        <button type="button" class="saslS" title="Pose les S? (pion Suspect de VASL) dans leurs Locations, sur les boards posés">Poser les S?</button>
+        <button type="button" class="saslRejouer">Rejouer avec ces dés…</button>
+        <button type="button" class="saslRecommencer">Recommencer</button>
+        <input type="file" class="saslFichier" accept=".txt,.csv,text/plain,text/csv" hidden>
+      </div>
+      <div class="saslEtat" role="status"></div>
+      <div class="saslResume"></div>
+      <div class="saslRoster" hidden></div>
+      <div class="saslJournal" hidden></div>
+    </div>`;
+  document.body.appendChild(w);
+  const q = s => w.querySelector(s);
+  q('.qFermer').addEventListener('click', basculerSasl);
+  _saslDeplacable(w);
+  q('.saslGenerer').addEventListener('click', () => _saslGenerer(w));
+  q('.saslVoirJournal').addEventListener('click', () => { q('.saslJournal').hidden = !q('.saslJournal').hidden; });
+  q('.saslExpTxt').addEventListener('click', () => _saslExporter('txt'));
+  q('.saslExpCsv').addEventListener('click', () => _saslExporter('csv'));
+  q('.saslRejouer').addEventListener('click', () => q('.saslFichier').click());
+  q('.saslBoards').addEventListener('click', () => _saslPoserBoards(w));
+  q('.saslOB').addEventListener('click', () => _saslPoserOB(w));
+  q('.saslS').addEventListener('click', () => _saslPoserS(w));
+  q('.saslFichier').addEventListener('change', async e => {
+    const f = e.target.files[0];
+    e.target.value = '';
+    if(f) _saslRejouer(w, await f.text(), f.name);
+  });
+  q('.saslRecommencer').addEventListener('click', () => {
+    _sasl.derniere = null;
+    _saslAfficher(w);
+    _saslEtat(w, 'Journal et résumé effacés.');
+  });
+  const barre = q('.saslDesSasl');
+  SASL_DES.forEach((d, i) => {
+    if(i === 2){ const t = document.createElement('span'); t.className = 'sep'; barre.appendChild(t); }
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'saslDe ' + d.camp;
+    b.textContent = d.lib;
+    b.title = d.titre;
+    b.addEventListener('click', () => d.type === 'DR' ? lancerDR(d.cat) : lancerdr(d.cat));
+    barre.appendChild(b);
+  });
+  for(const el of w.querySelectorAll('.saslAchat input, input[name=saslOB]')) el.addEventListener('input', () => _saslAchatTotal(w));
+  _saslAchatTotal(w);
+  _saslAfficher(w);
+  rafraichirActions(['sasl']);
+}
+
+// Fenêtre déplacée par sa barre de titre (Pointer Events + setPointerCapture).
+function _saslDeplacable(w){
+  const t = w.querySelector('.qTitre');
+  t.addEventListener('pointerdown', e => {
+    if(e.button > 0 || e.target.closest('button')) return;
+    e.preventDefault();
+    const r = w.getBoundingClientRect(), dx = e.clientX - r.left, dy = e.clientY - r.top, id = e.pointerId;
+    try { t.setPointerCapture(id); } catch(err){}
+    const bouge = ev => {
+      if(ev.pointerId !== id) return;
+      w.style.left = Math.max(0, Math.min(innerWidth - 60, ev.clientX - dx)) + 'px';
+      w.style.top = Math.max(0, Math.min(innerHeight - 30, ev.clientY - dy)) + 'px';
+    };
+    const fin = ev => {
+      if(ev.pointerId !== id) return;
+      t.removeEventListener('pointermove', bouge); t.removeEventListener('pointerup', fin); t.removeEventListener('pointercancel', fin);
+    };
+    t.addEventListener('pointermove', bouge); t.addEventListener('pointerup', fin); t.addEventListener('pointercancel', fin);
+  });
+}
+
+const _saslEtat = (w, s) => { w.querySelector('.saslEtat').textContent = s; };
+
+// Les dés de VASLweb : un jet du DiceBot, au chat et au log.
+const _saslDesVASL = {
+  DR: cat => { const r = lancerDR(cat); return [r.c, r.b]; },
+  dr: cat => [lancerdr(cat).d],
+  // Letter Chit (pion VASL 359 : niveaux A à GG) tiré au hasard parmi les
+  // lettres non encore tirées sur le board (S4.1e, sans remise).
+  chit: (cat, restantes) => restantes[Math.floor(Math.random() * restantes.length)]
+};
+
+// Une ligne du journal au chat : « * SASL #n Étape (règle, table) : … ».
+function _saslRapport(e){
+  const de = e.de === 'DR' || e.de === 'dr' ? ` ${e.de} ${e.final}` + (e.drm ? ` (drm ${e.drm > 0 ? '+' : ''}${e.drm})` : '') + ' →' : ' :';
+  rapport(`SASL #${e.n} ${e.etape} (${e.regle}${e.table && e.table !== '—' ? ', ' + e.table : ''})${de} ${e.resultat}`
+    + (e.effet ? ` ; ${e.effet}` : ''));
+}
+
+// L'OB choisi dans le panneau : achat S15.1 (les nombres saisis) ou
+// compagnie S18.5.
+function _saslOBParams(w){
+  const mode = w.querySelector('input[name=saslOB]:checked').value;
+  if(mode !== 'achat') return {mode};
+  return {mode, achat: [...w.querySelectorAll('.saslAchat input')].map(i => ({unite: i.dataset.unite, n: Math.max(0, Math.floor(+i.value || 0))}))
+    .filter(x => x.n > 0)};
+}
+function _saslAchatTotal(w){
+  const ob = _saslOBParams(w), t = w.querySelector('.saslAchatTotal');
+  w.querySelector('.saslAchat').hidden = ob.mode !== 'achat';
+  if(ob.mode !== 'achat'){ t.textContent = 'Compagnie de S18.5 à la date de la mission.'; t.className = 'saslAchatTotal'; return; }
+  const c = saslMoteur.coutAchat('German', ob.achat), max = SASL_OB.achatHorsCampagne.bpv;
+  const eq = saslMoteur.equivalentSquads(c.lignes);
+  const err = c.erreurs.concat(c.total > max ? [`plus de ${max} BPV`] : []);
+  t.textContent = `${c.total} / ${max} BPV · ${eq} Équivalent squads` + (err.length ? ' — ' + err.join(' ; ') : '');
+  t.className = 'saslAchatTotal' + (err.length ? ' erreur' : '');
+}
+
+function _saslParams(w){
+  const q = s => w.querySelector(s);
+  return {friendly: 'German', enemy: 'Poland', date: q('.saslDate').value,
+          posture: q('input[name=saslPosture]:checked').value,
+          missionImposee: q('.saslMission').value ? +q('.saslMission').value : null,
+          ob: _saslOBParams(w)};
+}
+
+// La génération elle-même : dés de VASLweb, ou imposés (mode test, rejeu).
+function _saslLancer(w, p, file){
+  if(_net){
+    chatLog('⚠️ SASL : la génération se fait en local seulement, pas pendant une partie à distance.');
+    _saslEtat(w, 'Refusé : partie à distance en cours.');
+    return null;
+  }
+  _nouvelleAction();
+  rapport(`SASL — génération de mission v1 : FRIENDLY ${p.friendly}, ENEMY Allied Minor (${p.enemy}), ${p.date}`
+    + (p.missionImposee ? `, mission ${p.missionImposee} imposée (mode test)` : ''));
+  const surImpose = (type, cat, v) => rapport(`SASL — dés imposés (mode test) : (${cat} ${type}) ${v.join(',')}`);
+  const des = file && file.length ? saslMoteur.desImposes(file, _saslDesVASL, surImpose) : _saslDesVASL;
+  try {
+    return saslMoteur.genererMission(p, des, _saslRapport);
+  } catch(e){
+    chatLog('❌ SASL : ' + e.message);
+    _saslEtat(w, 'Erreur : ' + e.message);
+    return null;
+  }
+}
+
+// Les pions VASL de l'OB (js/donnees/ob-reference.js) et la bande hors
+// carte (js/ob-horscarte.js) viennent des modules de « Depuis un PDF… »,
+// chargés à la demande.
+async function _saslModules(w){
+  try { await chargerModulesOb(); return true; }
+  catch(e){ _saslEtat(w, 'Modules de l\'OB non chargés : ' + e.message); return false; }
+}
+
+async function _saslGenerer(w){
+  if(!await _saslModules(w)) return;
+  let file = null;
+  try { file = saslMoteur.lireDesImposes(w.querySelector('.saslDes').value); }
+  catch(e){ _saslEtat(w, 'Dés imposés : ' + e.message); return; }
+  const g = _saslLancer(w, _saslParams(w), file);
+  if(!g) return;
+  _sasl.derniere = g;
+  _saslFicheInfo(g);
+  _saslAfficher(w);
+  _saslEtat(w, `Mission ${g.resume.mission} (${g.resume.nom}) : ${g.journal.length} lignes au journal.`);
+}
+
+// Rejouer un journal exporté : mêmes paramètres, mêmes dés → même mission.
+async function _saslRejouer(w, texte, nom){
+  if(!await _saslModules(w)) return;
+  let j;
+  try { j = saslMoteur.lireJournal(texte); }
+  catch(e){ _saslEtat(w, e.message); return; }
+  // Journal d'un générateur plus ancien : ses dés ne suivent plus le même
+  // ordre (ex. : dr de configuration ajouté en version 2) ; on le dit au
+  // lieu de signaler des différences.
+  const ancien = j.generateur < saslMoteur.GENERATEUR;
+  const avis = `journal d'une version antérieure (générateur ${j.generateur}, actuel ${saslMoteur.GENERATEUR})`;
+  if(ancien) rapport(`SASL — rejeu de « ${nom} » : ${avis} ; les dés relus peuvent ne plus tomber aux mêmes étapes.`);
+  const g = _saslLancer(w, j.params, j.des.length ? j.des : null);
+  if(!g){ if(ancien) _saslEtat(w, `Rejeu de « ${nom} » : ${avis}, rejeu impossible.`); return; }
+  _sasl.derniere = g;
+  _saslFicheInfo(g);
+  _saslAfficher(w);
+  if(ancien){ _saslEtat(w, `Rejeu de « ${nom} » : ${avis}.`); return; }
+  // Le journal relu, comparé ligne à ligne à celui qui vient d'être refait.
+  const d = saslMoteur.comparer(j.rangs, g.journal);
+  const ok = !d.length;
+  _saslEtat(w, `Rejeu de « ${nom} » : ` + (ok ? 'même mission, même journal.' : 'différences — voir le chat.'));
+  rapport(`SASL — rejeu de « ${nom} » : ` + (ok ? 'journal identique' : 'journal différent'));
+  for(const x of d.slice(0, 5)) chatLog(`⚠️ SASL rejeu, ligne ${x.n} : ${x.apres}`);
+}
+
+// SAN et pièges de la mission dans la fiche INFO de VASL (comme une
+// saisie dans « SAN et pièges » : SetInfo au log et au réseau). Les
+// annonces SAN et Booby Trap du chat suivent alors la mission.
+function _saslFicheInfo(g){
+  let fi;
+  try { fi = saslMoteur.ficheInfo(g.resume); }
+  catch(e){ chatLog('⚠️ SASL, fiche INFO : ' + e.message); return; }
+  if(!fi) return;
+  _avantAction();
+  _infoFixer(INFO_SAN_AXIS, String(fi.sanAxis));
+  _infoFixer(INFO_SAN_ALLIED, String(fi.sanAllied));
+  _infoFixer(INFO_BB_AXIS, fi.bbAxis);
+  _infoFixer(INFO_BB_ALLIED, fi.bbAllied);
+  _infoModifiee = true;
+  _logCmd('INFO\t' + _infoEtat);
+  majChampsInfo();
+  rapport(`SASL — fiche INFO : SAN Axis ${fi.sanAxis} · Allied ${fi.sanAllied} — pièges Axis ${fi.bbAxis} · Allied ${fi.bbAllied}`
+    + ` (FRIENDLY ${g.resume.friendly}, ENEMY ${g.resume.enemy})`);
+}
+
+// ── Étape 3 : les boards tirés vont dans le dialogue des boards de
+// VASLweb (BoardSwapper de VASL, js/boards.js), pré-rempli comme le fait
+// « Depuis un PDF… » : le joueur vérifie, règle le sens, puis Ok. Sans
+// partie ouverte, c'est une nouvelle partie (modèle VASL) ; sinon, la
+// partie en cours change de boards.
+async function _saslPoserBoards(w){
+  const g = _sasl.derniere;
+  const bs = g && saslMoteur.boardsPourBoardSwapper(g.resume);
+  if(!bs) return;
+  if(_net){ chatLog('⚠️ SASL : la génération se fait en local seulement, pas pendant une partie à distance.'); return; }
+  if(_bp){ chatLog('⚠️ SASL : le dialogue des boards est déjà ouvert.'); return; }
+  if(!_source) await nouvellePartie(); else ouvrirChoixBoards();
+  if(!_bp) return;
+  _bpPoserBoards(bs.boards.map(b => Object.assign(_boardNeuf(b.nom), {reversed: b.reversed, col: b.col, row: b.row})));
+  _bpRendre();
+  // Entrée par le FBE (SEQUENCE de la mission) : une bande de board vierge
+  // le long du FBE, comme « Depuis un PDF… » pour les unités qui entrent.
+  if(g.resume.sequence && g.resume.sequence.entree === 'FBE' && bs.fbe){
+    try { bs.avis.push(...await _saslBandeFBE(bs.fbe, g.resume.mapboards.nordEcran[g.resume.configuration])); }
+    catch(e){ bs.avis.push('⚠️ bande hors carte non ajoutée : ' + e.message); }
+  }
+  // Ponts de rivière que VASL dessine : l'option du board dans Terrain
+  // SSR, cochée comme le fait « Depuis un PDF… » pour un overlay de scénario.
+  if(bs.options.length){
+    try {
+      const boards = _bpBoardsControles();
+      const {ed} = await _teEditeur(boards);
+      for(const x of bs.options){
+        const o = ed.groupe.find(o => o.type === 'Checkbox' && o.rangBoard !== undefined
+          && boards[o.rangBoard] && boards[o.rangBoard].name === x.board && o.entrees.includes(x.option));
+        if(!o){ bs.avis.push(`⚠️ option « ${x.option} » du board ${x.board} introuvable dans Terrain SSR`); continue; }
+        o.activer(x.option, true);
+        _teAppliquerAuBoard(ed, o.rangBoard);
+      }
+    } catch(e){ bs.avis.push('⚠️ ponts de rivière non cochés : ' + e.message); }
+  }
+  // La ligne d'état du dialogue change au chargement des aperçus : l'avis
+  // reste aussi au journal et dans le panneau.
+  _bpEtat(`SASL, mission ${g.resume.mission} : ` + bs.avis.join(' ; '));
+  rapport(`SASL — boards de la mission ${g.resume.mission} dans le dialogue des boards : ${bs.boards.map(b => b.nom).join(', ')}`);
+  for(const a of bs.avis) chatLog('🗺️ SASL : ' + a);
+  _saslEtat(w, 'Dialogue des boards ouvert. ' + bs.avis.join(' ; ') + '.');
+}
+
+// Bande hors carte le long du FBE : obHorsCarte.planifier, avec un bord
+// d'entrée « west » tourné comme le nord de la mission à l'écran.
+async function _saslBandeFBE(fbe, nordEcran){
+  if(!await chargerModulesOb().then(() => true, () => false) || typeof obHorsCarte === 'undefined') return ['⚠️ bande hors carte : module absent'];
+  const nx = _bp.nx, ny = _bp.ny, places = [];
+  for(let j = 0; j < ny; j++) for(let i = 0; i < nx; i++){
+    const c = _bp.cases[i + nx * j];
+    if(c && c.board) places.push({col: i, row: j, b: c.board});
+  }
+  const geos = new Map();
+  for(const n of new Set(places.map(x => x.b.name))) try { geos.set(n, await chargerGeoBoard(n)); } catch(e){}
+  const grille = {nx, ny, boards: places.map(x => ({col: x.col, row: x.row, name: x.b.name, reversed: !!x.b.reversed, crop: x.b.crop, ref: x.b}))};
+  const quarts = ['haut', 'droite', 'bas', 'gauche'].indexOf(nordEcran);
+  const p = obHorsCarte.planifier(grille, {paires: [], bords: [{dir: 'west', texte: 'SASL : entrée par le FBE'}]},
+                                  {vertical: quarts, geo: n => geos.get(n) || null});
+  if(!p.bords.length) return [];
+  if(p.bords[0].bord !== fbe) throw new Error(`bord calculé ${p.bords[0].bord}, FBE ${fbe}`);
+  const boards = places.map(x => Object.assign(x.b, {col: x.col + p.decalage.col, row: x.row + p.decalage.row}));
+  for(const a of p.ajouts)
+    boards.push(Object.assign(_boardNeuf(a.name), {col: a.col, row: a.row, horsCarte: true, cropModifie: true,
+      crop: a.crop.x === 0 && a.crop.y === 0 && a.crop.w <= 0 && a.crop.h <= 0 ? null : Object.assign({}, a.crop)}));
+  _bpPoserBoards(boards);
+  while(_bp.nx < p.nx) _bpAjouterColonne();
+  while(_bp.ny < p.ny) _bpAjouterLigne();
+  _bpRendre();
+  return [`hors carte ${fbe === 'bas' ? 'en bas' : 'à gauche'} (FBE) : board ${[...new Set(p.ajouts.map(a => a.name))].join('/')} ajouté, `
+    + `${obHorsCarte.PROFONDEUR} hexagones pour l'entrée de l'OB`].concat(p.avis.map(a => '⚠️ ' + a));
+}
+
+// Pions de l'OB FRIENDLY en piles hors carte, le long du FBE : dans la
+// bande de board vierge si elle est là, sinon dans la marge de la carte.
+async function _saslPoserOB(w){
+  const g = _sasl.derniere;
+  if(!g || !g.resume.ob) return;
+  if(_net){ chatLog('⚠️ SASL : pas pendant une partie à distance.'); return; }
+  if(!_source || !_empriseBoards){ _saslEtat(w, 'Poser d\'abord les boards (« Poser les boards… », puis Ok).'); return; }
+  if(!await _saslModules(w)) return;
+  const {piles, manque} = saslMoteur.piecesOB(g.resume.ob);
+  const bs = saslMoteur.boardsPourBoardSwapper(g.resume);
+  const fbe = (bs && bs.fbe) || 'gauche';
+  const a = _empriseBoards, gauche = a.x / SC, haut = a.y / SC, droite = (a.x + a.w) / SC, bas = (a.y + a.h) / SC;
+  const bande = (_losBoards || []).some(b => obHorsCarte.estVierge(b.name));
+  const P = obHorsCarte.OB_PILES, prof = obHorsCarte.PROFONDEUR;
+  // Une pile par type de pion ; toutes les SW ensemble, dans une pile à
+  // part (choix de Pierre), après les autres.
+  const groupes = piles.filter(x => !x.sw).map(x => [x]);
+  if(piles.some(x => x.sw)) groupes.push(piles.filter(x => x.sw));
+  let poses = 0;
+  groupes.forEach((g, i) => {
+    const n = g.reduce((t, x) => t + x.n, 0);
+    const monte = Math.min(n - 1, 12) * P.rangee;
+    const px = fbe === 'bas' ? gauche + P.pas * (i + 0.5) : (bande ? gauche + prof * 56.25 / 2 : gauche - P.ecart - P.pas / 2);
+    const py = fbe === 'bas' ? (bande ? bas - prof * 64.5 / 2 : bas + P.ecart + P.pas / 2) + monte : haut + P.pas * (i + 0.5) + monte;
+    for(const x of g){
+      const slot = slotPalette(x.gpid, x.image);
+      const def = slot && developperDefinition(slot.cmd);
+      if(!def){ manque.push(x.libelle); continue; }
+      for(let j = 0; j < x.n; j++){
+        const p = poserTraits(def.T, def.S, Math.round(px), Math.round(py), null, 0);
+        executerTouche(p, TOUCHE_MOUVEMENT);
+        poses++;
+      }
+    }
+  });
+  const ou = `${bande ? 'dans la bande hors carte' : 'dans la marge'} ${fbe === 'bas' ? 'en bas' : 'à gauche'} (FBE)`;
+  rapport(`SASL — OB FRIENDLY ${g.resume.ob.nom} : ${poses} pion(s) en ${groupes.length} piles ${ou}, les SW dans une pile à part`);
+  if(manque.length) chatLog('⚠️ SASL : pions VASL introuvables pour ' + manque.join(', '));
+  _saslEtat(w, `OB posé : ${poses} pions ${ou}.` + (manque.length ? ' Manque : ' + manque.join(', ') : ''));
+}
+
+// Les S? de la mission (4.1e) : n pions Suspect de base (gpid 362) dans
+// chaque Location, au centre de son hex sur la carte LOS des boards posés.
+async function _saslPoserS(w){
+  const g = _sasl.derniere;
+  if(!g || !g.resume.S) return;
+  if(_net){ chatLog('⚠️ SASL : pas pendant une partie à distance.'); return; }
+  const noms = g.resume.boards.map(b => b.nom);
+  if(!_source || !_losBoards || noms.some(n => !_losBoards.some(b => b.name === n))){
+    _saslEtat(w, 'Poser d\'abord les boards de la mission (« Poser les boards… », puis Ok).'); return;
+  }
+  try { await chargerBDD(); } catch(e){}
+  const slot = slotPalette(ICONE_SASL.gpid);
+  const def = slot && developperDefinition(slot.cmd);
+  if(!def){ _saslEtat(w, 'Pion Suspect (gpid 362) introuvable dans la palette.'); return; }
+  const {map: m} = await carteLOS();
+  if(!m){ _saslEtat(w, 'Carte LOS indisponible : les S? ne peuvent pas être posés.'); return; }
+  let poses = 0;
+  const absents = [];
+  for(const L of g.resume.S){
+    const h = _hexParNomLOS(m, L.board + L.hex);
+    if(!h){ absents.push(L.board + L.hex); continue; }
+    const c = centreHexLOS(h), pos = positionDepot(c.x, c.y);
+    for(let i = 0; i < L.n; i++){
+      executerTouche(poserTraits(def.T, def.S, pos.x, pos.y, null, 0), TOUCHE_MOUVEMENT);
+      poses++;
+    }
+  }
+  rapport(`SASL — S? (4.1e) : ${poses} S? posés en ${g.resume.S.length - absents.length} Locations`);
+  if(absents.length) chatLog('⚠️ SASL : hexes introuvables sur la carte : ' + absents.join(', '));
+  _saslEtat(w, `${poses} S? posés.` + (absents.length ? ' Introuvables : ' + absents.join(', ') : ''));
+}
+
+function _saslExporter(fmt){
+  const g = _sasl.derniere;
+  if(!g){ chatLog('⚠️ SASL : aucun journal à exporter.'); return; }
+  const texte = fmt === 'csv' ? saslMoteur.versCSV(g) : saslMoteur.versTexte(g);
+  const nom = `SASL_mission${g.resume.mission}_${new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '')}.${fmt}`;
+  _telechargerBlob(new Blob([fmt === 'csv' ? '﻿' + texte : texte], {type: fmt === 'csv' ? 'text/csv' : 'text/plain'}), nom);
+}
+
+// ── Résumé (étape 7 réduite à v1) et journal, dans le panneau.
+function _saslAfficher(w){
+  const g = _sasl.derniere;
+  const res = w.querySelector('.saslResume'), jou = w.querySelector('.saslJournal');
+  for(const b of w.querySelectorAll('.saslExpTxt, .saslExpCsv')) b.disabled = !g;
+  w.querySelector('.saslBoards').disabled = !(g && g.resume.boards && g.resume.boards.length);
+  w.querySelector('.saslOB').disabled = !(g && g.resume.ob);
+  w.querySelector('.saslS').disabled = !(g && g.resume.S && g.resume.S.length);
+  if(!g){
+    res.innerHTML = '<p class="saslVide">Aucune mission générée.</p>'; jou.innerHTML = '';
+    w.querySelector('.saslRoster').hidden = true;
+    return;
+  }
+  const r = g.resume;
+  const v = x => x === undefined ? '<i>à saisir</i>' : x === null ? 'aucun' : _esc(x);
+  const lignes = [
+    ['Mission', `${r.mission} — ${_esc(r.nom)}` + (r.transcrite ? ` <span class="saslSrc">(${_esc(r.source)})</span>` : ' <i>(non transcrite)</i>')],
+    ['Date', _esc(r.date)],
+    ['Posture', _esc(r.posture)]];
+  if(r.transcrite){
+    lignes.push(
+      ['Attitude (ENEMY)', v(r.attitude)],
+      ['SAN', `ENEMY ${v(r.enemySAN)} · FRIENDLY ${v(r.friendlySAN)}`],
+      ['ENEMY AC#', v(r.enemyAC)],
+      ['RE Numbers', `ENEMY ${v(r.enemyRE)} · FRIENDLY ${v(r.friendlyRE)}`],
+      ['Boobytrap', v(r.boobytrap)]);
+  }
+  lignes.push(['ELR', `FRIENDLY ${v(r.elrFRIENDLY)} · ENEMY ${v(r.elrENEMY)}`]);
+  if(r.transcrite){
+    const mb = r.mapboards;
+    lignes.push(
+      ['Boards', !mb ? v(undefined) : `table ${_esc(mb.table)}, configuration `
+        + (r.configuration !== undefined ? _esc(r.configuration) : mb.configurations.map(_esc).join(' ou ') + ' <i>(tirage à saisir)</i>')
+        + (r.boards || []).map(b => `<br><b>${_esc(b.nom)}</b> (${_esc(b.colonne)}, A9 ${_esc(b.numero)}) — ${_esc(b.alignementTexte)}`).join('')],
+      ['Cours d\'eau et ponts', !r.eau ? v(undefined) : r.eau.map(E => {
+        const t = [];
+        if(E.cours.length) t.push(`cours d'eau ${_esc(E.cours.join(' '))} <i>(profondeur et courant à saisir)</i>`);
+        for(const P of E.ponts) t.push(`pont ${_esc(P.hex)} : ${P.intact ? 'intact, ' + _esc(P.type) : 'détruit'}`);
+        if(E.riviere) t.push(E.riviere.ponts.length
+          ? E.riviere.ponts.map(P => `rivière, pont ${_esc(P.vasl ? P.vasl.hexes : 'rangée ' + P.rangee)} : ${_esc(P.type)}`).join(' ; ')
+          : 'rivière, aucun pont');
+        return `<b>${_esc(E.board)}</b> — ` + (t.length ? t.join(' ; ') : 'ni cours d\'eau ni pont');
+      }).join('<br>')],
+      ['OB FRIENDLY', !r.ob ? v(undefined) : `${_esc(r.ob.nom)} <i>(${_esc(r.ob.source)}`
+        + (r.ob.mode === 'achat' ? `) : ${r.ob.depense} BPV, ${r.ob.equivalent} Équivalent squads</i><br>leaders <i>à saisir (H1.8)</i>`
+                                 : `, au lieu de l'achat S15.1)</i><br>leaders ${r.ob.leaders.map(_esc).join(', ')}`)
+        + '<br>' + r.ob.unites.map(u => `${u.n} × ${_esc(u.unite)}`).join(', ')],
+      ['Météo et EC', !r.meteo ? v(undefined) : _esc(r.meteo.meteo + (r.meteo.brume ? ` (${r.meteo.brume})` : ''))
+        + ` ; EC ${_esc(r.meteo.ec)} (DRM ${r.meteo.ecDrm > 0 ? '+' : ''}${r.meteo.ecDrm})`
+        + (r.meteo.ecActif === false ? ' <i>— règles non actives, seul le DRM</i>' : '') + ' <i>(E3, B25.5 ; S12.3 à venir)</i>'],
+      ['Vent', !r.vent ? v(undefined) : _esc(r.vent.force) + (r.vent.direction ? `, vers la direction ${r.vent.direction} (B.8)` : '')],
+      ['VPO', r.vpo ? _esc(JSON.stringify(r.vpo)) : 'aucun'],
+      ['S?', !r.suspects ? v(undefined) : `méthode ${_esc(r.suspects.method)}, au moins ${r.suspects.minimum}`
+        + (r.placementsS && r.placementsS.length
+          ? '<br>' + r.placementsS.map(P => `placement hex <b>${_esc(P.board + P.hex)}</b>, rayon ${P.rayon}`).join('<br>')
+            + (r.S ? `<br><b>${r.totalS} S?</b> : ` + r.S.map(L => _esc(L.board + L.hex) + (L.n > 1 ? ' ×' + L.n : '')).join(' ')
+                   : '<br><i>un S? par Location de Concealment Terrain éligible dans le rayon : à placer à la main</i>')
+          : '')],
+      ['Séquence', r.sequence ? _esc(`${r.sequence.suspectsFirst ? 'S? d\'abord ; ' : ''}FRIENDLY ${r.sequence.friendly} ; premier : ${r.sequence.firstMover}`) : v(undefined)],
+      ['Fin (12.7)', r.end ? _esc(`au moins ${r.end.minTurns} tours ; ${r.end.check}`) : v(undefined)],
+      ['VP', r.vp ? r.vp.map(_esc).join('<br>') : v(undefined)],
+      ['MSR', r.msr && r.msr.length ? r.msr.map(_esc).join('<br>') : 'aucune']);
+  }
+  const ro = saslMoteur.placementsRoster(r);
+  if(ro.manque.length) lignes.push(['Roster : à poser', ro.manque.map(_esc).join('<br>')]);
+  if(r.aSaisir.length) lignes.push(['À saisir', r.aSaisir.map(_esc).join('<br>')]);
+  res.innerHTML = '<table class="saslTable">' + lignes.map(([k, x]) => `<tr><th>${k}</th><td>${x}</td></tr>`).join('') + '</table>';
+  _saslRoster(w.querySelector('.saslRoster'), ro);
+  const C = saslMoteur.COLONNES;
+  jou.innerHTML = '<table class="saslTable saslJ"><thead><tr>' + C.map(c => `<th>${_esc(c)}</th>`).join('') + '</tr></thead><tbody>'
+    + g.journal.map(e => `<tr${e.relance ? ' class="relance"' : ''}>` + [e.n, e.etape, e.regle, e.table, e.de, e.cat,
+        e.bruts.join('+'), e.drm || 0, e.final === null ? '' : e.final, e.resultat, e.effet].map(x => `<td>${_esc(x)}</td>`).join('') + '</tr>').join('')
+    + '</tbody></table>';
+}
+
+// ── Le Campaign Game Roster : la carte « SASL Campaign Roster » de
+// l'extension VASL du même nom, board « Campaign Settings », lue dans la
+// base (_bdd.annexes : image, régions, piles de départ). Chaque pion y
+// est la vignette de son PieceSlot, à sa place : la pile de départ, ou
+// la région que donne la mission. Affichage seulement : rien n'est
+// encore écrit dans le .vsav (voir sasl/analyses/DOUTES.md).
+async function _saslRoster(boite, ro){
+  boite.hidden = false;
+  boite.replaceChildren();
+  let bdd;
+  try { bdd = await chargerBDD(); } catch(e){ bdd = null; }
+  const carte = bdd && bdd.annexes && bdd.annexes.get(ro.carte);
+  const board = carte && carte.boards.find(b => b.nom === ro.board);
+  if(!board){
+    boite.innerHTML = `<p class="saslVide">Roster indisponible : extension « ${_esc(ro.carte)} » non lue.</p>`;
+    return;
+  }
+  const titre = document.createElement('div');
+  titre.className = 'saslRosterTitre';
+  titre.textContent = `${ro.carte} — ${ro.board}`;
+  const cadre = document.createElement('div');
+  cadre.className = 'saslRosterCadre';
+  const plan = document.createElement('div');
+  plan.className = 'saslRosterPlan';
+  const img = document.createElement('img');
+  img.alt = ro.board;
+  plan.appendChild(img);
+  cadre.appendChild(plan);
+  boite.append(titre, cadre);
+  const url = await _imageExtension(board.image);
+  if(url) img.src = url;
+  await new Promise(r => { if(img.complete && img.naturalWidth) r(); else { img.onload = r; img.onerror = r; } });
+  const W = img.naturalWidth || 800, H = img.naturalHeight || 485;
+  plan.style.width = W + 'px'; plan.style.height = H + 'px';
+  // Les pions : ceux des piles de départ, déplacés ou non, puis ceux de
+  // la palette.
+  const poser = (spec, x, y, titreP) => {
+    const p = iconePion(spec);
+    p.classList.add('saslRosterPion');
+    p.style.left = x + 'px'; p.style.top = y + 'px';
+    p.title = titreP;
+    plan.appendChild(p);
+  };
+  const lieu = (region, pile) => {
+    const rg = region ? carte.regions.get(region) : null;
+    if(rg && rg.board === board.nom) return rg;
+    if(pile){ const rp = pile.lieu && carte.regions.get(pile.lieu); return pile.grille && rp ? rp : {x: pile.x, y: pile.y}; }
+    return null;
+  };
+  const absents = [];
+  for(const pile of carte.piles){
+    if(!pile.gpid) continue;
+    const pl = ro.placements.find(x => x.pile === pile.nom);
+    if(pl && pl.region && !carte.regions.has(pl.region)) absents.push(pl.region);
+    const o = lieu(pl && pl.region, pile);
+    poser({gpid: pile.gpid, image: pl && pl.image, ico: ''}, o.x, o.y, pl ? pl.quoi : pile.pion);
+  }
+  for(const pl of ro.placements.filter(x => x.gpid)){
+    const o = lieu(pl.region, null);
+    if(!o){ absents.push(pl.region); continue; }
+    poser({gpid: pl.gpid, ico: ''}, o.x, o.y, pl.quoi);
+  }
+  if(absents.length){
+    const a = document.createElement('p');
+    a.className = 'saslVide';
+    a.textContent = '⚠️ Régions absentes du roster : ' + absents.join(', ');
+    boite.appendChild(a);
+  }
+  // Le plan garde ses pixels VASL ; il est réduit à la largeur du panneau.
+  const ajuster = () => {
+    const k = Math.min(1, cadre.clientWidth / W) || 1;
+    plan.style.transform = `scale(${k})`;
+    cadre.style.height = Math.round(H * k) + 'px';
+  };
+  ajuster();
+  if(typeof ResizeObserver === 'function') new ResizeObserver(ajuster).observe(cadre);
+}

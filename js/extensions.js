@@ -10,6 +10,8 @@
 // PierrePROUST/vasl), qui garde les .vmdx que VASL distribue à part.
 const VASL_EXTENSIONS_URL =
   'https://raw.githubusercontent.com/PierrePROUST/vasl/VASLweb/extensions/';
+// Les extensions de VASLweb ; un ajout (enregistrerAjout, js/interface.js)
+// y met les siennes : SASL, « SASL Campaign Roster » (sasl/js/sasl.js).
 const EXTENSIONS = ['Hideable Control Markers.vmdx'];
 let _extPromesse = null;
 
@@ -46,6 +48,8 @@ async function _chargerExtension(nom){
 // le premier de la classe.
 function _composantDuChemin(racine, chemin){
   let el = racine;
+  // Cible vide : le module lui-même (SASL Campaign Roster y ajoute sa carte).
+  if(!chemin) return el;
   for(const seg of _splitUnescaped(chemin, '/')){
     const s = seg.replace(/\\(.)/g, '$1');
     const k = s.indexOf(':');

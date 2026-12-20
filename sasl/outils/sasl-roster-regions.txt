@@ -1,0 +1,19 @@
+# Régions de la carte « SASL Campaign Roster » (extension SASL Campaign Roster 4.1, buildFile.xml)
+igAC2
+igAC3
+igAC4
+igAC5
+igRe2-3T
+igRe3-4T
+igRe4-5T
+igRe5-6T
+igRe6-7T
+igRe2-3B
+igRe3-4B
+igRe4-5B
+igRe5-6B
+igRe6-7B
+FrNat
+AlNat1
+AlNat2
+Enemy

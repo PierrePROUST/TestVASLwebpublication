@@ -1,0 +1,188 @@
+# SASL : doutes et choix à confirmer par Pierre
+
+Ces points viennent de l'étape de livraison 1 (bouton, panneau, journal, A7, Mission 2).
+Règle suivie : ne rien inventer. Chaque point ci-dessous a reçu une solution provisoire, qui est dite.
+
+## Vérifié dans VASL (dépôt vasl-developers/vasl, branche develop, 13/12/2026)
+- `Suspect`, gpid **362** : `MS/SuspB.svg` (couche Color : Black, Yellow, Grey, Blue, Green, Brown, Magenta, Red), prototype `SusMark`. Il sert d'icône au bouton SASL.
+- `Suspect`, gpid **15580** : `MS/SuspectAllied.svg`, `SuspectNationality` = « Allied Minors ». Gpid **15584** : `MS/SuspectGermany.svg`, « Germany ».
+- `VPO`, gpid **360** et **361** : `MS/VPOaxis.svg` / `MS/VPOally.svg`, couches « Axis + » / « Allied + », sous HIP.
+- `Letter Chit`, gpid **359** : couche `Draw`, images `tables/lcA`…
+- `SASLDice` : la catégorie est le **dernier** argument de `CreateChatterDiceButton`. Les jets FRIENDLY s'écrivent donc `CMD` et `RE`, et non « FRIENDLY CMD » ; les ENEMY s'écrivent `ENEMY Other`, `ENEMY IFT`, `ENEMY AC`, `ENEMY Action`, etc.
+- Format d'une ligne de dé au chat (ASLDiceBot / ASLChatter) : `*** (<cat> DR) a,b ***   <joueur> …`. VASLweb l'écrit déjà ainsi (`lancerDR` / `lancerdr`).
+
+## Extensions VASL fournies par Pierre (13/12/2026)
+- **SASL Campaign Roster 4.1** (Gordon Molek, janvier 2026) : identique à celle du dépôt d'extensions de VASLweb (`PierrePROUST/vasl`, branche VASLweb). VASLweb la lit désormais (`js/extensions.js`). Elle apporte :
+  - la carte **« SASL Campaign Roster »**. Son board « Campaign Settings » porte la piste AC# (régions `igAC2`…`igAC5`), la piste RE# (`igRe2-3T`…`igRe6-7T` en haut pour le FRIENDLY, `…B` en bas pour l'ENEMY), le marqueur ENEMY Attitude (Hold/Advance), les marqueurs A1 DRM, A5, A11 et X9 cdrm, et les cases de nationalité `FrNat`, `AlNat1`, `AlNat2`, `Enemy`. Le second board s'appelle « Retained and Elminated » (sic) ;
+  - l'onglet **« SASL Charts »** des tables QRDC (Activation, A2 à A4, A5, A6, A11, CMD#, CC) en images.
+- **`SASLActivationChecker` de VASL n'agit que si cette carte existe** (`isSaslExtensionPresent` cherche une carte nommée « SASL Campaign Roster »). Il lit les nationalités sur les pions posés **exactement à l'origine** des régions `FrNat`, `AlNat1`, `AlNat2` (propriété Nationality) et `Enemy` (propriété `SuspectNationality`). Cela répond à la question « régions FrNat/AlNat : où ? » du document niveau 2 : elles sont sur le roster, pas sur les boards.
+- **SASLDice 1.1** (juin 2023) : **obsolète**. L'aide du Roster dit que VASL 6.7.2 beta 2 et suivants l'intègrent (`VASL.build.module.SASLDice`, case « Show SASL dice » dans les préférences du chat) et qu'il faut retirer l'ancienne extension. VASLweb ne la lit donc pas. Ses catégories (`EP`, `AC`, `E RE`, `F RE`, `CMD`) restent lisibles dans un vieux .vlog, puisque le chat décode toute catégorie. Le panneau SASL a les **16 boutons de dés SASL de VASL**, avec les catégories actuelles.
+- **S? noir (362) ou S? à nationalité (15580) ?** Le Roster tranche, avec sa méthode 1 : les S? de la carte restent **noirs (362, S4.1)**, et un S? « Allied Minors » (15580) est posé dans la case `Enemy` du roster. C'est ce que montre le roster rempli par VASLweb.
+
+- **Les images de « SASL Charts »** (A2, A3a-d, A4a-c, A5, A6, A11, Activation, CMD#, CC) sont une seconde source pour relire nos transcriptions. Exemple : l'image A2 concorde avec la transcription A2a/A2b du document niveau 2 (Panic : Elite ≥ 10, 1st Line ≥ 6, 2nd Line/Partisan ≥ 4, Conscript/Green ≥ 2, ce qui revient à « tous les doubles »).
+
+## Points tranchés par Pierre (13/12/2026)
+1. **Catégorie des jets de génération.** SASLDice n'a, côté FRIENDLY, que CMD et RE : un jet de génération qui n'est pas ENEMY va en `Other`. Vont en `ENEMY Other` : ENEMY SAN, ENEMY AC# (et non `ENEMY AC`, qui est l'Activation Check d'un S? en cours de partie), ENEMY RE Numbers **et Boobytrap Level**. Vont en `Other` : A7, FRIENDLY SAN, FRIENDLY RE Numbers et la posture au hasard.
+2. **Posture « Au hasard ».** Gardée. La règle 12.2 laisse le joueur choisir la colonne de A7, ou même la mission. Le tirage dr 1-3 Offense / 4-6 Defense est une convention de VASLweb (catégorie `Other`), et le journal le dit.
+3. **Boobytrap Level : capacité du camp ENEMY.** Le Chapitre S ne le dit pas. Mais les RE « Boobytrap! » (RE #12 et l'entrée « dr 2-5 ») frappent toujours une unité FRIENDLY dans un bâtiment, et en ASLRB (B28.9) ce sont les TC de l'autre camp qui déclenchent l'attaque. Après la génération, VASLweb remplit la fiche INFO de VASL (SetInfo, au log et au réseau) : SAN de chaque camp, et pièges du camp de l'ENEMY (« ? » pour l'autre). Le camp VASL (Axis / Allied) **se déduit de la nationalité** (`SASL_CAMPS_VASL`), jamais du rôle FRIENDLY/ENEMY. En v1 : Axis = SAN allemand ; Allied = SAN polonais et pièges.
+4. **Relectures du livret.** A7 est identique au scan, crochets et renvoi Human Wave compris. A9 City 12 = `v23`. Les exposants de A9 sont saisis (`SASL_TABLES.A9.exposants`, `renvois`) ; « ¹⁻³ » (Hills 12, v8) est gardé tel qu'imprimé.
+
+## Autres choix
+5. **Dés imposés (mode test et rejeu).** Ils ne passent **jamais** par le DiceBot : un dé choisi ne doit pas ressembler à un vrai jet dans le .vlog. Au chat, ils s'écrivent `* SASL — dés imposés (mode test) : (cat DR) a,b`.
+6. **Mission imposée (mode test).** On saute A7 pour essayer une mission transcrite (seule la Mission 2 l'est, et A7 ne la donne qu'à Offense, DR 5). Le journal porte « mission imposée : A7 non tiré ».
+7. **Données en `.js`, pas en `.json`.** Les tables sont dans `sasl/donnees/sasl-tables.js` (objets au format JSON des instructions), comme les autres données du projet (`js/donnees/`). Un `fetch` de `.json` ne marche pas quand la page est ouverte en `file://`.
+8. **Roster : affichage seulement.** Le panneau montre le roster rempli d'après la mission : Attitude, AC#, RE# des deux camps, S? de nationalité dans la case ENEMY. Rien n'est encore écrit dans le .vsav (pions sur la carte « SASL Campaign Roster »). Il faut d'abord vérifier, dans VASL avec l'extension chargée, qu'un .vsav écrit par VASLweb y place bien ces pions. La case FRIENDLY (un pion allemand) est laissée au joueur : le choix du pion vient avec l'OB (étape 6).
+
+## Étape 2 : boards (A8, A9, 13.2) — tranché par Pierre
+Ce qui est fait : la sous-table A8 de la mission (A8a pour la Mission 2) donne la colonne ; A9 donne le board, avec un dr quand la case se partage ([1-3]/[4-6], [1-4]/[5-6]) ; 13.22 relance ; un dr d'alignement 13.23 par board. Les boards tirés vont dans le dialogue des boards de VASLweb (BoardSwapper), placés et orientés selon la configuration ; le joueur valide par Ok. Les 12 × 5 cases de A9 donnent toutes un board qui existe dans VASL (essai).
+
+1. **Mission 2, configurations.** Texte : « First, make a Random dr to determine one of the two Mapboard Configurations… [EXC to 13.23: if Configuration B, board number placed to the east on a dr ≤ 3.] Two mapboards by separate DR each {A8a}. No additional mapboards may be activated during play. »
+   - A : deux boards debout (grand côté nord-sud), côte à côte d'ouest en est. B : deux boards couchés (grand côté est-ouest), l'un au nord de l'autre.
+   - **Le dr de configuration n'est pas chiffré dans le livret.** Convention de VASLweb, proposée par Pierre : 1-3 → A, 4-6 → B. Le journal l'écrit (« convention VASLweb … (le livret ne le dit pas) »).
+   - Ordre des boards = ordre du tirage : en A, le 1er va à l'ouest (côté FBE) ; en B, le 1er va au nord.
+2. **13.23.** « Make a random dr to determine each mapboard's alignment. On a dr of ≤ 3 the board number is placed towards the north. » Sur dr > 3, l'alignement opposé (sud ; en configuration B : est sur dr ≤ 3, ouest sinon). Le FBE est toujours le bord ouest, l'EBE le bord est.
+   - Dans VASL (numéro imprimé sur le petit côté gauche du board non retourné) :
+     - Config A : nord = gauche de l'écran, FBE = bas. Boards empilés, celui de l'ouest en bas. dr ≤ 3 → sens normal ; dr > 3 → retourné (180°).
+     - Config B : nord = haut, FBE = gauche. Boards empilés, celui du nord en haut. dr ≤ 3 (est) → retourné ; dr > 3 (ouest) → sens normal.
+   - L'avis au chat nomme le bord FBE à l'écran.
+3. **13.22 / 13.3** : on relance le DR de A9 dans la même colonne, sans refaire A8 (« reroll for a different board using the same {A9} Terrain Column »). Confirmé.
+4. **A9, ligne 1** : pas de drm. La ligne reste dans les données, aucun drm n'est inventé.
+5. **Ponts et cours d'eau** : A9a-d transcrites dans `sasl-tables.js` (pas encore utilisées, étape suivante) :
+   - 13.4 : profondeur et courant selon B20.4 et B21.121-.122 ; direction du courant au hasard.
+   - 13.5 (pont d'un hex) : A9c (dr ≤ 4 intact, ≥ 5 détruit, décombres au niveau Depression), puis A9d (≤ 2 Two-lane stone, 3 One-lane stone, 4 Two-lane wooden, ≥ 5 One-lane wooden ; drm −1 board v, −2 board c). 13.2311 : un pont du Road Network est intact d'office.
+   - 13.6 (boards de rivière 7, 8, 40) : A9a (1 I/Y/AA* et Q, 2 I/Y/AA*, 3 I, 4 Q, ≥ 5 pas de pont ; * I sur 40, Y sur 8, AA sur 7), puis A9b (≤ 1 Two-lane stone, 2 Two-lane wooden, 3 One-lane stone, 4 One-lane wooden, 5 Vehicular Pontoon, 6 Foot bridge ; drm −1 par trois hex de longueur, FRD).
+   - 14.12 : un pont de plusieurs hex intact devient le premier VPO du board (pas en Mission 2, qui n'a pas de VPO).
+6. **Rejeu** : le journal exporté porte `generateur=N` en tête (2 depuis le dr de configuration ; sans ce champ, 1). Un journal plus ancien est annoncé « journal d'une version antérieure » au lieu d'une liste de différences.
+
+Encore à voir : une mission dont le tirage de configuration n'est pas transcrit laisse « à saisir » et pose les boards en rangée, non retournés, avec un avis.
+
+## Étape 3 : cours d'eau et ponts (13.4-13.6) — questions ouvertes
+Ce qui est fait :
+- **Source des hexes : VASL.** Pour les 44 boards que A9 peut tirer, les hexes de cours d'eau (terrain de dépression « … Stream ») et les ponts d'un hex (terrain BRIDGE) sont lus dans le LOSData de chaque board, par le moteur LOS de VASLweb (portage de celui de VASL). `sasl/outils/sasl-terrain.js` écrit `sasl/donnees/sasl-terrain.js`. Exemple : bd40, cours d'eau C6…F9, pont d'un hex en C6.
+- **13.4** : chaque board avec un cours d'eau, et chaque board de rivière, a une ligne au journal et une entrée « à saisir » (profondeur et courant).
+- **13.5** : un dr A9c par pont d'un hex, puis, s'il est intact, un dr A9d (drm −1 board v, −2 board c, d'après le numéro de A9).
+- **13.6** : sur un board de rivière (7, 8, 40), un dr A9a, puis un dr A9b par pont.
+  - Board 40 : VASL a les overlays « Add I1-I4 Bridge » et « Add Q1-Q4 Bridge » (SSRControls du board). « Poser les boards » les coche dans Terrain SSR.
+  - VASL écrit alors aussi la règle de base « ETO terrain » (SwampToMarsh), comme quand on valide Terrain SSR dans VASL.
+- **14.12** : noté « sans objet » en Mission 2 (pas de VPO).
+- Le générateur passe à la version 3 (nouveaux jets).
+
+À trancher :
+1. **13.2311, Road Network.** Je n'ai pas la définition du Road Network. Je lance donc A9c pour **chaque** pont d'un hex. Le journal et « À saisir » rappellent qu'un pont du Road Network est intact d'office. Quelle est la définition, pour que le programme le décide ?
+2. **A9d après un pont détruit.** Je ne lance A9d que si le pont est intact (le type d'un pont détruit ne sert pas). À confirmer.
+3. **Ponts au-dessus d'un ravin.** VASL code 13 ponts d'un hex au-dessus d'un Gully (par exemple bd12 E9 et CC7, bd49 F4). Je les traite comme les autres (13.5). À confirmer.
+4. **Longueur d'un pont de rivière (drm de A9b).** L'overlay de VASL couvre I1-I4, soit 4 hexes → drm −1. Mais seuls I2 et I3 sont de l'eau ; avec 2 hexes, le drm serait 0. Qu'est-ce que le livret appelle la longueur ? J'ai pris celle de l'overlay.
+5. **Boards 7 et 8.** VASL n'a aucun overlay de pont pour ces boards (SSRControls : seulement « Hexrow 1/10 side is water », des SSO de scénario et, pour le 7, « River is Level 0 » et les îles). Un pont tiré sur 7 ou 8 :
+   - est lancé sur A9b **sans** drm de longueur ;
+   - est annoncé « à poser à la main ».
+   VASL a des pions de pont (Bridge 154, Foot 155, Heavy 156, Pontoon 157, Dstr Bridge 158) : faut-il les poser, et lesquels pour chaque type de A9b ?
+6. **A9a, lignes 2 et 3.** La ligne 3 donne « I » sans astérisque. Je l'ai lue telle quelle : la rangée I aussi sur les boards 7 et 8. Sur le board 40, les lignes 2 et 3 donnent alors le même pont. À vérifier sur le livret.
+7. **13.4, direction du courant « au hasard ».** Le livret ne dit pas comment la tirer (quel dé, quelles directions). Le programme ne fait aucun jet : c'est à saisir. Les textes de B20.4 et B21.121-.122 ne sont pas transcrits non plus.
+8. **Pont d'un hex détruit dans VASL.** Le résultat est annoncé au chat (« décombres au niveau Depression »). Rien n'est posé sur la carte : faut-il un pion Dstr Bridge (158 ou 189) ?
+9. **Ordre des jets.** Ils suivent l'ordre des boards. Pour chaque board : 13.4, puis 13.5 (ponts dans l'ordre des colonnes), puis 13.6. Tout cela vient après les alignements de tous les boards. À confirmer contre l'ordre du livret.
+
+## Étape 4 : achat de l'OB allemand (S15.1) — tables à ajouter
+Ce que dit le document de consignes : 130 BPY (sauf MSR), seulement des MMC d'infanterie allemandes, méthode DYO du Chapter H (H1.2-.26, H1.28, H1.74-.83 ; SMC et SW par l'Equivalency, H1.8-.83). L'achat se fait après les paramètres de la mission, avant les unités de la MSR et la pose des S?. La MSR de la Mission 2 ne change pas les 130 BPY.
+
+Déjà dans le projet, repris de VASL :
+- Les pions allemands et leurs gpid (squads, HS, leaders, SW) dans `js/donnees/ob-reference.js`, avec les noms VASL (ex. 5-4-8 Esq gpid 6325, leaders geLDR 2429-2431).
+- Les squads allemands du National Capabilities Chart (eASLRB), sans dates de disponibilité.
+
+Absent de VASL (vérifié dans le buildFile : les panneaux « DYO » ne sont que des marqueurs de véhicules), donc à fournir par Pierre :
+1. **Chapter H, infanterie allemande** : la liste des MMC (squads et HS : Elite, 1st Line, 2nd Line, Conscript…), avec leur **BPV** et leur **disponibilité en 9/39 et 10/39**.
+2. **H1.2-.26 et H1.28** : les règles d'achat de l'infanterie (ce qu'on achète, limites, arrondis, ce que fait le reste des BPY).
+3. **H1.74-.83 et H1.8-.83 (Equivalency)** : les tables qui donnent les leaders et les SW selon les MMC achetées (dés, catégories de dés, lignes).
+4. **ELR et SAN de la mission** : rien à ajouter, déjà tirés (12.32, 12.4).
+5. **Pose (SEQUENCE)** : Mission 2 = hors carte, entrée par le FBE à partir du tour 1. Il faudra savoir si l'OB est posé sur la carte (zone hors carte près du FBE) ou seulement listé au panneau.
+
+Apport de `js/donnees/asl-tables.js` (eASLRB v3.15, annexe 7, ajouté sur la branche) :
+- **H1.82** (p. 710) : leader selon le DR, colonne Standard pour les Allemands (2 → 10-3 … 9 → 8-0, 10-11 → aucun, 12 → 6+1*). C'est la table de qualité des leaders du DYO. Il manque encore la règle qui dit **combien** de leaders on tire (Equivalency, H1.8-.81).
+- **H1.43** (p. 711) : un DRM par nationalité et par année (German 1939 : +2 ; Allied Minor 1939 : +3). Je ne sais pas à quel jet il s'applique (nombre de SW ? qualité ?). À préciser.
+- **ELR Chart** (p. 711) : German 9/39-12/40 = 3, Allied Minor = 3. Concorde avec `SASL_TABLES.ELR`.
+- **A18.2** (Leader Creation) : sert en partie (création de leader au combat), pas à l'achat.
+- Toujours absents : les **BPV** et la **disponibilité** de l'infanterie allemande (listing du Chapter H), H1.2-.26, H1.28, et le **nombre** de leaders et de SW (H1.8-.81, H1.83).
+
+Le même fichier contient aussi **B25.5 (EC et drm du mois), B25.63 (vent) et E3 (météo tempérée)**, qui manquaient à 12.3. Ils peuvent remplacer l'entrée « EC, force du vent et météo à saisir ». Deux réserves :
+- E3 porte une marque « verifier » (ordre des cases reconstitué, surtout DR 2 et 4) ;
+- il me faut le texte de 12.3 qui dit comment les tirer (DR + drm du mois pour l'EC ? un dr pour le vent ?).
+
+Proposition de format, sur le modèle de `sasl-tables.js` : `CHAPTER_H.German.infantry = [{unite, classe, bpv, de: 'mm/aa', a: 'mm/aa'}]` et `CHAPTER_H.equivalency = {…}`, avec la page source de chaque table. Aucune valeur ne sera saisie avant d'avoir le texte.
+
+## Étape 4 : OB FRIENDLY — fait, sur décision de Pierre
+Pierre a choisi la **compagnie S18.5** (`sasl/donnees/sasl-ob.js`) comme OB FRIENDLY, au lieu de l'achat de 130 BPV de S15.1, dont les BPV du Chapter H ne sont pas saisis. Le journal le dit à chaque mission. Pierre a aussi choisi la **pose en piles hors carte le long du FBE**.
+- **Compagnie** : celle de la nationalité FRIENDLY dont la période contient la date. En 9/39 : GERMAN INFANTRY COMPANY (1939-01…1943-08).
+- **Leaders** : un dr par leader sur la Company Leader Type (17.81, 18.3), avec le drm de la nationalité à la date (German 1939-1942 : −1). Pas de relance (voir le point tranché ci-dessous).
+- **Pions** : pris dans `ob-reference.js`, c'est-à-dire dans le buildFile de VASL. Exemples : 4-6-7 → gpid 2363 image ge467S ; 2-4-7 → ge247H ; 1-2-7 → ge127C ; LMG 2461, MMG 2462, HMG 2463, ATR 2468. Le « 50mm MTR » de S18.5 devient le MTR de 50 mm de VASL (« 50* MTR », gpid 2465).
+- **Pose** :
+  - « Poser les boards… » ajoute une bande de board vierge 00 (3 hexagones) le long du FBE, par le module hors carte de « Depuis un PDF… ». La mission doit dire `sequence.entree: 'FBE'`, ce qui est le cas de la Mission 2.
+  - « Poser l'OB » met ensuite une pile par type de pion dans cette bande : en bas en configuration A, à gauche en B. Sans la bande, les piles vont dans la marge.
+- Le générateur passe à la version 4.
+
+À vérifier :
+1. **Majority Squad Type (17.81)** : le 4-6-7 compte comme un squad de 1st Line allemand (aucun drm) — **confirmé par Pierre** (`_PREMIERE_LIGNE` dans le moteur).
+2. ~~« Relancer si le leader n'est pas dans le stock de pions »~~ — **tranché par Pierre : à ignorer**. Cette relance sert quand le joueur n'a pas assez de pions physiques ; dans VASL, on ne relance jamais. Un leader que VASL n'aurait pas est signalé à la pose (« pions VASL introuvables »).
+3. **Pions sur la carte** — **tranché par Pierre** : toutes les SW vont dans une seule pile à part, posée après les piles d'unités. Les leaders gardent une pile par type.
+4. **15.1 — fait** avec `docs/regles_achat_infanterie_DYO_H1.md` (BPV des MMC, H1.2-.29, venu de main). Les données sont dans `js/donnees/dyo-infanterie.js`.
+   - Le panneau propose l'**achat de 130 BPV** (par défaut) ou la **compagnie S18.5**.
+   - Le coût est BPV × nombre. Les limites sont vérifiées : au plus 26 par type (H1.11), au plus 1 HS par type (H1.212), au plus 130 BPV.
+   - Les **Équivalent squads** suivent H1.74 : élite × 4/3 FRD, conscrit × 2/3 FRU, HS non comptés.
+   - Les **SW** suivent H1.83 (German SW Allotment, ligne 1939-42) : une SW par tranche complète, arrondie vers le bas comme dans l'exemple de H1.83.
+   - L'achat est écrit en tête du journal (`ob=achat:…`) : le rejeu refait le même OB. Aucun dé n'est lancé pour l'achat.
+
+## Étape 4 : achat S15.1 — à trancher
+1. **Leaders (H1.8)** : il me manque le **LG allemand** (A25, National Capabilities Chart), et la règle de **qualité** des leaders. Je ne sais pas si c'est un DR sur la table 1.82 (« Leader Exchange ») ou autre chose. Pour l'instant, le nombre d'Équivalent squads est affiché et les leaders sont « à saisir ».
+2. **Disponibilité à la date** : la table des BPV n'a pas de dates. Le panneau propose donc tous les squads allemands de la table (8-3-8, 4-6-8, 5-4-8, 4-6-7, 5-3-7, 4-4-7, 4-3-6), même en 9/39. Lesquels sont permis en 1939 ?
+3. **Assault Engineer** (8-3-8 AE, BPV 17, × 2 en H1.22) : non proposé, puisque S15.1 parle de MMC d'infanterie. À confirmer.
+4. **Crews (H1.212)** : non proposées (elles ne servent qu'à servir des SW).
+5. **SW « # In Game »** (18 LMG…) : ignoré, comme pour la relance des leaders (limite de pions physiques).
+
+## Lectures du livret à vérifier
+- **Mission 2, ENEMY SAN** : la ligne « 2 → 7 » est rangée sous `le2`, puisque DR 2 est le minimum.
+- **Mission 2, champ `partisan: true`** : sans effet en 1939, car 12.21 ne vaut que pour un FRIENDLY allemand en 1942-44. Le journal écrit « sans objet ».
+- **ELR** : seules les deux valeurs données sont saisies (German 9/39-12/40 = 3 ; Allied Minor non italien = 3).
+- **A9e** : saisie dans `sasl-tables.js`, pas encore utilisée. A6d et A6f servent depuis l'étape 5 (S? 4.1e).
+
+## Manque pour finir la génération (étape 1 → 2)
+- **EC, force du vent, météo** : faits avec les tables de l'eASLRB (voir « Étape météo » plus bas). **S12.3** (ce que SASL ajoute) reste à fournir.
+- **Missions 1 et 3 à 21** : section « MISSION TABLES » non transcrite. Si A7 tire l'une d'elles, le journal écrit « mission non transcrite » et le résumé s'arrête à la mission, la posture et l'ELR.
+- **A10a / A10b** (VPO) : non transcrites.
+- **Missions sans sens en Pologne 1939** (Amphibious Assault, Beach Defense, Airlanding) : gardées telles quelles. Le livret ne les exclut pas.
+
+## Étape 5 : S? (4.1e, Mission 2)
+Ce qui est fait : par board, A6d → nombre de chits ; tirage des chits ; dr + 2 → placement hex ; A6f → rayon. Puis un S? par Location de Concealment Terrain dans le rayon (au plus 2 par Location), sauf à 3 hexes ou moins d'un hex hors carte entier le long du FBE (4.11). Moins de 15 S? : tout le placement est refait. « Poser les S? » met les pions Suspect (gpid 362) sur la carte.
+
+**Tranché par Pierre (20/12/2026)** : le Concealment Terrain est le terrain écrit **en rouge** dans le Terrain Chart (`js/donnees/terrain-chart-b.js`, transcrit de sa capture). La correspondance avec les terrains de VASL est dans `SASL_CONCEALMENT` (`sasl/donnees/sasl-tables.js`).
+
+À confirmer :
+1. **Correspondance VASL → chart** — **tranché par Pierre (20/12/2026)** :
+   - Pine Woods (B13.8) compte comme Woods ; Mudflats est exclu (seul « Marsh » est en rouge) ; Dense Orchard (FB) et Lumberyard, absents du chart, sont exclus ;
+   - le **verger** compte en toute saison ;
+   - le **Grain** n'est du Concealment Terrain qu'**en saison** : mois marqué « G » dans le terrain de saison de B25.5 (Scenario Aid Card, `ASL_TABLES.B25_5.saison` : juin à septembre). Il compte donc en 9/39, pas en 10/39. Le journal dit « Grain en saison » ou « hors saison ».
+   Les terrains rouges qui sont des pions (Pillbox, Rail Cars, Wrecked Rail Cars, PFZ Vineyard) ne sont pas sur les boards.
+2. **Terrain d'un hex** : seul compte le terrain du centre de l'hex (données LOS de VASL), et seule la **Location au sol** : les étages d'un bâtiment ne reçoivent pas de S?.
+3. **Rayon** : il se mesure sur toute la carte, d'un board à l'autre (portée de VASL). Les demi-hexes de deux boards voisins forment une seule Location.
+4. **4.11** : « hex hors carte entier » est lu comme la rangée (ou la colonne) d'hexes juste au-delà du bord des boards qui touchent le FBE (au-delà des demi-hexes). Exemple : FBE au bas du board 40 → rien en rangée 8, 9, 10.
+5. **Tout refaire** : on refait A6d, les chits et les dr de tous les boards. Au-delà de 100 essais sous 15 S?, la génération s'arrête avec une erreur. Cette borne est un garde-fou de VASLweb, pas une règle.
+6. **Non appliqués** (signalés dans « À saisir ») : 4.12 (A9e sur les boards bâtis), 4.13 (board boisé), 4.14 (Crest), la Location OG comptée si une ligne depuis le FBE traverse un mur ou une haie, et la NOTE 4.1e (deux S? sur le même chit).
+7. **Réserve de chits** : la réserve A-GG est remise à neuf pour chaque board.
+8. **Catégorie de dés** : les jets S? sont en « Other ».
+9. **Pions** : le S? posé est le Suspect de base (gpid 362), sans nationalité ; c'est le S? de nationalité de la case ENEMY du Roster qui la donne.
+
+## Étape météo : E3, B25.5, B25.63-.64 — fait d'après la fiche de Pierre (20/12/2026), en attendant S12.3
+Tables : `js/donnees/asl-tables.js` (déjà au dépôt). Je n'ai pas créé les fichiers JSON proposés (`sasl/tables/*.json`) : ces tables y étaient déjà, et le projet garde ses données en `.js` (point 7). Ajouts et corrections :
+- E3, DR 2, déc.-fév. → « Clear & Gusty » (texte de E3, et non « Gusty » de l'annexe 7) ;
+- E3.3 (Mist sur dr 1-5, Fog sur 6 ; EC Moist d'office) ;
+- B25.64 (direction du vent).
+
+Ordre de la génération :
+1. météo (DR, catégorie Other) puis EC (dr + drm du mois), après les boards et les cours d'eau, avant l'OB et les S? ;
+2. force du vent (dr) puis direction (dr) si Mild Breeze ou Heavy Winds, à la fin, après les S?.
+
+À trancher avec S12.3 :
+1. **Place de la météo** : « avant la pose et les achats ». Je l'ai mise après le tirage des boards (qui n'est ni une pose ni un achat). Faut-il la tirer avant les boards ?
+2. **« La météo l'emporte »** : appliqué ainsi : un EC Snow sans météo Snow, ou un EC Mud sans météo Mud (ou Mud & Overcast), n'active pas ces règles ; seul le DRM EC s'applique. La fiche ne parle que de Clear. Et l'inverse : une météo Mud avec un EC Dry ou Very Dry, faut-il un EC Mud ? Rien n'est forcé aujourd'hui.
+3. **Fog** : niveau (E3.31) et densité (E3.311) sont dans `asl-tables.js`, mais la fiche ne dit pas de les tirer. Signalé « à saisir ».
+4. **Snow** : la DYO Snow Chart (E3.7) n'est pas tirée (impossible en 9/39 et 10/39 : Snow* vaut Overcast hors mars et novembre). Signalé « à saisir ».
+5. **Direction du vent** : le journal donne le numéro du dr (direction B.8). Le pion Wind Direction n'est pas posé par VASLweb : « à saisir ».
+6. **Changement de vent (B25.65)** et rafales (Gusty, E3.4) : ils se jouent à chaque RPh, avec le DR des Random Events. Ce n'est pas de la génération. À faire avec les Random Events.
+7. **H186** (Finlande, Leningrad-Murmansk) et F11 (Afrique du Nord) : sans objet pour la Pologne 1939. Non extraits.

@@ -4,9 +4,11 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#2b2b2b">
-<script src="pwa.js?v=chefs-brises-1" defer></script>
+<script src="pwa.js?v=ajouts-6" defer></script>
 <title>VASLweb 1.01</title>
-<link rel="stylesheet" href="css/vaslweb.css?v=chefs-brises-1">
+<link rel="stylesheet" href="css/vaslweb.css?v=ajouts-6">
+<!-- Ajout SASL (sasl/, voir sasl/README.md) : ses styles. -->
+<link rel="stylesheet" href="sasl/css/sasl.css?v=ajouts-6">
 </head>
 <body>
 <!-- L'interface (menus, barres, rail, navigation) est construite par
@@ -59,44 +61,54 @@
 <div id="chromeBas"></div>
 <input type="file" id="fileImport" style="display:none" onchange="handleFileImport(this)">
 
-<script src="js/outils.js?v=chefs-brises-1" defer></script>
-<script src="js/donnees/ssr.js?v=chefs-brises-1" defer></script>
-<script src="js/donnees/overlays-ext.js?v=chefs-brises-1" defer></script>
-<script src="js/donnees/mouvement.js?v=chefs-brises-1" defer></script>
-<script src="js/langue.js?v=chefs-brises-1" defer></script>
-<script src="js/noyau.js?v=chefs-brises-1" defer></script>
-<script src="js/fichiers.js?v=chefs-brises-1" defer></script>
-<script src="js/carte.js?v=chefs-brises-1" defer></script>
-<script src="js/hexagones.js?v=chefs-brises-1" defer></script>
-<script src="js/los-moteur.js?v=chefs-brises-1" defer></script>
-<script src="js/los-pions.js?v=chefs-brises-1" defer></script>
-<script src="js/los-fil.js?v=chefs-brises-1" defer></script>
-<script src="js/pieces.js?v=chefs-brises-1" defer></script>
-<script src="js/pions.js?v=chefs-brises-1" defer></script>
-<script src="js/boards.js?v=chefs-brises-1" defer></script>
-<script src="js/vlog.js?v=chefs-brises-1" defer></script>
-<script src="js/mf.js?v=chefs-brises-1" defer></script>
-<script src="js/commandes.js?v=chefs-brises-1" defer></script>
-<script src="js/chat-rapports.js?v=chefs-brises-1" defer></script>
-<script src="js/flare.js?v=chefs-brises-1" defer></script>
-<script src="js/cvp.js?v=chefs-brises-1" defer></script>
-<script src="js/dissimulation.js?v=chefs-brises-1" defer></script>
-<script src="js/tactile.js?v=chefs-brises-1" defer></script>
-<script src="js/extensions.js?v=chefs-brises-1" defer></script>
-<script src="js/bdd.js?v=chefs-brises-1" defer></script>
-<script src="js/qrdc.js?v=chefs-brises-1" defer></script>
-<script src="js/oba.js?v=chefs-brises-1" defer></script>
-<script src="js/des-utilisateurs.js?v=chefs-brises-1" defer></script>
-<script src="js/des-3d.js?v=chefs-brises-1" defer></script>
-<script src="js/ift.js?v=chefs-brises-1" defer></script>
-<script src="js/reseau.js?v=chefs-brises-1" defer></script>
-<script src="js/export.js?v=chefs-brises-1" defer></script>
-<script src="js/preferences.js?v=chefs-brises-1" defer></script>
-<script src="js/qc.js?v=chefs-brises-1" defer></script>
-<script src="js/interface.js?v=chefs-brises-1" defer></script>
-<script src="js/ob-decombres.js?v=chefs-brises-1" defer></script>
-<script src="js/decombres-clic.js?v=chefs-brises-1" defer></script>
-<script src="js/chat.js?v=chefs-brises-1" defer></script>
-<script src="js/menus.js?v=chefs-brises-1" defer></script>
+<script src="js/outils.js?v=ajouts-6" defer></script>
+<script src="js/donnees/ssr.js?v=ajouts-6" defer></script>
+<script src="js/donnees/overlays-ext.js?v=ajouts-6" defer></script>
+<script src="js/donnees/mouvement.js?v=ajouts-6" defer></script>
+<script src="js/donnees/boards-vasl.js?v=ajouts-6" defer></script>
+<script src="js/donnees/dyo-infanterie.js?v=ajouts-6" defer></script>
+<script src="js/donnees/asl-tables.js?v=ajouts-6" defer></script>
+<script src="js/langue.js?v=ajouts-6" defer></script>
+<script src="js/noyau.js?v=ajouts-6" defer></script>
+<script src="js/fichiers.js?v=ajouts-6" defer></script>
+<script src="js/carte.js?v=ajouts-6" defer></script>
+<script src="js/hexagones.js?v=ajouts-6" defer></script>
+<script src="js/los-moteur.js?v=ajouts-6" defer></script>
+<script src="js/los-pions.js?v=ajouts-6" defer></script>
+<script src="js/los-fil.js?v=ajouts-6" defer></script>
+<script src="js/pieces.js?v=ajouts-6" defer></script>
+<script src="js/pions.js?v=ajouts-6" defer></script>
+<script src="js/boards.js?v=ajouts-6" defer></script>
+<script src="js/vlog.js?v=ajouts-6" defer></script>
+<script src="js/mf.js?v=ajouts-6" defer></script>
+<script src="js/commandes.js?v=ajouts-6" defer></script>
+<script src="js/chat-rapports.js?v=ajouts-6" defer></script>
+<script src="js/flare.js?v=ajouts-6" defer></script>
+<script src="js/cvp.js?v=ajouts-6" defer></script>
+<script src="js/dissimulation.js?v=ajouts-6" defer></script>
+<script src="js/tactile.js?v=ajouts-6" defer></script>
+<script src="js/extensions.js?v=ajouts-6" defer></script>
+<script src="js/bdd.js?v=ajouts-6" defer></script>
+<script src="js/qrdc.js?v=ajouts-6" defer></script>
+<script src="js/oba.js?v=ajouts-6" defer></script>
+<script src="js/des-utilisateurs.js?v=ajouts-6" defer></script>
+<script src="js/des-3d.js?v=ajouts-6" defer></script>
+<script src="js/ift.js?v=ajouts-6" defer></script>
+<script src="js/reseau.js?v=ajouts-6" defer></script>
+<script src="js/export.js?v=ajouts-6" defer></script>
+<script src="js/preferences.js?v=ajouts-6" defer></script>
+<script src="js/qc.js?v=ajouts-6" defer></script>
+<script src="js/interface.js?v=ajouts-6" defer></script>
+<script src="js/ob-decombres.js?v=ajouts-6" defer></script>
+<script src="js/decombres-clic.js?v=ajouts-6" defer></script>
+<script src="js/chat.js?v=ajouts-6" defer></script>
+<script src="js/menus.js?v=ajouts-6" defer></script>
+<!-- Ajout SASL (sasl/, voir sasl/README.md) : il se déclare par enregistrerAjout
+     (js/interface.js). VASLweb ne dépend pas de lui ; retirer ce bloc le retire. -->
+<script src="sasl/donnees/sasl-tables.js?v=ajouts-6" defer></script>
+<script src="sasl/donnees/sasl-terrain.js?v=ajouts-6" defer></script>
+<script src="sasl/donnees/sasl-ob.js?v=ajouts-6" defer></script>
+<script src="sasl/js/sasl-moteur.js?v=ajouts-6" defer></script>
+<script src="sasl/js/sasl.js?v=ajouts-6" defer></script>
 </body>
 </html>

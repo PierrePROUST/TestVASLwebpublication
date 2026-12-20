@@ -36,7 +36,8 @@ function chargerBDD(){
 // qu'une analyse gardée par une version précédente soit refaite.
 // Format 2 : extensions fondues (Hideable Control Markers), composants de
 // la carte (couches, ombres, boutons).
-const FORMAT_BDD = 2;
+// Format 3 : cartes annexes (régions, SetupStack), pour le roster SASL.
+const FORMAT_BDD = 3;
 let _analysesBuildFile = 0;            // analyses XML faites (tests)
 function _empreinteTexte(t){
   let h = 0x811c9dc5;
@@ -220,6 +221,39 @@ function _analyserBuildFile(texte, exts = []){
                  carte: m.getAttribute('mapName'), nom: z.getAttribute('name'), poly: pts.map(([x, y]) => [bx + x, by + y])});
     }
   }
+  // Cartes annexes à boards fixes (« SASL Campaign Roster » de
+  // l'extension du même nom) : boards et leur place dans la grille du
+  // BoardPicker (setup), régions nommées (RegionGrid), et piles posées au
+  // début de la partie (SetupStack : lieu ou x, y ; PieceSlot).
+  const annexes = new Map();
+  for(const m of mod.children){
+    if(!/\.Map$/.test(m.tagName) || m.getAttribute('mapName') === 'Main Map') continue;
+    const bp = [...m.children].find(c => c.tagName.endsWith('.BoardPicker'));
+    if(!bp) continue;
+    const setup = [...bp.children].find(c => c.tagName === 'setup');
+    const places = new Map();
+    if(setup){
+      const f = (setup.textContent || '').split('\t');
+      for(let i = 1; i + 2 < f.length; i += 3) places.set(f[i], {col: +f[i + 1] || 0, row: +f[i + 2] || 0});
+    }
+    const boards = [], regions = new Map();
+    for(const b of bp.children){
+      if(!b.tagName.endsWith('.Board')) continue;
+      const nom = b.getAttribute('name');
+      boards.push({nom, image: b.getAttribute('image'), ...(places.get(nom) || {col: 0, row: 0})});
+      for(const r of b.getElementsByTagName('*'))
+        if(r.tagName.endsWith('.Region'))
+          regions.set(r.getAttribute('name'), {board: nom, x: +r.getAttribute('originx'), y: +r.getAttribute('originy')});
+    }
+    const piles = [...m.children].filter(c => c.tagName.endsWith('.SetupStack')).map(c => {
+      const ps = [...c.children].find(x => x.tagName.endsWith('.PieceSlot'));
+      return {nom: c.getAttribute('name'), lieu: c.getAttribute('location') || '', grille: c.getAttribute('useGridLocation') === 'true',
+              x: +c.getAttribute('x') || 0, y: +c.getAttribute('y') || 0, gpid: ps ? ps.getAttribute('gpid') : null,
+              pion: ps ? ps.getAttribute('entryName') : null};
+    });
+    annexes.set(m.getAttribute('mapName'), {nom: m.getAttribute('mapName'), icone: m.getAttribute('icon') || '',
+      bulle: m.getAttribute('tooltip') || '', boards, regions, piles});
+  }
   // Compteurs d'une carte (Casualties : AlliedCVP, AxisCVP) : une
   // propriété globale de la carte que recompte un bouton de sa barre
   // (MassKeyCommand « Allied CVP ») ; il envoie sa touche aux pièces de la
@@ -269,7 +303,7 @@ function _analyserBuildFile(texte, exts = []){
     qrdc.bin = {onglets: ongletsQRDC.id, rang: ongletsQRDC.enfants.length - 1, carte,
                 titre: (m && m.getAttribute('buttonName')) || carte};
   }
-  return {cats, pions: slots, protos, parGpid, parChemin, arbre, massRemover, stackMetrics, qrdc, zones, compteurs, version: mod.getAttribute('version'),
+  return {cats, pions: slots, protos, parGpid, parChemin, arbre, massRemover, stackMetrics, qrdc, zones, compteurs, annexes, version: mod.getAttribute('version'),
           extensions: exts.map(x => ({nom: x.nom, version: x.version})), ...lireComposantsCarte(mod)};
 }
 

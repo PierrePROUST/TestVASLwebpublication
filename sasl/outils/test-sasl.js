@@ -1,0 +1,574 @@
+// Essais de sasl/js/sasl-moteur.js sous Node : node sasl/outils/test-sasl.js
+// Génération d'une mission SASL (v1 : FRIENDLY allemand, ENEMY polonais),
+// dés imposés ; résultats attendus lus dans les tables (A7, Mission 2).
+const S = require('../js/sasl-moteur.js');
+const {SASL_TABLES: T} = require('../donnees/sasl-tables.js');
+const assert = require('assert');
+
+let n = 0;
+const essai = (nom, f) => { f(); n++; console.log('ok', nom); };
+// Après les dés imposés, une suite fixe (les boards de l'étape 3 quand
+// l'essai ne les impose pas) : toujours la même, sans hasard.
+const suiteFixe = () => { let a = 0, b = 0, k = 0; return {DR: () => { a++; return [1 + a % 6, 1 + (a * 5 + 2) % 6]; }, dr: () => [1 + b++ % 6],
+                                               chit: (c, r) => r[(k++ * 11) % r.length]}; };
+// Dés des S? (4.1e) pour deux boards : A6d dr 4 → 1 chit, la lettre, dr+2,
+// A6f dr 1 → rayon 3 ; 17 S? sur 40 et 49 comme sur 08 et 40 (≥ 15).
+const SQ = ' 4 CC 1 1 4 A 1 1';
+// Météo (E3) : DR 8 en septembre → Clear ; EC (B25.5) : dr 3 + 1 (septembre) → Moderate.
+const MET = ' 4+4 3';
+// Vent (B25.63) : dr 2 → No Wind, pas de direction.
+const VENT = ' 2';
+const gen = (p, des, secours = suiteFixe()) => S.genererMission(p, S.desImposes(S.lireDesImposes(des), secours));
+const genStrict = (p, des) => S.genererMission(p, S.desImposes(S.lireDesImposes(des), null));
+const etapes = g => g.journal.map(e => e.etape);
+
+essai('bornes de table', () => {
+  assert.deepStrictEqual(S.borne('le3'), [-Infinity, 3]);
+  assert.deepStrictEqual(S.borne('ge11'), [11, Infinity]);
+  assert.deepStrictEqual(S.borne('6-8'), [6, 8]);
+  assert.deepStrictEqual(S.borne('4'), [4, 4]);
+  assert.throws(() => S.borne('x'));
+});
+
+essai('A7 complet : chaque DR de 2 à 12 donne une ligne, sur les deux colonnes', () => {
+  for(const col of ['offense', 'defense'])
+    for(let v = 2; v <= 12; v++) assert.ok(S.ligne(T.A7[col], v), `${col} ${v}`);
+});
+
+essai('A7 Off. DR 5 → Pockets (2) ; paramètres de la Mission 2', () => {
+  // DR 2+3 = 5 ; ENEMY SAN 2+2 = 4 → 6 ; FRIENDLY SAN 1+1 = 2 → 4 ; AC dr 5 → 4 ;
+  // ENEMY RE dr 3 → 3/4 ; FRIENDLY RE dr 1 → 5/6 ; Boobytrap dr 6 → aucun.
+  const g = gen({posture: 'offense'}, '2+3 2+2 1+1 5 3 1 6');
+  const r = g.resume;
+  assert.strictEqual(r.mission, 2);
+  assert.strictEqual(r.nom, 'Pockets');
+  assert.strictEqual(r.enemySAN, 6);
+  assert.strictEqual(r.friendlySAN, 4);
+  assert.strictEqual(r.enemyAC, 4);
+  assert.strictEqual(r.enemyRE, '3/4');
+  assert.strictEqual(r.friendlyRE, '5/6');
+  assert.strictEqual(r.boobytrap, null);
+  assert.strictEqual(r.attitude, 'Hold');
+  assert.strictEqual(r.elrFRIENDLY, 3);
+  assert.strictEqual(r.elrENEMY, 3);
+  assert.deepStrictEqual(etapes(g).slice(0, 10), ['Choix mission (Off.)', 'Partisan possible', 'ENEMY SAN', 'FRIENDLY SAN',
+    'ENEMY AC#', 'ENEMY RE Numbers', 'FRIENDLY RE Numbers', 'Boobytrap Level', 'ELR FRIENDLY', 'ELR ENEMY']);
+  assert.strictEqual(g.journal[2].cat, 'ENEMY Other');
+  assert.strictEqual(g.journal[3].cat, 'Other');
+  assert.deepStrictEqual(g.journal.filter(e => e.de !== '—').slice(0, 7).map(e => [e.etape, e.cat]), [
+    ['Choix mission (Off.)', 'Other'], ['ENEMY SAN', 'ENEMY Other'], ['FRIENDLY SAN', 'Other'],
+    ['ENEMY AC#', 'ENEMY Other'], ['ENEMY RE Numbers', 'ENEMY Other'], ['FRIENDLY RE Numbers', 'Other'],
+    ['Boobytrap Level', 'ENEMY Other']]);
+});
+
+essai('Mission 2, bornes : ENEMY SAN DR 2 → 7, DR 9 → 4 ; Boobytrap dr 1 → A, dr 4 → C', () => {
+  let r = gen({posture: 'offense'}, '2+3 1+1 3+3 4 5 4 1').resume;
+  assert.strictEqual(r.enemySAN, 7); assert.strictEqual(r.friendlySAN, 2); assert.strictEqual(r.enemyAC, 3);
+  assert.strictEqual(r.enemyRE, '2/3'); assert.strictEqual(r.friendlyRE, '3/4'); assert.strictEqual(r.boobytrap, 'A');
+  r = gen({posture: 'offense'}, '2+3 4+5 2+3 6 2 2 4').resume;
+  assert.strictEqual(r.enemySAN, 4); assert.strictEqual(r.friendlySAN, 3);
+  assert.strictEqual(r.enemyRE, '4/5'); assert.strictEqual(r.friendlyRE, '4/5'); assert.strictEqual(r.boobytrap, 'C');
+});
+
+essai('A7 Off. DR 7 puis dr 5 → The Fortress (6), non transcrite', () => {
+  const g = gen({posture: 'offense'}, '3+4 5');
+  assert.strictEqual(g.resume.mission, 6);
+  assert.strictEqual(g.resume.transcrite, false);
+  assert.strictEqual(g.journal[0].resultat, '1-3 Pursuit / 4-6 The Fortress');
+  assert.strictEqual(g.journal[1].table, 'A7 [4-6]');
+  assert.strictEqual(g.journal[1].effet, 'Mission 6');
+  assert.ok(g.resume.aSaisir.some(s => /Mission 6/.test(s)));
+});
+
+essai('A7 Déf. DR ≤ 3 → Human Wave relancée contre la Pologne, relance gardée au journal', () => {
+  const g = gen({posture: 'defense'}, '1+2 4+4');
+  assert.strictEqual(g.journal[0].resultat, 'Human Wave (14)');
+  assert.ok(g.journal[0].relance);
+  assert.match(g.journal[0].effet, /^relance : Human Wave impossible contre la Pologne/);
+  assert.strictEqual(g.resume.mission, 9);
+});
+
+essai('A7 Déf. : Human Wave gardée contre la Russie', () => {
+  const g = gen({posture: 'defense', enemy: 'Russia'}, '1+1');
+  assert.strictEqual(g.resume.mission, 14);
+});
+
+essai('Posture au hasard : dr 1-3 Offense, 4-6 Defense, journalisé', () => {
+  let g = gen({posture: 'hasard'}, '3 2+3 2+2 1+1 5 3 1 6');
+  assert.strictEqual(g.resume.posture, 'FRIENDLY on Offense');
+  assert.strictEqual(g.journal[0].etape, 'Posture (au hasard)');
+  g = gen({posture: 'hasard'}, '4 6+6');
+  assert.strictEqual(g.resume.posture, 'FRIENDLY on Defense');
+  assert.strictEqual(g.resume.mission, 12);
+});
+
+essai('Mission imposée (mode test) : A7 non tiré', () => {
+  const g = gen({posture: 'offense', missionImposee: 2}, '2+2 1+1 5 3 1 6');
+  assert.strictEqual(g.resume.mission, 2);
+  assert.strictEqual(g.journal[0].effet, 'mission imposée : A7 non tiré');
+});
+
+essai('ELR : 3 pour German 9/39-12/40 et Allied Minor', () => {
+  assert.strictEqual(S.elr('German', '9/39'), 3);
+  assert.strictEqual(S.elr('German', '10/39'), 3);
+  assert.strictEqual(S.elr('German', '1/41'), null);
+  assert.strictEqual(S.elr('Poland', '9/39'), 3);
+});
+
+essai('dés imposés : mauvais type ou file épuisée → erreur', () => {
+  assert.throws(() => genStrict({posture: 'offense'}, '5'), /dr donné, DR attendu/);
+  assert.throws(() => genStrict({posture: 'offense'}, '2+3'), /plus de dés imposés/);
+  assert.throws(() => S.lireDesImposes('7'), /illisible/);
+});
+
+essai('rejeu : export texte et CSV relus → même journal', () => {
+  const g = gen({posture: 'hasard', missionImposee: 2}, '1 2+2 1+1 5 3 1 6 2 4+5 6+6 2 3+3 1+1 5');
+  assert.strictEqual(g.resume.boards.length, 2);
+  for(const exp of [S.versTexte(g), S.versCSV(g)]){
+    const j = S.lireJournal(exp);
+    assert.strictEqual(j.params.posture, 'hasard');
+    const g2 = S.genererMission(j.params, S.desImposes(j.des, null));
+    assert.deepStrictEqual(S.comparer(g.journal, g2.journal), []);
+    assert.deepStrictEqual(S.comparer(j.rangs, g2.journal), []);
+    assert.strictEqual(S.comparer(j.rangs.slice(0, -1), g2.journal).length, 1);
+  }
+});
+
+essai('rejeu : un dé changé → différence signalée', () => {
+  const g = gen({posture: 'offense'}, '2+3 2+2 1+1 5 3 1 6');
+  const g2 = gen({posture: 'offense'}, '2+3 2+2 1+1 5 3 1 5');
+  const d = S.comparer(g.journal, g2.journal);
+  assert.strictEqual(d.length, 1);
+  assert.strictEqual(d[0].n, 8);
+});
+
+essai('dés au hasard : 200 générations sans erreur', () => {
+  const d6 = () => 1 + Math.floor(Math.random() * 6);
+  const des = {DR: () => [d6(), d6()], dr: () => [d6()], chit: (c, r) => r[Math.floor(Math.random() * r.length)]};
+  for(let i = 0; i < 200; i++){
+    const g = S.genererMission({posture: i % 3 ? (i % 3 === 1 ? 'offense' : 'defense') : 'hasard'}, des);
+    assert.ok(g.resume.mission >= 1 && g.resume.mission <= 21);
+    assert.notStrictEqual(g.resume.mission, 14);
+  }
+});
+
+essai('suivi : chaque ligne émise avant le jet suivant', () => {
+  const ordre = [];
+  const file = S.desImposes(S.lireDesImposes('3+4 5'), null, (t, c, v) => ordre.push('jet ' + v.join(',')));
+  S.genererMission({posture: 'offense'}, file, e => ordre.push('ligne ' + e.n));
+  assert.deepStrictEqual(ordre.slice(0, 4), ['jet 3,4', 'ligne 1', 'jet 5', 'ligne 2']);
+  assert.strictEqual(ordre.filter(x => x.startsWith('ligne')).length, 6);
+});
+
+essai('Campaign Game Roster : Attitude, AC#, RE# des deux camps, S? Allied Minors en case ENEMY', () => {
+  const g = gen({posture: 'offense'}, '2+3 2+2 1+1 5 3 1 6');
+  const r = S.placementsRoster(g.resume);
+  assert.strictEqual(r.carte, 'SASL Campaign Roster');
+  const par = Object.fromEntries(r.placements.map(x => [x.pile || x.gpid, x]));
+  assert.strictEqual(par.asEnemyAttitude.image, 'EnemyAttitudeHold');
+  assert.strictEqual(par['asAC#'].region, 'igAC4');
+  assert.strictEqual(par.asFriendlyRE.region, 'igRe5-6T');
+  assert.strictEqual(par.asEnemyRE.region, 'igRe3-4B');
+  assert.strictEqual(par['15580'].region, 'Enemy');
+  assert.ok(r.manque.some(m => /FrNat/.test(m)));
+});
+essai('Roster : toutes les régions de la Mission 2 existent dans l\'extension', () => {
+  const fs = require('fs'), path = require('path');
+  const bf = path.join(__dirname, 'sasl-roster-regions.txt');
+  const noms = fs.readFileSync(bf, 'utf8').split('\n').map(l => l.trim()).filter(l => l && !l.startsWith('#'));
+  for(const ac of [3, 4]) assert.ok(noms.includes('igAC' + ac));
+  for(const re of ['5/6', '4/5', '3/4', '2/3']){
+    assert.ok(noms.includes('igRe' + re.replace('/', '-') + 'T'), re);
+    assert.ok(noms.includes('igRe' + re.replace('/', '-') + 'B'), re);
+  }
+  assert.ok(noms.includes('Enemy') && noms.includes('FrNat'));
+});
+
+essai('fiche INFO : SAN FRIENDLY allemand en Axis, SAN et pièges ENEMY polonais en Allied', () => {
+  let fi = S.ficheInfo(gen({posture: 'offense'}, '2+3 1+1 3+3 4 5 4 1').resume);
+  assert.deepStrictEqual(fi, {sanAxis: 2, sanAllied: 7, bbAllied: 'A', bbAxis: '?'});
+  fi = S.ficheInfo(gen({posture: 'offense'}, '2+3 2+2 1+1 5 3 1 6').resume);
+  assert.deepStrictEqual(fi, {sanAxis: 4, sanAllied: 6, bbAllied: '?', bbAxis: '?'});
+});
+essai('fiche INFO : le camp vient de la nationalité, pas du rôle (joueur polonais)', () => {
+  const R = gen({posture: 'offense'}, '2+3 1+1 3+3 4 5 4 1').resume;
+  const inverse = {...R, friendly: 'Poland', enemy: 'German'};
+  assert.deepStrictEqual(S.ficheInfo(inverse), {sanAllied: 2, sanAxis: 7, bbAxis: 'A', bbAllied: '?'});
+  assert.throws(() => S.ficheInfo({...R, enemy: 'Bulgaria'}), /camp VASL inconnu/);
+  assert.throws(() => S.ficheInfo({...R, enemy: 'German'}), /même camp/);
+  assert.strictEqual(S.ficheInfo({...R, transcrite: false}), null);
+});
+essai('A9 : v23 en City 12 ; exposants et renvois saisis', () => {
+  assert.strictEqual(T.A9.City[12], 'v23');
+  assert.deepStrictEqual(T.A9.exposants.cases.Hills[12], ['1-3']);
+  for(const col of Object.values(T.A9.exposants.cases))
+    for(const l of Object.values(col)) for(const x of l) for(const k of x.split('-')) assert.ok(T.A9.renvois[k], x);
+});
+
+const M2 = '2+3 2+2 1+1 5 3 1 6';   // A7 → Mission 2, puis ses paramètres
+essai('Boards : config dr 2 → A (convention VASLweb) ; A8a DR 9 → Rural, A9 12 → 40 ; dr 2 → nord ; City 6 [4-6] → 49 ; dr 6 → sud', () => {
+  const g = gen({posture: 'offense'}, M2 + ' 2 4+5 6+6 2 1+1 3+3 5 6');
+  const conf = g.journal.find(e => e.etape === 'Configuration des boards');
+  assert.strictEqual(conf.resultat, 'configuration A');
+  assert.match(conf.effet, /^convention VASLweb : 1-3 A \/ 4-6 B/);
+  assert.strictEqual(g.resume.configuration, 'A');
+  const b = g.resume.boards;
+  assert.deepStrictEqual(b.map(x => [x.colonne, x.numero, x.nom, x.alignement]),
+    [['Rural', '40', '40', 'nord'], ['City', 'c49', '49', 'sud']]);
+  assert.strictEqual(g.journal.find(e => e.etape === 'Board 2 numéro (sous-dr)').table, 'A9 City [4-6]');
+  assert.ok(!g.resume.aSaisir.some(x => /configuration/.test(x)));
+});
+essai('Boards : config B (dr 5) ; dr ≤ 3 → est, dr > 3 → ouest', () => {
+  const g = gen({posture: 'offense'}, M2 + ' 5 4+5 6+6 1 4+5 1+1 4');
+  assert.strictEqual(g.resume.configuration, 'B');
+  assert.deepStrictEqual(g.resume.boards.map(x => x.alignement), ['est', 'ouest']);
+  assert.strictEqual(g.journal.find(e => e.etape === 'Board 2 alignement').resultat, "numéro vers l'ouest");
+});
+essai('Boards : 13.22 / 13.3, board déjà en jeu → relance A9 dans la même colonne', () => {
+  // Board 1 : Rural, 40. Board 2 : Rural (4+5), 40 (6+6) → relance ; 1+1 = 2 → 37.
+  const g = gen({posture: 'offense'}, M2 + ' 1 4+5 6+6 5 4+5 6+6 1+1 5');
+  assert.deepStrictEqual(g.resume.boards.map(x => x.nom), ['40', '37']);
+  const r = g.journal.filter(e => e.relance);
+  assert.strictEqual(r.length, 1);
+  assert.match(r[0].effet, /déjà en jeu/);
+  // Pas de nouveau jet A8 après la relance.
+  assert.strictEqual(g.journal.filter(e => e.etape === 'Board 2 colonne').length, 1);
+});
+essai('Boards : 13.22, board absent de VASL → relance', () => {
+  const dispo = require('../../js/donnees/boards-vasl.js').filter(x => x !== '40');
+  const g = S.genererMission({posture: 'offense', boardsVASL: dispo},
+    S.desImposes(S.lireDesImposes(M2 + ' 1 4+5 6+6 1+1 5 4+5 1+2 5'), {DR: () => [3, 4], dr: () => [3], chit: (c, r) => r[0]}));
+  assert.deepStrictEqual(g.resume.boards.map(x => x.nom), ['37', '18']);
+  assert.match(g.journal.find(e => e.relance && /absent/.test(e.effet)).effet, /board 40 absent de VASL/);
+});
+essai('Boards : mission sans tirage de configuration transcrit → « à saisir », alignement selon la configuration', () => {
+  const {SASL_MISSIONS: MI} = require('../donnees/sasl-tables.js');
+  const mb = MI[2].mapboards, avant = mb.configDr;
+  mb.configDr = null;
+  try {
+    const g = gen({posture: 'offense'}, M2 + ' 4+5 6+6 2 1+1 3+3 5 6');
+    assert.strictEqual(g.journal.find(e => e.etape === 'Configuration des boards').effet, 'à saisir');
+    assert.strictEqual(g.resume.boards[0].alignement, null);
+    assert.strictEqual(g.journal.find(e => e.etape === 'Board 1 alignement').resultat,
+      "numéro vers le nord, sauf configuration B : numéro vers l'est");
+    assert.strictEqual(g.journal.find(e => e.etape === 'Board 2 alignement').resultat,
+      "numéro vers le sud, sauf configuration B : numéro vers l'ouest");
+    const bs = S.boardsPourBoardSwapper(g.resume);
+    assert.deepStrictEqual(bs.boards.map(b => [b.col, b.row, b.reversed]), [[0, 0, false], [1, 0, false]]);
+    assert.match(bs.avis[0], /non transcrite/);
+  } finally { mb.configDr = avant; }
+});
+essai('A9 : chaque case donne un board connu de VASL', () => {
+  const dispo = require('../../js/donnees/boards-vasl.js');
+  for(const [col, cases] of Object.entries(T.A9)){
+    if(['exposants', 'renvois', 'source'].includes(col)) continue;
+    for(const c of Object.values(cases))
+      for(const x of Array.isArray(c) ? c.map(y => y[1]) : [c]) assert.ok(dispo.includes(S.nomBoardVASL(x)), `${col} ${x}`);
+  }
+});
+essai('Repère : nord à gauche (A) → FBE en bas, est en haut ; nord en haut (B) → FBE à gauche, est à droite', () => {
+  assert.strictEqual(S.ecranDe('ouest', 'gauche'), 'bas');
+  assert.strictEqual(S.ecranDe('est', 'gauche'), 'haut');
+  assert.strictEqual(S.ecranDe('sud', 'gauche'), 'droite');
+  assert.strictEqual(S.ecranDe('ouest', 'haut'), 'gauche');
+  assert.strictEqual(S.ecranDe('est', 'haut'), 'droite');
+});
+essai('BoardSwapper, config A : boards empilés, l\'ouest (1er) en bas ; nord → normal, sud → retourné ; FBE = bas', () => {
+  const g = gen({posture: 'offense'}, M2 + ' 2 4+5 6+6 2 1+1 3+3 5 6');
+  const bs = S.boardsPourBoardSwapper(g.resume);
+  assert.deepStrictEqual(bs.boards, [{nom: '40', reversed: false, col: 0, row: 1}, {nom: '49', reversed: true, col: 0, row: 0}]);
+  assert.strictEqual(bs.fbe, 'bas');
+  assert.match(bs.avis[0], /configuration A : nord à gauche, FBE = bas/);
+});
+essai('BoardSwapper, config B : boards empilés, le nord (1er) en haut ; est → retourné, ouest → normal ; FBE = gauche', () => {
+  const g = gen({posture: 'offense'}, M2 + ' 5 4+5 6+6 1 4+5 1+1 4');
+  const bs = S.boardsPourBoardSwapper(g.resume);
+  assert.deepStrictEqual(bs.boards, [{nom: '40', reversed: true, col: 0, row: 0}, {nom: '37', reversed: false, col: 0, row: 1}]);
+  assert.strictEqual(bs.fbe, 'gauche');
+  assert.strictEqual(S.boardsPourBoardSwapper({}), null);
+});
+essai('Journal : version du générateur en tête ; un journal sans version est de la version 1', () => {
+  const g = gen({posture: 'offense'}, M2 + ' 2 4+5 6+6 2 1+1 3+3 5 6');
+  const t = S.versTexte(g);
+  assert.match(t.split('\n')[0], new RegExp('^# SASL v1 ; generateur=' + S.GENERATEUR + ' ; '));
+  assert.strictEqual(S.lireJournal(t).generateur, S.GENERATEUR);
+  assert.strictEqual(S.lireJournal(t.replace(/generateur=\d+ ; /, '')).generateur, 1);
+});
+
+// ── Étape 3 : cours d'eau et ponts (13.4-13.6).
+const B40_49 = M2 + ' 2 4+5 6+6 2 1+1 3+3 5 6';     // config A : 40 (Rural), 49 (City c49)
+essai('Terrain : données lues dans VASL (bd40 : cours d\'eau C6…F9, pont d\'un hex C6 sur Shallow Stream)', () => {
+  const {SASL_TERRAIN: TR} = require('../donnees/sasl-terrain.js');
+  assert.deepStrictEqual(TR['40'].cours, ['C6', 'D6', 'D7', 'E8', 'E9', 'F9']);
+  assert.deepStrictEqual(TR['40'].ponts, [{hex: 'C6', terrain: 'Single Hex Stone Bridge', sur: 'Shallow Stream'}]);
+  assert.strictEqual(TR['49'].ponts[0].sur, 'Gully');
+  // Chaque board de A9 et A9a est relevé.
+  for(const [col, cases] of Object.entries(T.A9)){
+    if(['exposants', 'renvois', 'source'].includes(col)) continue;
+    for(const c of Object.values(cases))
+      for(const x of Array.isArray(c) ? c.map(y => y[1]) : [c]) assert.ok(TR[S.nomBoardVASL(x)], x);
+  }
+});
+essai('13.5 / 13.6 : pont d\'un hex (A9c, A9d drm board c), rivière de bd40 (A9a, A9b drm −1 pour 4 hexes)', () => {
+  const g = gen({posture: 'offense'}, B40_49 + ' 3 5 1 2 4 1 3' + MET + ' 4 4 4' + SQ + VENT, null);
+  const [e40, e49] = g.resume.eau;
+  assert.deepStrictEqual(e40.ponts, [{hex: 'C6', sur: 'Shallow Stream', intact: true, type: 'One-lane wooden'}]);
+  assert.deepStrictEqual(e40.riviere.ponts.map(p => [p.rangee, p.type]), [['I', 'Two-lane stone'], ['Q', 'One-lane stone']]);
+  const b = g.journal.find(e => e.etape === 'Board 40 pont rangée I');
+  assert.strictEqual(b.drm, -1);
+  assert.match(b.effet, /14\.12 sans objet/);
+  const d49 = g.journal.find(e => e.etape === 'Pont 49 F4 type');
+  assert.deepStrictEqual([d49.drm, d49.final, d49.resultat], [-2, 1, 'Two-lane stone']);
+  assert.ok(g.journal.some(e => e.etape === 'Board 40 cours d\'eau' && /rivière/.test(e.resultat)));
+  assert.ok(g.resume.aSaisir.some(x => /13\.2311/.test(x)));
+  const bs = S.boardsPourBoardSwapper(g.resume);
+  assert.deepStrictEqual(bs.options.map(o => o.option), ['Add I1-I4 Bridge', 'Add Q1-Q4 Bridge']);
+  assert.ok(bs.avis.some(a => /board 49 F4 : pont d'un hex intact, Two-lane stone/.test(a)));
+});
+essai('13.5 / 13.6 : pont détruit (pas de A9d) ; A9a ≥ 5 : aucun pont de rivière', () => {
+  const g = gen({posture: 'offense'}, B40_49 + ' 5 6 6' + MET + ' 4 4 4' + SQ + VENT, null);
+  assert.deepStrictEqual(g.resume.eau[0].ponts, [{hex: 'C6', sur: 'Shallow Stream', intact: false}]);
+  assert.ok(!g.journal.some(e => e.etape === 'Pont 40 C6 type'));
+  assert.deepStrictEqual(g.resume.eau[0].riviere.ponts, []);
+  assert.ok(S.boardsPourBoardSwapper(g.resume).avis.includes('board 40 : aucun pont de rivière (13.6)'));
+});
+essai('13.6 : bd8 (Village 12 → v8), A9a 2 → rangée Y ; pas d\'overlay VASL → sans drm de longueur, à poser à la main', () => {
+  const g = gen({posture: 'offense'}, M2 + ' 2 1+2 6+6 2 4+5 6+6 2 2 6 5 6' + MET + ' 4 4 4' + SQ + VENT, null);
+  assert.deepStrictEqual(g.resume.boards.map(b => b.nom), ['08', '40']);
+  const p = g.resume.eau[0].riviere.ponts[0];
+  assert.deepStrictEqual([p.rangee, p.type, p.vasl], ['Y', 'Foot bridge', null]);
+  assert.ok(g.resume.aSaisir.some(x => /Board 08 : pont de rivière rangée Y/.test(x)));
+  const bs = S.boardsPourBoardSwapper(g.resume);
+  assert.deepStrictEqual(bs.options, []);
+  assert.ok(bs.avis.some(a => /rangée Y, Foot bridge .* à poser à la main/.test(a)));
+});
+
+// ── Étape 4 : OB FRIENDLY (compagnie S18.5 au lieu de l'achat S15.1).
+essai('dansPeriode : formes de sasl-ob.js', () => {
+  assert.ok(S.dansPeriode('1939-1942', '9/39'));
+  assert.ok(!S.dansPeriode('1944-08-1945', '7/44') && S.dansPeriode('1944-08-1945', '8/44'));
+  assert.ok(S.dansPeriode('1941-1942-09', '9/42') && !S.dansPeriode('1941-1942-09', '10/42'));
+  assert.ok(S.dansPeriode('avant 1943-08', '7/43') && !S.dansPeriode('avant 1943-08', '8/43'));
+  assert.ok(S.dansPeriode('1939 ou 1942', '5/42') && !S.dansPeriode('1939 ou 1942', '5/41'));
+  assert.ok(S.dansPeriode('1945', '1/45') && !S.dansPeriode('1945', '12/44'));
+});
+essai('OB : German Infantry Company 1939 ; 3 leaders sur 17.81 avec drm −1 (German 1939-1942)', () => {
+  const g = gen({posture: 'offense'}, B40_49 + ' 5 6 6' + MET + ' 1 4 6' + SQ + VENT, null);
+  const ob = g.resume.ob;
+  assert.strictEqual(ob.nom, 'GERMAN INFANTRY COMPANY');
+  assert.deepStrictEqual(ob.leaders, ['9-2', '8-1', '8-0']);      // dr 1-1=0, 4-1=3, 6-1=5
+  assert.deepStrictEqual(ob.unites.map(u => `${u.n}×${u.unite}`),
+    ['12×4-6-7', '2×2-4-7', '6×1-2-7', '1×HMG', '1×MMG', '4×LMG', '3×50mm MTR', '3×ATR']);
+  const l1 = g.journal.find(e => e.etape === 'Leader 1');
+  assert.deepStrictEqual([l1.drm, l1.cat, l1.final, l1.effet], [-1, 'Other', 0, '']);
+  assert.match(g.journal.find(e => e.etape === 'OB FRIENDLY').effet, /S15\.1/);
+  assert.match(g.journal.find(e => e.etape === 'OB FRIENDLY SW Teams').resultat, /^6 SW Team/);
+});
+essai('OB : leader absent de VASL → pas de relance (18.3 : stock physique), signalé à la pose', () => {
+  const ref = require('../../js/donnees/ob-reference.js');
+  const sauve = ref.leaders.GERMAN['9-2'];
+  delete ref.leaders.GERMAN['9-2'];
+  try {
+    const g = gen({posture: 'offense'}, B40_49 + ' 5 6 6' + MET + ' 1 4 6' + SQ + VENT, null);
+    assert.deepStrictEqual(g.resume.ob.leaders, ['9-2', '8-1', '8-0']);
+    assert.ok(!g.journal.some(e => e.relance && /Leader/.test(e.etape)));
+    assert.deepStrictEqual(S.piecesOB(g.resume.ob).manque, ['leader 9-2']);
+  } finally { ref.leaders.GERMAN['9-2'] = sauve; }
+});
+essai('OB → pions VASL (ob-reference.js : buildFile de VASL)', () => {
+  const g = gen({posture: 'offense'}, B40_49 + ' 5 6 6' + MET + ' 1 4 6' + SQ + VENT, null);
+  const {piles, manque} = S.piecesOB(g.resume.ob);
+  assert.deepStrictEqual(manque, []);
+  const p = Object.fromEntries(piles.map(x => [x.libelle, [x.n, x.gpid, x.image]]));
+  assert.deepStrictEqual(p['4-6-7'], [12, '2363', 'ge467S']);
+  assert.deepStrictEqual(p['2-4-7'][2], 'ge247H');
+  assert.deepStrictEqual(p['1-2-7'][2], 'ge127C');
+  assert.deepStrictEqual(p['50mm MTR'], [3, '2465', 'geMTR']);
+  assert.deepStrictEqual(p['ATR'], [3, '2468', 'geATR']);
+  assert.deepStrictEqual(p['leader 9-2'], [1, '2431', 'geL92']);
+  assert.deepStrictEqual(piles.filter(x => x.sw).map(x => x.libelle), ['HMG', 'MMG', 'LMG', '50mm MTR', 'ATR']);
+});
+essai('Journal : générateur 7 (météo, EC, vent)', () => assert.strictEqual(S.GENERATEUR, 7));
+
+// ── S15.1 : achat de 130 BPV (Chapter H).
+essai('Achat : BPV (National Capabilities Chart) et limites H1.11 / H1.212', () => {
+  assert.strictEqual(S.coutAchat('German', [{unite: '4-6-7', n: 13}]).total, 130);
+  assert.deepStrictEqual(S.coutAchat('German', [{unite: '4-6-8', n: 2}, {unite: '2-3-6', n: 1}]).total, 28);
+  assert.match(S.coutAchat('German', [{unite: '2-4-7', n: 2}]).erreurs[0], /H1\.212/);
+  assert.match(S.coutAchat('German', [{unite: '4-3-6', n: 27}]).erreurs[0], /H1\.11/);
+  assert.match(S.coutAchat('German', [{unite: '6-5-8', n: 1}]).erreurs[0], /pas un MMC/);
+});
+essai('Équivalent squads (H1.74) : élite × 4/3 FRD, conscrit × 2/3 FRU, HS non comptés', () => {
+  const eq = a => S.equivalentSquads(S.coutAchat('German', a).lignes);
+  assert.strictEqual(eq([{unite: '4-6-8', n: 3}]), 4);
+  assert.strictEqual(eq([{unite: '4-6-8', n: 2}]), 2);          // 8/3 = 2,67 → 2
+  assert.strictEqual(eq([{unite: '4-3-6', n: 2}]), 2);          // 4/3 = 1,33 → 2
+  assert.strictEqual(eq([{unite: '4-6-7', n: 5}, {unite: '2-4-7', n: 1}]), 5);
+});
+const ACHAT = [{unite: '4-6-7', n: 10}, {unite: '4-6-8', n: 1}, {unite: '2-4-7', n: 1}];
+essai('Achat 9/39 : 117 BPV, 11 Équivalent squads, SW H1.83 (1939-42), leaders à saisir', () => {
+  const g = gen({posture: 'offense', ob: {mode: 'achat', achat: ACHAT}}, B40_49 + ' 5 6 6' + MET + SQ + VENT, null);
+  const ob = g.resume.ob;
+  assert.deepStrictEqual([ob.mode, ob.depense, ob.equivalent], ['achat', 117, 11]);
+  assert.deepStrictEqual(ob.unites.map(u => `${u.n}×${u.unite}`),
+    ['10×4-6-7', '1×4-6-8', '1×2-4-7', '1×LMG', '1×MMG', '1×ATR', '1×50mm MTR']);
+  assert.deepStrictEqual(ob.leaders, []);
+  assert.ok(g.resume.aSaisir.some(x => /H1\.8/.test(x)));
+  assert.ok(!g.journal.some(e => /^Leader/.test(e.etape)));          // aucun dé
+  const {manque} = S.piecesOB(ob);
+  assert.deepStrictEqual(manque, []);
+});
+essai('Achat : plus de 130 BPV → refusé', () => {
+  assert.throws(() => gen({posture: 'offense', ob: {mode: 'achat', achat: [{unite: '8-3-8', n: 9}]}}, B40_49 + ' 5 6 6' + MET, null), /144 BPV dépensés > 130/);
+});
+essai('Achat : l\'en-tête du journal garde l\'achat ; le rejeu refait le même OB', () => {
+  const g = gen({posture: 'offense', ob: {mode: 'achat', achat: ACHAT}}, B40_49 + ' 5 6 6' + MET + SQ + VENT, null);
+  const t = S.versTexte(g);
+  assert.match(t.split('\n')[0], / ; ob=achat:4-6-7\*10,4-6-8\*1,2-4-7\*1$/);
+  const j = S.lireJournal(t);
+  assert.deepStrictEqual(j.params.ob, {mode: 'achat', achat: ACHAT});
+  const g2 = S.genererMission(j.params, S.desImposes(j.des, null));
+  assert.deepStrictEqual(S.comparer(j.rangs, g2.journal), []);
+});
+
+
+// ── S? : placement 4.1e (Mission 2).
+// bd40 : 2 chits Q, S ; bd49 : 1 chit G → 12 S? (< 15), tout refaire ; puis SQ → 17 S?.
+const SQ2 = ' 3 Q S 4 1 2 5 6 G 3 2';
+essai('S? 4.1e : A6d → nombre de chits, chits sans remise, dr+2 → placement hex, A6f → rayon', () => {
+  const g = gen({posture: 'offense'}, B40_49 + ' 5 6 6' + MET + ' 1 4 6' + SQ2 + SQ + VENT, null);
+  const e = g.journal.filter(x => x.regle === 'S4.1e');
+  assert.match(e[0].table, /^A6d \[/);
+  assert.match(e[0].resultat, /2 Letter Chit/);
+  assert.deepStrictEqual(e.filter(x => x.de === 'chit').map(x => x.resultat), ['Q', 'S', 'G', 'CC', 'A']);
+  assert.deepStrictEqual(e.filter(x => /coordonnée/.test(x.etape)).map(x => x.resultat),
+    ['placement hex 40Q6', 'placement hex 40S4', 'placement hex 49G5', 'placement hex 40CC3', 'placement hex 49A3']);
+});
+essai('S? 4.1e : un S? par Location de Concealment Terrain dans le rayon, au plus 2 ; 4.11 ; moins de 15 → tout refaire', () => {
+  const g = gen({posture: 'offense'}, B40_49 + ' 5 6 6' + MET + ' 1 4 6' + SQ2 + SQ + VENT, null);
+  const t = g.journal.filter(x => x.etape === 'S? : total');
+  assert.deepStrictEqual(t.map(x => [x.resultat, !!x.relance]), [['12 S? en 11 Location(s)', true], ['17 S? en 17 Location(s)', false]]);
+  // Premier essai : R5 est dans le rayon de Q6 et de S4 → 2 S?.
+  const q6 = g.journal.find(x => x.etape === 'Board 40 S? : Q6, rayon 3');
+  assert.strictEqual(q6.effet, '40N7 40N5 40R5 40R6 40T6 40T7 40N6');
+  assert.strictEqual(g.journal.find(x => x.etape === 'Board 40 S? : S4, rayon 2').effet, '40R5');
+  // 4.11 : le board 40 touche le FBE (bas de l'écran, rangée 10) : rien
+  // en rangée 8 ou au-delà (3 hexes ou moins d'un hex hors carte entier).
+  assert.ok(!/40[A-Z]+(8|9|10)\b/.test(q6.effet));
+  assert.deepStrictEqual(g.resume.placementsS, [{board: '40', hex: 'CC3', rayon: 3}, {board: '49', hex: 'A3', rayon: 3}]);
+  assert.strictEqual(g.resume.totalS, 17);
+  assert.deepStrictEqual(g.resume.S.slice(0, 2), [{board: '40', hex: 'AA1', terrain: 'Marsh [Mudflat]', n: 1}, {board: '40', hex: 'DD3', terrain: 'Marsh [Mudflat]', n: 1}]);
+  assert.ok(g.resume.S.every(x => x.n >= 1 && x.n <= 2));
+  assert.ok(g.resume.aSaisir.some(x => /4\.12 \(A9e\) non appliqué/.test(x)), 'board 49 bâti (v)');
+});
+essai('S? : Grain compte seulement en saison (B25.5 : juin à septembre) ; le verger en toute saison', () => {
+  const des = B40_49 + ' 5 6 6' + MET + ' 1 4 6' + SQ2 + SQ + VENT;
+  const grain = g => g.journal.find(x => x.etape === 'S? : Grain');
+  const g9 = gen({posture: 'offense', date: '9/39'}, des, null), g10 = gen({posture: 'offense', date: '10/39'}, des, null);
+  assert.strictEqual(grain(g9).resultat, 'en saison');
+  assert.strictEqual(grain(g10).resultat, 'hors saison');
+  const premier = g => g.journal.find(x => x.etape === 'S? : total').resultat;
+  assert.strictEqual(premier(g9), '12 S? en 11 Location(s)');
+  assert.strictEqual(premier(g10), '6 S? en 6 Location(s)');
+  // Q6 sur le board 40 : en 9/39, des S? sur du Grain ; en 10/39, aucun.
+  const {SASL_TERRAIN: TR} = require('../donnees/sasl-terrain.js');
+  const grains = TR['40'].cachettes.Grain.split(' ');
+  const q6 = g => g.journal.find(x => x.etape === 'Board 40 S? : Q6, rayon 3').effet.split(' ').map(h => h.slice(2));
+  assert.ok(q6(g9).some(h => grains.includes(h)));
+  assert.ok(!q6(g10).some(h => grains.includes(h)));
+  assert.ok(q6(g10).some(h => TR['40'].cachettes.Orchard.split(' ').includes(h)), 'verger en octobre');
+});
+essai('S? : Concealment Terrain = les terrains en rouge du chart B ; terrain des boards lu dans VASL', () => {
+  const {SASL_CONCEALMENT: C} = require('../donnees/sasl-tables.js');
+  const B = require('../../js/donnees/terrain-chart-b.js');
+  for(const n of Object.values(C.lignes)) assert.ok(B.find(x => x.nom === n && x.rouge), n);
+  const {SASL_TERRAIN: TR} = require('../donnees/sasl-terrain.js');
+  for(const [b, x] of Object.entries(TR)){
+    assert.deepStrictEqual(x.grille, {config: 'HalfHexWidthLeftHexFullHeight', largeur: 33, hauteurs: [10, 11]}, b);
+    for(const k of Object.keys(x.cachettes)) assert.ok(Object.values(C.lignes).includes(k), `${b} ${k}`);
+  }
+  assert.ok(Object.values(TR['40'].cachettes).some(h => h.split(' ').includes('N7')));
+});
+essai('S? 4.1e : un chit déjà tiré sur le board est refusé', () => {
+  assert.throws(() => gen({posture: 'offense'}, B40_49 + ' 5 6 6' + MET + ' 1 4 6 3 Q Q', null), /Letter Chit Q : déjà tiré/);
+});
+essai('S? 4.1e : lettres A à GG (pion Letter Chit VASL), jeton illisible refusé', () => {
+  assert.strictEqual(S.LETTRES.length, 33);
+  assert.deepStrictEqual(S.lireDesImposes('Q 3 GG').map(x => x.type), ['chit', 'dr', 'chit']);
+  assert.throws(() => S.lireDesImposes('HH'), /Letter Chit illisible/);
+});
+essai('S? 4.1e : rejeu du journal (chits et « tout refaire » compris) identique', () => {
+  const g = gen({posture: 'offense'}, B40_49 + ' 5 6 6' + MET + ' 1 4 6' + SQ2 + SQ + VENT, null);
+  for(const exp of [S.versTexte(g), S.versCSV(g)]){
+    const j = S.lireJournal(exp);
+    const g2 = S.genererMission(j.params, S.desImposes(j.des, null));
+    assert.deepStrictEqual(g2.resume.placementsS, g.resume.placementsS);
+    assert.deepStrictEqual(g2.resume.S, g.resume.S);
+    assert.deepStrictEqual(S.comparer(j.rangs, g2.journal), []);
+  }
+});
+
+// ── Météo (E3), EC (B25.5), vent (B25.63-.64) : tables de l'eASLRB, en attendant S12.3.
+const meteo = (date, met, vent = VENT, ob = ' 1 4 6') => gen({posture: 'offense', date}, B40_49 + ' 5 6 6' + met + ob + SQ + vent, null);
+const ligneJ = (g, etape) => g.journal.find(x => x.etape === etape);
+essai('Météo : E3 (DR, colonne de la saison) puis EC (dr + drm du mois), avant l\'OB ; vent après les S?', () => {
+  const g = meteo('9/39', MET);
+  assert.deepStrictEqual(g.resume.meteo, {meteo: 'Clear', brume: null, ec: 'Moderate', ecDrm: 0, ecActif: true});
+  assert.strictEqual(ligneJ(g, 'Météo').table, 'E3 [9-11]');
+  assert.strictEqual(ligneJ(g, 'EC').drm, 1);
+  assert.deepStrictEqual(g.resume.vent, {force: 'No Wind', direction: null});
+  const et = etapes(g), i = n => et.indexOf(n);
+  assert.ok(i('Météo') < i('EC') && i('EC') < et.findIndex(e => /^OB|Leader/.test(e)));
+  assert.ok(et.lastIndexOf('S? : total') < i('Force du vent'));
+  assert.ok(!et.includes('Direction du vent'));
+  assert.ok(g.resume.aSaisir.some(x => /S12\.3/.test(x)));
+  assert.ok(!g.resume.aSaisir.some(x => /tables non transcrites/.test(x)));
+});
+essai('Météo : Fog/Mist → dr E3.3 (6 = Fog), EC Moist d\'office sans jet', () => {
+  const g = meteo('9/39', ' 1+1 6');
+  assert.deepStrictEqual(g.resume.meteo, {meteo: 'Fog/Mist', brume: 'Fog', ec: 'Moist', ecDrm: -1});
+  assert.ok(!['DR', 'dr'].includes(ligneJ(g, 'EC').de));
+  assert.ok(g.resume.aSaisir.some(x => /Fog : niveau \(E3\.31\)/.test(x)));
+});
+essai('Météo : Snow* hors mars et novembre → Overcast ; Gusty → rafales (E3.4)', () => {
+  assert.strictEqual(meteo('9/39', ' 6+6 3').resume.meteo.meteo, 'Overcast');
+  assert.match(ligneJ(meteo('9/39', ' 1+2 3'), 'Météo').effet, /rafales sur DR ≥ 10/);
+});
+essai('EC : Mud sans météo Mud → règles non actives, seul le DRM EC (la météo l\'emporte)', () => {
+  const g = meteo('10/39', ' 3+4 1');
+  assert.strictEqual(g.resume.meteo.meteo, 'Clear');
+  assert.strictEqual(g.resume.meteo.ec, 'Mud');
+  assert.strictEqual(g.resume.meteo.ecActif, false);
+  assert.match(ligneJ(g, 'EC').effet, /règles Mud non actives/);
+});
+essai('Vent : Mild Breeze → direction (B25.64), pion Wind Direction à poser', () => {
+  const g = meteo('9/39', MET, ' 4 3');
+  assert.deepStrictEqual(g.resume.vent, {force: 'Mild Breeze', direction: 3});
+  assert.ok(g.resume.aSaisir.some(x => /Wind Direction.*direction 3/.test(x)));
+});
+essai('E3 : DR 2 en déc.-fév. = Clear & Gusty (texte de E3, pas le résumé de l\'annexe 7)', () => {
+  const A = require('../../js/donnees/asl-tables.js');
+  assert.strictEqual(A.E3[2][3], 'Clear & Gusty');
+  assert.strictEqual(A.B25_5.drmMois[9], 1);
+  assert.strictEqual(A.B25_5.drmMois[10], 0);
+});
+
+// ── Ajout indépendant de VASLweb.
+essai('Ajout : VASLweb.html charge les fichiers de sasl/fichiers.js, dans l\'ordre, et pdftovasl.html aucun', () => {
+  const fs = require('fs'), path = require('path');
+  const lire = f => fs.readFileSync(path.join(__dirname, '../..', f), 'utf8');
+  const sasl = h => [...h.matchAll(/(?:src|href)="(sasl\/[^"?]+)/g)].map(m => m[1]);
+  assert.deepStrictEqual(sasl(lire('VASLweb.html')), require('../fichiers.js'));
+  assert.deepStrictEqual(sasl(lire('pdftovasl.html')), []);
+  for(const f of require('../fichiers.js')) assert.ok(fs.existsSync(path.join(__dirname, '../..', f)), f);
+});
+essai('Ajout : le cœur de VASLweb (js/, css/) ne nomme pas SASL', () => {
+  const fs = require('fs'), path = require('path');
+  const racine = path.join(__dirname, '../..');
+  for(const d of ['js', 'css']) for(const f of fs.readdirSync(path.join(racine, d)).filter(f => /\.(js|css)$/.test(f))){
+    const t = fs.readFileSync(path.join(racine, d, f), 'utf8');
+    assert.ok(!/\bsasl\b|basculerSasl|SASL_|saslMoteur|'sasl'/.test(t.replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '')), `${d}/${f}`);
+  }
+});
+
+console.log(`${n} essais réussis`);

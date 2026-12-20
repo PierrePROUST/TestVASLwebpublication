@@ -223,6 +223,7 @@ celui lu, le compteur restant le même.
 | `js/decombres-clic.js` | Bouton « Rubble Generation » : Rubble Generation Check des bâtiments cliqués sur la carte, pions de décombres |
 | `js/ob-panneau.js` | Le bouton du dialogue des boards et le panneau « OB du scénario » |
 | `js/donnees/ob-reference.js` | Données de référence (produites par `outils/ob-donnees.py`) |
+| `js/donnees/dyo-infanterie.js` | Achat DYO (Chapter H) : BPV des MMC (National Capabilities Chart), SW Allotment H1.83, équivalence H1.74 |
 | `outils/ob-donnees.py`, `outils/ob/` | Générateur des données (scripts du prototype, National Capabilities Chart) |
 | `outils/test-ob.html` | Page d'essai locale : ouvre des PDF, montre carte et verdicts, exporte en JSON |
 | `outils/test-decombres.js` | Essais sous Node du Rubble Generation Check (ASL 300, exemple de la feuille TotR) |
@@ -279,6 +280,13 @@ préparée d'après un PDF, et le panneau de l'OB a aussi un bouton
 | `pdftovasl.webmanifest` | Application à part (id, nom, ouverture des `.pdf`) |
 | `js/pdftovasl.js` | Accueil, choix du PDF, fin (fichier enregistré, rappel du Rubble Generation Check) |
 | `outils/test-pdftovasl.js` | Essais sous Node : titre et nom du `.vsav`, place des piles, scripts de la page |
+
+## SASL (ajout)
+
+SASL (Solitaire ASL : générer une mission) est un ajout indépendant de
+VASLweb, avec son propre code, ses données, ses essais et ses extensions
+VASL, dans `sasl/`. Voir `sasl/README.md`. Il se déclare par
+`enregistrerAjout()` (`js/interface.js`) ; VASLweb ne dépend pas de lui.
 
 ## Extension VASL « Rubble Generation »
 
