@@ -571,23 +571,44 @@ function _reglerNiveauCouche(S, i, n){
   S[i] = m ? m[1] + n + m[2] : String(n);
 }
 // Pions déjà posés ainsi (parties en cours) : une seule couche du groupe
-// a quitté le niveau 1, les autres y sont restées — ce que les touches de
-// VASSAL ne peuvent pas faire quand toutes ont autant de niveaux. Les
-// autres la rejoignent avant toute touche qui agit sur le groupe.
-function _reparerCouchesLiees(liees, S, touche){
+// a quitté le niveau de la case de palette, les autres y sont restées — ce
+// que les touches de VASSAL ne peuvent pas faire quand toutes ont autant
+// de niveaux. Les autres la rejoignent avant toute touche qui agit sur le
+// groupe. Ainsi d'un chef de l'OB pris à la case du 10-3 et mis sur
+// l'image du 8-1 : sa couche brisée restait au 10, et Break donnait un
+// « broken 10 ». Sans la case de palette (gpid inconnu, traits changés),
+// seule une escouade (trois couches ou plus, les autres au niveau 1) est
+// réparée.
+function _reparerCouchesLiees(liees, T, S, touche){
   for(const g of liees || []){
     if(touche && !g.touches.has(touche)) continue;
     if(g.N.some(n => n !== g.N[0])) continue;
     const niv = g.i.map(i => _niveauCouche(S, i));
+    const base = _niveauxPalette(T, S, g);
+    if(base){
+      const ecarts = niv.map((n, k) => n - base[k]), bouges = ecarts.filter(d => d);
+      if(bouges.length !== 1) continue;
+      g.i.forEach((i, k) => { if(!ecarts[k]) _reglerNiveauCouche(S, i, Math.min(g.N[k], Math.max(1, base[k] + bouges[0]))); });
+      continue;
+    }
     const hors = niv.filter(n => n !== 1);
     if(hors.length !== 1 || g.i.length < 3) continue;
     for(const i of g.i) _reglerNiveauCouche(S, i, hors[0]);
   }
 }
+// Niveaux des couches du groupe sur la case de palette du pion (gpid de
+// son BasicPiece, 4e champ de son état), si ses traits sont les mêmes.
+function _niveauxPalette(T, S, g){
+  const gpid = String(S[S.length - 1] || '').split(';')[3];
+  const x = gpid && _bdd && _bdd.parGpid && _bdd.parGpid.get(gpid);
+  const def = x && developperDefinition(x.cmd);
+  if(!def || def.T.length !== T.length || g.i.some(i => def.T[i] !== T[i])) return null;
+  return g.i.map(i => _niveauCouche(def.S, i));
+}
 
 function _passerTouche(p, T, S, cmds, touche, cmdDirecte, lot){
   const k0 = touche || (cmdDirecte && cmdDirecte.touche);
-  if(k0) _reparerCouchesLiees(commandesDe(encoderTraits(T)).liees, S, k0);
+  if(k0) _reparerCouchesLiees(commandesDe(encoderTraits(T)).liees, T, S, k0);
   const effets = [], tirees = [];
   let agi = false, n = 0, prof = 0;
   const parcourir = (k, j) => {
