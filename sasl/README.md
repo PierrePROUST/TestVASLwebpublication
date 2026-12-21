@@ -152,6 +152,9 @@ images des pages). Pour chacune, le générateur tire :
   17 et 18).
 Il donne aussi la moitié en jeu et la Fortress de la Mission 6, et la
 disposition à l'écran.
+Quand la mission laisse la sous-table de A8 au choix du joueur (Mission
+11), le panneau la demande pour chaque board (« Boards au choix du
+joueur ») ; le choix est écrit en tête du journal et sert au rejeu.
 
 Les S? ne sont placés que pour la méthode 4.1e (Mission 2). Les autres
 méthodes (4.1a-d, réserve hors carte, Human Wave, colonne…) vont dans

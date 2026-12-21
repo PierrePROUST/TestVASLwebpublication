@@ -98,6 +98,7 @@ function ouvrirSasl(){
           <div class="saslAide">BPV : A./G. National Capabilities Chart. Pas d'Assault Engineer, Sapper, Commando ni MOL.
             Les SW (H1.83) et le nombre de leaders (H1.8) se calculent à la génération.</div>
         </details>
+        ${_saslChoixA8Html()}
         <details class="saslTest"><summary>Mode test</summary>
           <label>Mission imposée <select class="saslMission"><option value="">— (A7)</option>${missions}</select></label>
           <label>Dés imposés <input type="text" class="saslDes" placeholder="ex. 2+3 2+2 1+1 5 3 1 6" spellcheck="false"></label>
@@ -225,7 +226,24 @@ function _saslParams(w){
   return {friendly: 'German', enemy: 'Poland', date: q('.saslDate').value,
           posture: q('input[name=saslPosture]:checked').value,
           missionImposee: q('.saslMission').value ? +q('.saslMission').value : null,
+          choixA8: [...w.querySelectorAll('.saslChoixA8 select')].map(x => x.value),
           ob: _saslOBParams(w)};
+}
+
+// Sous-tables de A8 laissées au choix du joueur (Mission 11 : A8c, A8d ou
+// A8e pour chaque board) : un choix par board, d'ouest en est. Il ne sert
+// que si A7 (ou le mode test) donne cette mission.
+function _saslChoixA8Html(){
+  const ms = Object.values(SASL_MISSIONS).filter(m => m.mapboards && m.mapboards.choixJoueur);
+  if(!ms.length) return '';
+  const rang = (i, n) => n === 1 ? 'board' : i === 0 ? 'board ouest' : i === n - 1 ? 'board est' : n === 3 ? 'board du centre' : `board ${i + 1}`;
+  return '<details class="saslChoixA8"><summary>Boards au choix du joueur</summary>' + ms.map(m => {
+    const mb = m.mapboards;
+    return `<div>Mission ${m.id} (${_esc(m.name)}), sous-table de A8 : `
+      + Array.from({length: mb.initialCount}, (_, i) => `<label>${rang(i, mb.initialCount)} <select data-mission="${m.id}" aria-label="Mission ${m.id}, ${rang(i, mb.initialCount)}">`
+        + mb.choixJoueur.map(t => `<option>${t}</option>`).join('') + '</select></label>').join(' ')
+      + '</div>';
+  }).join('') + '<div class="saslAide">A8c : Farmland, Rural ou Hills ; A8d : Village, Rural ou Farmland ; A8e : Village, Farmland, Rural ou Hills.</div></details>';
 }
 
 // La génération elle-même : dés de VASLweb, ou imposés (mode test, rejeu).

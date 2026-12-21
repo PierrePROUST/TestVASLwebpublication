@@ -198,7 +198,7 @@ Choix de lecture à confirmer :
 5. **Missions 20 et 21, « (a −1 DRM applies) »** après « a separate DR for each {A8e} » : lu comme un DRM −1 au DR de **A8e**. Ce pourrait être le DR de A9, comme dans les autres missions ; à confirmer.
 6. **Mission 18** : « a −1 DRM applies to the subsequent {A9} DR » est appliqué aux deux boards de l'est.
 7. **Mission 12** : l'Attitude est imprimée « Advance {A2b} » ({A2b} est la table Hold) : gardée Advance. Ordre des boards d'ouest en est : Farmland, Village (centre), Farmland. Le nord du schéma est « ? » (le FBE se fixe en jeu, MSR 6). VASLweb met le nord à gauche comme ailleurs.
-8. **Mission 11** : la sous-table (A8c, A8d ou A8e) est au choix du joueur pour chaque board. VASLweb prend A8c et le signale « à saisir ». Faut-il un choix dans le panneau ?
+8. **Mission 11** : la sous-table (A8c, A8d ou A8e) est au choix du joueur pour chaque board. Choisie dans le panneau (« Boards au choix du joueur », A8c par défaut), écrite en tête du journal (`choixA8=`) et rejouée — fait le 21/12/2026.
 9. **Mission 3** : le bas de la page est mal scanné (une bande décalée). La fin de « Mapboard Activation » et les MSR 1-3 sont lus au mieux. À relire sur le papier.
 10. **Disposition à l'écran** : une mission à une seule configuration (boards debout côte à côte sur le schéma) a le nord à gauche et le FBE en bas, comme la configuration A de la Mission 2. La Mission 7 (un board couché) a le nord en haut et le FBE à gauche.
 11. **Mission 6** : la Fortress dépend de la moitié en jeu (dr ≤ 3 nord, ≥ 4 sud). Le journal donne les deux hexes du board de l'est. Le joueur prend celui de la moitié en jeu (« à saisir »).

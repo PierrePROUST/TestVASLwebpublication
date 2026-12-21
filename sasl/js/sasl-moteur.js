@@ -231,7 +231,7 @@ function _generer(p, des, J){
   }
   // Étape 3 : les boards (S13, A8, A9).
   if(mis && mis.mapboards){
-    tirerBoards(mis, des, J, R, p.boardsVASL || _BOARDS());
+    tirerBoards(mis, des, J, R, p.boardsVASL || _BOARDS(), p.choixA8);
     tirerEau(des, J, R, p.terrainBoards || _TERRAIN());
   }
   // Météo (E3) puis EC (B25.5), avant la pose et les achats.
@@ -775,14 +775,17 @@ const _OPPOSE = {nord: 'sud', sud: 'nord', est: 'ouest', ouest: 'est'};
 // Le tirage du board i (1…n, d'ouest en est) : sous-table de A8, colonne
 // de A9 imposée ou board de rivière au dr, et leurs drm.
 function _specBoard(mb, i, ctx){
-  let s = mb.tablesParBoard ? mb.tablesParBoard[i - 1] : ctx.table;
+  let s = mb.tablesParBoard ? mb.tablesParBoard[i - 1] : ctx.parBoard ? ctx.parBoard[i - 1] : ctx.table;
   s = Object.assign({}, typeof s === 'string' ? {table: s} : s);
   if(s.table && i === 1 && ctx.ouest) s.table = ctx.ouest;
   if(s.drmA9 === undefined) s.drmA9 = mb.drmA9 || 0;
   s.drmA8 = (s.drmA8 || mb.drmA8 || 0) + (i === 1 && mb.drmA8Ouest ? mb.drmA8Ouest : 0);
   return s;
 }
-function tirerBoards(mis, des, J, R, dispo){
+// choixA8 : sous-tables de A8 choisies par le joueur, une par board d'ouest
+// en est, pour une mission qui les laisse au choix (Mission 11) ; sans
+// choix, la première de la liste.
+function tirerBoards(mis, des, J, R, dispo, choixA8){
   const mb = mis.mapboards;
   const enJeu = new Set();
   R.boards = [];
@@ -818,10 +821,18 @@ function tirerBoards(mis, des, J, R, dispo){
     }
   }
   if(mb.choixJoueur){
-    ctx.table = mb.choixJoueur[0];
-    J.ajouter({etape: 'Sous-table A8', regle: 'S13 (mission)', table: `Mission ${mis.id}`, resultat: `${ctx.table} pour chaque board`,
-      effet: `au choix du joueur (${mb.choixJoueur.join('/')}) : VASLweb prend ${ctx.table}`});
-    R.aSaisir.push(`Mission ${mis.id} : sous-table de A8 au choix du joueur (${mb.choixJoueur.join('/')}) pour chaque board — ${ctx.table} prise par défaut`);
+    const liste = mb.choixJoueur.join('/');
+    const choisi = Array.isArray(choixA8) && choixA8.length > 0;
+    ctx.parBoard = [];
+    for(let i = 1; i <= mb.initialCount; i++){
+      const t = choisi ? choixA8[i - 1] : mb.choixJoueur[0];
+      if(!mb.choixJoueur.includes(t)) throw new Error(`Mission ${mis.id}, board ${i} : sous-table « ${t} » hors du choix (${liste})`);
+      ctx.parBoard.push(t);
+    }
+    J.ajouter({etape: 'Sous-table A8', regle: 'S13 (mission)', table: `Mission ${mis.id}`,
+      resultat: ctx.parBoard.map((t, i) => `board ${i + 1} : ${t}`).join(', '),
+      effet: choisi ? `choix du joueur (${liste})` : `au choix du joueur (${liste}) : aucun choix, ${mb.choixJoueur[0]} par défaut`});
+    if(!choisi) R.aSaisir.push(`Mission ${mis.id} : sous-table de A8 au choix du joueur (${liste}) pour chaque board — ${mb.choixJoueur[0]} prise par défaut`);
   }
   // Board ouest tiré sur une autre table sur un dr (Missions 9 et 14).
   if(mb.ouestA8b){
@@ -1044,6 +1055,7 @@ const _cellules = e => [e.n, e.etape, e.regle, e.table, e.de, e.cat, e.bruts.joi
 const GENERATEUR = 8;   // 3 : ponts et cours d'eau (13.4-13.6) ; 4 : OB FRIENDLY ; 5 : S? 4.1e (A6d, chits, A6f) ; 6 : S? posés, total ≥ 15 ou tout refaire ; 7 : météo, EC, vent ; 8 : les 21 missions
 const _entete = p => `# SASL v1 ; generateur=${GENERATEUR} ; friendly=${p.friendly} ; enemy=${p.enemy} ; date=${p.date} ; posture=${p.postureDemandee || p.posture}`
   + (p.missionImposee ? ` ; mission=${p.missionImposee}` : '')
+  + (p.choixA8 && p.choixA8.length ? ` ; choixA8=${p.choixA8.join(',')}` : '')
   + (p.ob ? ` ; ob=${p.ob.mode}${p.ob.mode === 'achat' ? ':' + (p.ob.achat || []).filter(x => x.n > 0).map(x => `${x.unite}*${x.n}`).join(',') : ''}` : '');
 
 function versTexte(g){
@@ -1067,6 +1079,7 @@ function lireJournal(texte){
   }
   const p = {friendly: params.friendly, enemy: params.enemy, date: params.date, posture: params.posture,
              missionImposee: params.mission ? +params.mission : null};
+  if(params.choixA8) p.choixA8 = params.choixA8.split(',').filter(Boolean);
   if(params.ob){
     const [mode, liste] = params.ob.split(':');
     p.ob = {mode};

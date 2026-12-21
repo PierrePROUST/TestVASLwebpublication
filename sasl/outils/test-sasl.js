@@ -670,6 +670,21 @@ essai('Mission 16 : un board « w » est relancé', () => {
   assert.ok(e, 'relance « w »');
   assert.strictEqual(g.resume.boards[0].nom, '37');
 });
+essai('Mission 11 : sous-table de A8 choisie par board, gardée au journal et rejouée', () => {
+  const p = {posture: 'offense', missionImposee: 11, choixA8: ['A8e', 'A8d', 'A8c']};
+  const g = gen(p, '');
+  const cols = g.journal.filter(e => /^Board \d colonne$/.test(e.etape)).map(e => e.table.split(' ')[0]);
+  assert.deepStrictEqual(cols, ['A8e', 'A8d', 'A8c']);
+  assert.strictEqual(g.journal.find(e => e.etape === 'Sous-table A8').effet, 'choix du joueur (A8c/A8d/A8e)');
+  assert.ok(!g.resume.aSaisir.some(x => /au choix du joueur/.test(x)));
+  const lu = S.lireJournal(S.versTexte(g));
+  assert.deepStrictEqual(lu.params.choixA8, ['A8e', 'A8d', 'A8c']);
+  // Sans choix : A8c partout, signalé.
+  const d = gen({posture: 'offense', missionImposee: 11}, '');
+  assert.ok(d.journal.filter(e => /^Board \d colonne$/.test(e.etape)).every(e => /^A8c /.test(e.table)));
+  assert.ok(d.resume.aSaisir.some(x => /A8c prise par défaut/.test(x)));
+  assert.throws(() => gen({posture: 'offense', missionImposee: 11, choixA8: ['A8a', 'A8c', 'A8c']}, ''), /hors du choix/);
+});
 essai('Missions sans placement 4.1e : texte de la mission dans « à saisir »', () => {
   const g = gen({posture: 'offense', missionImposee: 9}, '');
   assert.ok(g.resume.aSaisir.some(x => /^S\? : placement non automatisé \(reserve\) — Réserve hors carte/.test(x)));
