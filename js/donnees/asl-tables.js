@@ -209,7 +209,7 @@ const ASL_TABLES = {
     drm: {'Dec-Feb': +1, 'Mar, Nov': -1}},
   E3_31: {source: 'E3.31 Fog Level, p. 705',
     lignes: [['1', 'Level -1 and lower'], ['2', 'Level 0 and lower'], ['3', 'Level 1 and lower'], ['4', 'Level 2 and lower'], ['5', 'Level 3 and lower'], ['6', 'Level 4 and lower']]},
-  E3_311: {source: 'E3.311 Fog Density, p. 705', lignes: [['2-3', +2], ['4-6', +3]]},
+  E3_311: {source: 'E3.311 Fog Density, p. 705', lignes: [['1', +1], ['2-3', +2], ['4-6', +3]]},
 
   // ── A12.152 SEARCHING et A12.122 CONCEALMENT drm (p. 693).
   A12_152: {source: 'A12.152, p. 693', resultat: 'dr = nombre d\'hexagones qui ne peuvent PAS être fouillés',

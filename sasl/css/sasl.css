@@ -9,6 +9,8 @@ body[data-terminal=tactile] .fenSasl{left:2vw;top:8vh;width:96vw;height:84vh}
 .fenSasl .saslAide{color:var(--menu-doux);font-size:12px}
 .fenSasl .saslAchat input[type=number]{width:4em;background:var(--champ);color:var(--texte);border:1px solid var(--bord)}
 .fenSasl .saslAchat td,.fenSasl .saslAchat th{padding:1px 6px;text-align:center}
+.fenSasl .saslAchat .saslOptions{white-space:nowrap}
+.fenSasl .saslAchatChoix>label{display:block;margin:3px 0}
 .fenSasl .saslOBMode{display:flex;flex-wrap:wrap;gap:4px 14px}
 .fenSasl .saslAchatTotal.erreur{color:#e05050}
 .fenSasl .saslBoutons{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}

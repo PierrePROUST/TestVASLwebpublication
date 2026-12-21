@@ -65,24 +65,32 @@ ENEMY Allied Minor polonais, en 9/39 ou 10/39. Le joueur choisit la posture
    les boards placés et retournés selon la configuration : en A, nord à
    gauche et FBE en bas ; en B, nord en haut et FBE à gauche. L'avis au chat
    nomme le bord FBE à l'écran. Sans partie ouverte, c'est une nouvelle
-   partie. Le joueur vérifie, puis Ok.
+   partie. Le joueur vérifie, puis Ok. Les Factories (13.26) sont listées.
 4. **Cours d'eau et ponts** (13.4-13.6) : les hexes viennent des données
    LOS de VASL (`sasl/donnees/sasl-terrain.js`, écrit par
    `sasl/outils/sasl-terrain.js`).
-   - Chaque pont d'un hex reçoit un dr A9c, puis, s'il est intact, un dr
-     A9d.
+   - Chaque pont d'un hex reçoit un dr A9c, puis un dr A9d (son type,
+     même détruit : il dit si les décombres sont de pierre ou de bois).
    - Un board de rivière (7, 8, 40) reçoit un dr A9a, puis un dr A9b par
-     pont.
-   - Sur le board 40, les ponts I1-I4 et Q1-Q4 sont les overlays de VASL,
+     pont. La longueur se compte en hexes d'eau (`SASL_PONTS_RIVIERE`).
+   - Sur le board 40, les ponts des rangées I et Q sont les overlays de VASL,
      cochés dans Terrain SSR par « Poser les boards… ».
-   - La profondeur et le courant restent à saisir.
+   - La profondeur, puis la force et le sens du courant d'une rivière, sont
+     tirés (13.4). Les bateaux (13.61) sont au résumé.
+   - « Poser les pions de terrain » pose sur les boards les pions VASL :
+     décombres (202) ou Dstr Bridge (158) d'un pont détruit, ponts de
+     rivière sans overlay (154 à 157), One Lane (103), Current (292), et
+     Wind Dir (285) au-dessus de la carte.
 5. **OB FRIENDLY** : au choix dans le panneau.
    - **Achat de 130 BPV (S15.1)**, par défaut : une grille des MMC
      allemandes avec leur BPV (National Capabilities Chart), le total en
-     direct et les limites H1.11 / H1.212. À la génération, on calcule
+     direct et les limites H1.11 / H1.212. Options : Assault Engineers,
+     Sappers, Commandos (H1.22-.24), MOL (H1.26), Leader Exchange (coché
+     d'avance). Les 5-4-8 et 5-3-7 sont masqués ; « Tous les squads » les
+     montre. À la génération, on calcule
      les Équivalent squads (H1.74), les SW (H1.83), les leaders
      (H1.8 : Équivalent squads ÷ LG 4, reste → un 7-0 ; qualité H1.81 ;
-     un Leader Exchange DR H1.82) et le US# (A1.6 : squad 3, HS 2,
+     un Leader Exchange DR H1.82, facultatif) et le US# (A1.6 : squad 3, HS 2,
      leader 1).
    - **Compagnie de S18.5** (en 9/39 : German Infantry Company), dont les
      leaders sont tirés sur 17.81/18.3.
@@ -96,7 +104,12 @@ ENEMY Allied Minor polonais, en 9/39 ou 10/39. Le joueur choisit la posture
    - un dr A6f donne le rayon.
    Puis les S? :
    - un S? par Location de Concealment Terrain dans le rayon de chaque
-     placement hex, au plus 2 par Location ;
+     placement hex, à chaque niveau (sans toit ni égout), au plus un par
+     Location ;
+   - une Location OG derrière un mur ou une haie, vue du FBE, compte aussi ;
+   - 4.12 (boards bâtis), 4.13 (boards « w ») et 4.14 (Crest) s'appliquent ;
+   - NOTE 4.1e : un chit qui donne 2 S? ou moins est retiré ; un autre chit
+     et un autre dr le remplacent, avant le test des 15 ;
    - le Concealment Terrain est le terrain écrit en rouge dans le Terrain
      Chart du Chapter B (`js/donnees/terrain-chart-b.js`, choix de Pierre).
      Le Grain ne compte qu'en saison (B25.5 : juin à septembre), le verger
@@ -110,9 +123,7 @@ ENEMY Allied Minor polonais, en 9/39 ou 10/39. Le joueur choisit la posture
      journal garde chaque essai.
 
    « Poser les S? » pose les pions Suspect de VASL (gpid 362) dans leurs
-   hexes, sur les boards posés. Ne sont pas appliqués, et sont signalés
-   dans « À saisir » : 4.12 à 4.14, la Location OG derrière un mur ou une
-   haie, les étages des bâtiments (seul le sol compte), la NOTE 4.1e.
+   hexes, sur les boards posés.
 
    **VPO** (S14), à la pose des boards, pour les missions qui les tirent
    (1, 3, 9, 12, 14, 16, 17, 20) :
@@ -137,11 +148,12 @@ ENEMY Allied Minor polonais, en 9/39 ou 10/39. Le joueur choisit la posture
      moins trois Locations reliées. Elle est aussi prise si son dessin
      passe l'EBE et que des boards peuvent y être activés ;
    - (c) un S? dans chaque Location de VPO, et un dans chaque Location de
-     Concealment Terrain adjacente. (d) : la même chose à 2 hexes ou moins ;
+     Concealment Terrain adjacente (au sol seulement pour un autre
+     bâtiment). (d) : la même chose à 2 hexes ou moins, étages compris ;
    - au plus 2 S? par Location (1 hors VPO dans la Mission 20). Jamais à
      3 hexes ou moins du FBE (4.11), et seulement dans la moitié en jeu
      (Mission 6) ;
-   - 4.12 : sur un board de 19 bâtiments ou Locations de décombres ou plus,
+   - 4.12 : sur un board « c » ou « v » de A9,
      un dr A9e par hex de bâtiment ou de décombres (drm −1 sur un board
      « v »). Pour un VPO, le dr est relancé jusqu'à ce qu'il donne au moins
      un S?. La Mission 7 utilise A9e partout ;
@@ -155,12 +167,12 @@ ENEMY Allied Minor polonais, en 9/39 ou 10/39. Le joueur choisit la posture
    - LOS sur un hex de rivière (moteur LOS de VASL, calculé d'avance) ;
    - puis le TEM le plus fort (pierre +3, bois/décombres +2, bois +1) ;
    - puis la plus proche de la rivière ;
-   - à égalité, l'ordre des hexes, signalé dans « À saisir ».
+   - à égalité, un Random dr.
 
    Mission 17, board sans rivière : 4.1d, avec un rayon tiré une fois sur
    {A6a}. Mission 18 : la réserve hors carte (MSR 2) va dans « À saisir ».
 
-   **Road Network (13.231), Missions 5 et 15** : le ou les plus courts
+   **Road Network (13.231), Missions 5, 8, 13 et 15** : le ou les plus courts
    chemins d'hexes de route du FBE à l'EBE (les branches de même longueur
    comptent toutes). Les routes de chaque board sont relevées dans VASL
    (côtés d'hex traversés par une route ou un pont, sorties au bord du
@@ -176,7 +188,8 @@ ENEMY Allied Minor polonais, en 9/39 ou 10/39. Le joueur choisit la posture
      une rangée de A9a qui porte le Road Network (A9a seulement si
      plusieurs rangées conviennent), puis A9b. Avec A9 −1, les boards de
      rivière ne sortent pas dans ces deux missions.
-   - Le résumé donne la longueur et le nombre minimum de tours (÷ 5, FRU).
+   - Le résumé donne la longueur et, pour les Missions 5 et 15, le nombre
+     minimum de tours (÷ 5, FRU).
 
    **Mission 5** : un rayon {A6f} par Intersection du Road Network ; un S?
    dans chaque Location de bâtiment (4.12) ou de bois (4.13) à portée, un
@@ -205,22 +218,22 @@ ENEMY Allied Minor polonais, en 9/39 ou 10/39. Le joueur choisit la posture
    - chaque S? : un Letter Chit, remis dans la tasse, sur un grand côté
      (4.21 ; Mission 13 : rangées à 6 rangées ou moins de celle du pont) ;
      un DR sur la largeur des boards (4.22 : dé coloré → board, dé blanc
-     + 2 → numéro) ;
+     + 2 → numéro). Une entrée interdite (3.11, 3.323) est relancée ;
    - pose les pions Suspect juste hors carte, face à leur hex, et écrit
      les jets au journal. Le journal exporté garde le US# saisi et les
      entrées : « Rejouer » les refait.
 
    À faire à la main (« À saisir ») : le niveau des S? en étage (le pion
-   est posé dans l'hex), le Crest des S? en dépression (4.14), les S?
-   autour d'un VPO de pont.
-7. **Météo, EC, vent** (tables de l'eASLRB, `js/donnees/asl-tables.js`, en
-   attendant S12.3) :
-   - météo E3 (DR, colonne de la saison du mois), puis EC B25.5 (dr + drm du
-     mois), avant l'OB ;
-   - Fog/Mist : dr E3.3 et EC Moist d'office ;
+   est posé dans l'hex) et le Crest des S? en dépression (4.14).
+7. **Météo, EC, vent** (tables de l'eASLRB, `js/donnees/asl-tables.js`) :
+   - la météo E3 (DR, colonne de la saison du mois), puis l'EC B25.5 (dr +
+     drm du mois), sont tirées en premier, avant les boards ;
+   - Fog/Mist : dr E3.3 et EC Moist d'office ; Mud : EC Mud d'office ;
+     Snow : Snow Chart (E3.7) et Extreme Winter ;
    - un EC Snow ou Mud sans la météo correspondante n'active pas ses règles
      (seul le DRM EC) ;
-   - force du vent B25.63 (dr) et direction B25.64 (dr) à la fin.
+   - à la fin : force du vent B25.63 (dr), direction B25.64 (dr), puis
+     niveau et densité du Fog.
 8. **Résumé** dans le panneau.
 
 Chaque jet passe par les dés de VASLweb, avec les catégories de `SASLDice`

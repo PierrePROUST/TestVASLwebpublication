@@ -6,8 +6,7 @@
 //   Capabilities Chart, eASLRB p. 109), règles H1.1-.29, H1.74 ;
 // - analyses/tables_ob_chapitre_H.md : German SW Allotment Chart (H1.83) ;
 // - eASLRB Chapter H, H1.8-.82 : LG, qualité des leaders, Leader Exchange.
-// Rien d'inventé. Les squads Assault Engineer (H1.22, BPV × 2) ne sont pas
-// proposés : S15.1 ne parle que de MMC d'infanterie.
+// Rien d'inventé. Options d'achat (H1.22-.26) : voir regles.options.
 // ═══════════════════════════════════════════════════════════════
 const DYO_INFANTERIE = {
   // classe : 'E' élite, '1' 1st Line, '2' 2nd Line, 'C' conscript.
@@ -25,14 +24,19 @@ const DYO_INFANTERIE = {
     // factor is 4 »).
     lg: 4,
     // H1.83 : nombre d'Équivalent squads pour une SW, par période.
-    // FT et DC : selon les Assault Engineers (non achetés ici).
+    // FT et DC : nombre d'Équivalent squads d'Assault Engineers pour une SW.
     sw: {source: 'German SW Allotment Chart, H1.83 (analyses/tables_ob_chapitre_H.md)',
       periodes: [
         {de: '1939-01', a: '1942-12', LMG: 6, MMG: 10, HMG: 15, ATR: 6, 'LT. MTR': 6},
-        {de: '1943-01', a: '1943-12', LMG: 5, MMG: 9, HMG: 13, ATR: 6, 'LT. MTR': 9, PSK: 12}]}},
+        {de: '1943-01', a: '1943-12', LMG: 5, MMG: 9, HMG: 13, ATR: 6, 'LT. MTR': 9, PSK: 12}],
+      genie: {FT: 2, DC: 1}}},
   regles: {
     maxParType: 26,           // H1.11
     maxHSParType: 1,          // H1.212
+    // H1.22-.26 : Assault Engineers × 2 (élite), Sapper × 1,5 (toute classe,
+    // ni HS ni crew), Commando × 1,5 (élite), FRU ; MOL +1 par MMC (tout le
+    // camp) ; toutes les multiplications avant les additions.
+    options: {ae: {x: 2, elite: true}, sapper: {x: 1.5, squad: true}, commando: {x: 1.5, elite: true}, mol: 1},
     // H1.74 : équivalence. Élite × 4/3 (FRD), conscrit × 2/3 (FRU), ligne × 1.
     // Les HS et les crews ne comptent pas (H1.212).
     equivalence: {E: [4, 3, 'FRD'], '1': [1, 1, ''], '2': [1, 1, ''], C: [2, 3, 'FRU']},

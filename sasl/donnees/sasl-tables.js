@@ -199,14 +199,28 @@ Object.assign(SASL_TABLES, {
     lignes: [['le2', 'Two-lane stone'], ['3', 'One-lane stone'], ['4', 'Two-lane wooden'], ['ge5', 'One-lane wooden']]}
 });
 
-// Ponts de rivière (13.6) que VASL sait dessiner : options du fichier
-// SSRControls de l'archive du board (« Board 40 Special overlays »).
-// La longueur est celle que nomme l'overlay (I1-I4 : 4 hexes). Les
-// boards 7 et 8 n'ont aucun overlay de pont dans VASL : rien ici.
+// Ponts de rivière (13.6), mesurés sur les images des boards : hexes (les
+// hexes d'eau, de marais ou d'île entre les deux hexes de terre), bouts (ces
+// deux hexes de terre), longueur (nombre d'hexes du pont ; drm de A9b :
+// −1 par tranche de trois hexes, FRD). option et regle : l'overlay du board
+// dans le fichier SSRControls de VASL (« Board 40 Special overlays » ; son
+// nom, I1-I4, compte les deux hexes de terre). Les boards 7 et 8 n'ont aucun
+// overlay de pont : pions de pont, un par hex. Board 8, rangée I : aucune
+// route en I4, le pont ne peut pas porter un Road Network.
 const SASL_PONTS_RIVIERE = {
   '40': {
-    I: {hexes: 'I1-I4', longueur: 4, option: 'Add I1-I4 Bridge', regle: 'BSO_40_I1-I4Bridge'},
-    Q: {hexes: 'Q1-Q4', longueur: 4, option: 'Add Q1-Q4 Bridge', regle: 'BSO_40_Q1-Q4Bridge'}
+    I: {hexes: 'I2-I3', bouts: ['I1', 'I4'], longueur: 2, option: 'Add I1-I4 Bridge', regle: 'BSO_40_I1-I4Bridge'},
+    Q: {hexes: 'Q2-Q3', bouts: ['Q1', 'Q4'], longueur: 2, option: 'Add Q1-Q4 Bridge', regle: 'BSO_40_Q1-Q4Bridge'}
+  },
+  '07': {
+    AA: {hexes: 'AA6-AA8', bouts: ['AA5', 'AA9'], longueur: 3},
+    Q: {hexes: 'Q4-Q9', bouts: ['Q3', 'Q10'], longueur: 6},
+    I: {hexes: 'I2-I8', bouts: ['I1', 'I9'], longueur: 7}
+  },
+  '08': {
+    Y: {hexes: 'Y2-Y4', bouts: ['Y1', 'Y5'], longueur: 3},
+    Q: {hexes: 'Q3-Q8', bouts: ['Q2', 'Q9'], longueur: 6},
+    I: {hexes: 'I5-I9', bouts: ['I4', 'I10'], longueur: 5}
   }
 };
 
@@ -228,10 +242,14 @@ const SASL_PONTS_RIVIERE = {
 //     pontMission (pont de la MSR, à la place de A9a/A9b) ; moitie (dr
 //     de la moitié en jeu) ;
 //   mapboards.pasDeFBE (Mission 16 : 4.11 et 14.11 sans objet) ;
-//   mapboards.roadNetwork (Missions 5, 15 : chaque board posé pour qu'un
+//   mapboards.roadNetwork (Missions 5, 8, 13 et 15 : chaque board posé pour qu'un
 //     Road Network aille du FBE à l'EBE, 13.231 ; ponts 13.2311),
 //     mapboards.pontReseauEst (Mission 15 : un pont du Road Network sur un
 //     des deux boards les plus près de l'EBE) ;
+//     mapboards.toursReseau (Missions 5 et 15 : longueur ÷ 5 = nombre
+//     minimum de tours) ;
+//   tableAction : table d'Action DR qui remplace celle de l'Attitude
+//     (Mission 12 : Advance, mais A2b) ;
 //   vpoTirage {table: 'A6x', boards?: [rangs d'ouest en est], note?} :
 //     nombre de VPO par board au dr sur A6x, place sur A10a (S14) ;
 //   suspects.maxHorsVPO (S? par Location hors VPO), suspects.note41,
@@ -368,7 +386,7 @@ const SASL_MISSIONS = {
       enemyAC:    {die: 'dr', rows: [['le2', 2], ['ge3', 3]]},
       enemyRE:    {die: 'dr', rows: [['le3', '4/5'], ['ge4', '3/4']]},
       friendlyRE: {die: 'dr', rows: [['1', '5/6'], ['2-4', '4/5'], ['ge5', '3/4']]}},
-    mapboards: {table: 'A8e', initialCount: 3, activationDuringPlay: false, drmA9: -1, roadNetwork: true,
+    mapboards: {table: 'A8e', initialCount: 3, activationDuringPlay: false, drmA9: -1, roadNetwork: true, toursReseau: true,
       configurations: ['A'], plans: {A: [{ouest: 0, nord: 0}, {ouest: 1, nord: 0}, {ouest: 2, nord: 0}]}, nordEcran: {A: 'gauche'},
       exc: "chaque board posé pour qu'un Road Network (13.231) aille du FBE à l'EBE ; DRM −1 à chaque DR de A9"},
     vpo: null,
@@ -439,7 +457,7 @@ const SASL_MISSIONS = {
       enemyRE:    {die: 'dr', commun: 'RE Numbers', rows: [['le2', '4/5'], ['3-5', '3/4'], ['6', '2/3']]},
       friendlyRE: {die: 'dr', commun: 'RE Numbers', rows: [['le2', '4/5'], ['3-5', '3/4'], ['6', '2/3']]}},
     mapboards: {table: 'A8*', tableDr: [['1', 'A8a'], ['2', 'A8b'], ['3', 'A8c'], ['4', 'A8d'], ['5', 'A8e']], tableDrConvention: true,
-      initialCount: 2, activationDuringPlay: false,
+      initialCount: 2, roadNetwork: true, activationDuringPlay: false,
       configurations: ['A'], plans: {A: [{ouest: 0, nord: 0}, {ouest: 1, nord: 0}]}, nordEcran: {A: 'gauche'},
       exc: "sous-table A8 tirée par un dr, la même pour tous les boards ; boards posés pour qu'un seul Road Network (13.231) aille du FBE à l'EBE"},
     vpo: null,
@@ -534,7 +552,7 @@ const SASL_MISSIONS = {
           'Aucune unité FRIENDLY ne bouge (EXC : déroute) avant qu\'une unité ENEMY soit activée/Known',
           "Chaque DR final pair sur la table A1 est un résultat « AFV » {x6} ; le résultat imprimé est ignoré. Un véhicule ENEMY envoyé vers un VPO va vers le FBE (et sort s'il peut) ; 9.25 s'applique normalement à l'Infantry ENEMY"],
     source: 'Missions p.11'},
-  12: {id: 12, name: 'Besieged', partisan: true,
+  12: {id: 12, name: 'Besieged', tableAction: 'A2b', partisan: true,
     attitude: 'Advance', attitudeNote: 'imprimé « Advance {A2b} »',
     tables: {
       enemySAN:   {die: 'DR', rows: [['le4', 4], ['5-8', 3], ['ge9', 2]]},
@@ -569,7 +587,7 @@ const SASL_MISSIONS = {
       enemyRE:    {die: 'dr', rows: [['le3', '5/6'], ['4-5', '4/5'], ['6', '3/4']]},
       friendlyRE: {die: 'dr', rows: [['le2', '5/6'], ['3-4', '4/5'], ['ge5', '3/4']]}},
     mapboards: {tablesParBoard: [{boardDr: [['1-2', '7'], ['3-4', '8'], ['5-6', '40']], boardDrConvention: true}, {table: 'A8e', drmA9: -1}],
-      initialCount: 2, activationDuringPlay: false,
+      initialCount: 2, roadNetwork: true, activationDuringPlay: false,
       configurations: ['A'], plans: {A: [{ouest: 0, nord: 0}, {ouest: 1, nord: 0}]}, nordEcran: {A: 'gauche'},
       exc: "board ouest : board de rivière (7, 8 ou 40) tiré par un dr, puis rangée du pont (MSR 2) ; board est : A8e, DRM −1 au DR de A9 ; un Road Network du FBE à l'EBE passant par le pont",
       pontMission: {table: [['le3', {'07': 'Q', '08': 'Q', '40': 'Q'}], ['4-5', {'07': 'AA', '08': 'Y', '40': 'I'}], ['6', {'07': 'I', '08': 'Q', '40': 'Q'}]], type: 'Two-lane stone'}},
@@ -623,13 +641,13 @@ const SASL_MISSIONS = {
       enemyAC:    {die: 'dr', rows: [['le2', 2], ['ge3', 3]]},
       enemyRE:    {die: 'dr', rows: [['le3', '4/5'], ['ge4', '3/4']]},
       friendlyRE: {die: 'dr', rows: [['1', '5/6'], ['2-4', '4/5'], ['ge5', '3/4']]}},
-    mapboards: {table: 'A8c', initialCount: 3, activationDuringPlay: false, drmA9: -1, roadNetwork: true, pontReseauEst: true,
+    mapboards: {table: 'A8c', initialCount: 3, activationDuringPlay: false, drmA9: -1, roadNetwork: true, toursReseau: true, pontReseauEst: true,
       configurations: ['A'], plans: {A: [{ouest: 0, nord: 0}, {ouest: 1, nord: 0}, {ouest: 2, nord: 0}]}, nordEcran: {A: 'gauche'},
       exc: "chaque board posé pour qu'un Road Network (13.231) aille du FBE à l'EBE ; DRM −1 à chaque DR de A9 ; un des deux boards les plus proches de l'EBE doit avoir un pont du Road Network, sinon relancer en commençant par le board le plus proche de l'EBE"},
     vpo: null,
     suspects: {method: 'reseau', gris: true,
-      note41: "si le pont du Road Network est sur une route surtout est-ouest hors Road Network, les S? de route vont du côté de l'EBE ou hors Road Network : à vérifier à la main",
-      texte: "S? noirs : un dans chaque Location de Concealment Terrain adjacente au Road Network ; un dans chaque hex de route à l'ouest du pont du Road Network (ou, si le pont est sur une route surtout est-ouest hors Road Network, du côté de l'EBE ou hors Road Network) ; sur les trois boards selon 4.1e. "
+      note41: "si un pont est sur une route surtout est-ouest hors Road Network, les S? de route vont d'un seul côté, le côté EBE de la partie hors Road Network (errata : « of », pas « or ») : à vérifier à la main",
+      texte: "S? noirs : un dans chaque Location de Concealment Terrain adjacente au Road Network ; un dans chaque hex de route à l'ouest du pont du Road Network (ou, si le pont est sur une route surtout est-ouest hors Road Network, du côté EBE de la partie hors Road Network) ; sur les trois boards selon 4.1e. "
       + "S? gris : un dans un hex sur deux du Road Network, de 6 hexes du FBE à 6 hexes de l'EBE."},
     sequence: {suspectsFirst: true, friendly: 'offboard, entrée par le FBE à partir du tour 1', entree: 'FBE', tourEntree: 1, firstMover: 'FRIENDLY'},
     end: {texte: "Nombre minimum de tours = longueur du plus court Road Network (hexes et demi-hexes de route) ÷ 5 (FRU) ; à la fin de chaque Player Turn à partir de ce tour, dr ≤ 3 : la mission finit."},
@@ -811,9 +829,10 @@ const SASL_MISSIONS = {
 // Terrain Chart du Chapter B (js/donnees/terrain-chart-b.js) — décision de
 // Pierre, 20/12/2026. Ligne du chart de mouvement de VASLweb (_LIGNE_TEC,
 // js/mf.js : terrain VASL → ligne) → nom de la ligne rouge du chart B.
-// Sur la carte, seul compte le terrain du centre de l'hex (données LOS de
-// VASL). Les terrains rouges qui sont des pions (Pillbox, Rail Cars,
-// Wrecked Rail Cars, PFZ Vineyard) ne sont pas dans les données des boards.
+// Sur la carte compte le terrain du centre de l'hex, ou celui qui couvre au
+// moins la moitié de l'hex (données LOS de VASL ; convention du 21/12/2026).
+// Les terrains rouges qui sont des pions (Pillbox, Rail Cars, Wrecked Rail
+// Cars, PFZ Vineyard) ne sont pas dans les données des boards.
 // Mudflats (VASL) va sur la ligne « Marsh [Mudflat] », mais seul « Marsh »
 // est en rouge : exclu. Grain : seulement en saison (saison ci-dessous).
 const SASL_CONCEALMENT = {
@@ -835,6 +854,9 @@ const SASL_CONCEALMENT = {
     'ETO:Debris': 'Debris'
   },
   exclusVASL: ['Mudflats'],
+  // Terrains VASL hors de la table de mouvement : Lumberyard, bâtiment de
+  // bois (B23.211 ; boards 49 et 51).
+  vasl: {Lumberyard: 'Wooden Building'},
   // Concealment Terrain seulement en saison (Pierre, 20/12/2026) : la
   // lettre du terrain de saison du mois (B25.5, Scenario Aid Card :
   // ASL_TABLES.B25_5.saison, « G » = Grain, de juin à septembre).
