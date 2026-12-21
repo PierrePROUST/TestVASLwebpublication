@@ -80,8 +80,10 @@ ENEMY Allied Minor polonais, en 9/39 ou 10/39. Le joueur choisit la posture
    - **Achat de 130 BPV (S15.1)**, par défaut : une grille des MMC
      allemandes avec leur BPV (National Capabilities Chart), le total en
      direct et les limites H1.11 / H1.212. À la génération, on calcule
-     les Équivalent squads (H1.74) et les SW (H1.83) ; les leaders (H1.8)
-     restent à saisir.
+     les Équivalent squads (H1.74), les SW (H1.83), les leaders
+     (H1.8 : Équivalent squads ÷ LG 4, reste → un 7-0 ; qualité H1.81 ;
+     un Leader Exchange DR H1.82) et le US# (A1.6 : squad 3, HS 2,
+     leader 1).
    - **Compagnie de S18.5** (en 9/39 : German Infantry Company), dont les
      leaders sont tirés sur 17.81/18.3.
    « Poser les boards… » ajoute une bande hors carte le long du FBE.
@@ -192,7 +194,7 @@ ENEMY Allied Minor polonais, en 9/39 ou 10/39. Le joueur choisit la posture
    taille de la réserve = US# de l'OB FRIENDLY de départ × facteur de la
    mission (9, 12, 13 : × 1 ; 10 : × 1½ FRD ; 11 : × ½ FRU). Compagnie
    S18.5 : son US# à plein effectif (55 en 9/39) ; achat S15.1 : le US#
-   est à saisir dans le panneau (A1.6 non transcrit). En jeu, au début de
+   calculé par A1.6 (il peut encore être corrigé dans le panneau). En jeu, au début de
    chaque RPh ENEMY, le bouton **Entrée des S? (RPh ENEMY)** du cadre
    « Réserve de S? hors carte » :
    - tire le nombre de S? (DR + drm de la mission : 9, + 3 au tour 1 ;

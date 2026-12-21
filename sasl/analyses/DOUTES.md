@@ -130,7 +130,10 @@ Pierre a choisi la **compagnie S18.5** (`sasl/donnees/sasl-ob.js`) comme OB FRIE
    - L'achat est écrit en tête du journal (`ob=achat:…`) : le rejeu refait le même OB. Aucun dé n'est lancé pour l'achat.
 
 ## Étape 4 : achat S15.1 — à trancher
-1. **Leaders (H1.8)** : il me manque le **LG allemand** (A25, National Capabilities Chart), et la règle de **qualité** des leaders. Je ne sais pas si c'est un DR sur la table 1.82 (« Leader Exchange ») ou autre chose. Pour l'instant, le nombre d'Équivalent squads est affiché et les leaders sont « à saisir ».
+1. **Leaders (H1.8-.82)** — réglé par le Chapter H de l'eASLRB : LG allemand 4 (exemple de H1.8) ; Équivalent squads ÷ 4 leaders, un reste → un 7-0. Ce qui reste à trancher :
+   - **Répartition (H1.81)** : la règle laisse le choix au joueur, tant que chaque qualité est moins nombreuse que la précédente. Le moteur prend le plus de qualités possible et met le surplus sur les qualités basses (c'est ce que donne l'exemple de H1.81 : 10 → 4 × 8-0, 3 × 8-1, 2 × 9-1, 1 × 9-2). Puis un 8-0 est échangé contre la qualité suivante absente. Avec 1 seul leader, cela donne un 8-1 et plus aucun 8-0.
+   - **Leader Exchange DR (H1.82)** : la règle dit « may ». Le moteur le lance toujours. Sur un 12, s'il n'y a pas de 8-0, c'est le leader le plus faible qui devient un 6+1 (la règle laisse ce choix au joueur).
+   - **US# (A1.6)** : squad 3, HS 2, leader 1 ; les SW n'en ont pas. Il est calculé, et il peut encore être corrigé dans le panneau.
 2. **Disponibilité à la date** : la table des BPV n'a pas de dates. Le panneau propose donc tous les squads allemands de la table (8-3-8, 4-6-8, 5-4-8, 4-6-7, 5-3-7, 4-4-7, 4-3-6), même en 9/39. Lesquels sont permis en 1939 ?
 3. **Assault Engineer** (8-3-8 AE, BPV 17, × 2 en H1.22) : non proposé, puisque S15.1 parle de MMC d'infanterie. À confirmer.
 4. **Crews (H1.212)** : non proposées (elles ne servent qu'à servir des SW).
@@ -264,7 +267,7 @@ A10a et A10b sont transcrites depuis la page 8 des tables. Les Locations sont lu
 
 ## Missions 9 à 13 : réserve hors carte de S? (4.2) — faite le 21/12/2026
 
-1. **US# de l'OB** : compagnie S18.5, le US# à plein effectif du tableau (`us`, 55 pour la compagnie allemande de 1939). Le US# par type d'unité (A1.6) n'est pas transcrit : pour un achat S15.1, le joueur le saisit dans le panneau. Les unités des MSR (Guns, OBA) et les renforts ne sont jamais dans l'OB de départ généré : les exclusions des Missions 10, 11 et 12 n'ont rien à retirer.
+1. **US# de l'OB** : compagnie S18.5, le US# à plein effectif du tableau (`us`, 55 pour la compagnie allemande de 1939). Achat S15.1 : US# par A1.6 (squad 3, HS 2, SMC 1 ; leaders de H1.8-.82), corrigeable dans le panneau. Ces valeurs confirment les totaux de S18.5 (55, 42, 50). Les unités des MSR (Guns, OBA) et les renforts ne sont jamais dans l'OB de départ généré : les exclusions des Missions 10, 11 et 12 n'ont rien à retirer.
 2. **Arrondis** : Mission 10, 1½ × US# arrondi au-dessous (FRD) ; Mission 11, ½ × US# arrondi au-dessus (FRU), comme imprimé.
 3. **Nombre qui entre** : le DR final (avec le drm de la mission), au plus ce qui reste en réserve. Un DR plus grand que la réserve fait entrer toute la réserve.
 4. **4.21** : le Letter Chit donne la rangée du board qui longe le bord d'entrée ; le S? est posé juste hors carte, face à l'hex du bord de cette rangée (rangée 1, ou 0 pour une colonne impaire, ou 10). Le chit est remis dans la tasse avant le suivant : deux S? peuvent entrer face au même hex. Ni l'Overstacking (3.11) ni les Locations interdites (3.323) ne sont vérifiés : au joueur de tirer un autre chit.
@@ -274,3 +277,5 @@ A10a et A10b sont transcrites depuis la page 8 des tables. Les Locations sont lu
 8. **Tour** : le joueur donne le numéro du tour (le suivant par défaut) ; la règle « au moins un S? en réserve » est appliquée. Mission 18 (réserve à partir du tour 3) et Missions 19 et 21 (deux bords, Watercraft) ne sont pas faites ici.
 9. Le **générateur passe à la version 12**.
 
+## Leaders de l'achat et US# (générateur 13)
+Voir « Étape 4 : achat S15.1 », point 1. Le **générateur passe à la version 13** : un journal d'achat de la version 12 n'a pas le Leader Exchange DR et se rejoue avec l'avis « version antérieure ».

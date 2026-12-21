@@ -389,7 +389,7 @@ essai('OB → pions VASL (ob-reference.js : buildFile de VASL)', () => {
   assert.deepStrictEqual(p['leader 9-2'], [1, '2431', 'geL92']);
   assert.deepStrictEqual(piles.filter(x => x.sw).map(x => x.libelle), ['HMG', 'MMG', 'LMG', '50mm MTR', 'ATR']);
 });
-essai('Journal : générateur 12 (réserve de S? des Missions 9 à 13)', () => assert.strictEqual(S.GENERATEUR, 12));
+essai('Journal : générateur 13 (leaders de l\'achat, H1.8-.82)', () => assert.strictEqual(S.GENERATEUR, 13));
 
 // ── S15.1 : achat de 130 BPV (Chapter H).
 essai('Achat : BPV (National Capabilities Chart) et limites H1.11 / H1.212', () => {
@@ -407,23 +407,46 @@ essai('Équivalent squads (H1.74) : élite × 4/3 FRD, conscrit × 2/3 FRU, HS n
   assert.strictEqual(eq([{unite: '4-6-7', n: 5}, {unite: '2-4-7', n: 1}]), 5);
 });
 const ACHAT = [{unite: '4-6-7', n: 10}, {unite: '4-6-8', n: 1}, {unite: '2-4-7', n: 1}];
-essai('Achat 9/39 : 117 BPV, 11 Équivalent squads, SW H1.83 (1939-42), leaders à saisir', () => {
-  const g = gen({posture: 'offense', ob: {mode: 'achat', achat: ACHAT}}, B40_49 + ' 5 6 6' + MET + SQ + VENT, null);
+// Leader Exchange DR (H1.82) : 10 → sans effet.
+const XCH = ' 5+5';
+essai('Achat 9/39 : 117 BPV, 11 Équivalent squads, SW H1.83 (1939-42), leaders H1.8-.82, US# A1.6', () => {
+  const g = gen({posture: 'offense', ob: {mode: 'achat', achat: ACHAT}}, B40_49 + ' 5 6 6' + MET + XCH + SQ + VENT, null);
   const ob = g.resume.ob;
   assert.deepStrictEqual([ob.mode, ob.depense, ob.equivalent], ['achat', 117, 11]);
   assert.deepStrictEqual(ob.unites.map(u => `${u.n}×${u.unite}`),
     ['10×4-6-7', '1×4-6-8', '1×2-4-7', '1×LMG', '1×MMG', '1×ATR', '1×50mm MTR']);
-  assert.deepStrictEqual(ob.leaders, []);
-  assert.ok(g.resume.aSaisir.some(x => /H1\.8/.test(x)));
-  assert.ok(!g.journal.some(e => /^Leader/.test(e.etape)));          // aucun dé
+  // 11 ÷ LG 4 = 2, reste → un 7-0 ; 2 × 8-0, puis un 8-0 contre un 8-1 (H1.81).
+  assert.deepStrictEqual(ob.leaders, ['8-1', '8-0', '7-0']);
+  assert.strictEqual(ob.us, 10 * 3 + 3 + 2 + 3);
+  assert.ok(!g.resume.aSaisir.some(x => /H1\.8/.test(x)));
+  assert.deepStrictEqual(g.journal.filter(e => e.etape === 'Leader Exchange').map(e => [e.final, e.effet]), [[10, 'sans effet']]);
   const {manque} = S.piecesOB(ob);
   assert.deepStrictEqual(manque, []);
+});
+essai('H1.81 : répartition des leaders (exemple de H1.81 : 10 leaders)', () => {
+  const E = ['8-0', '8-1', '9-1', '9-2', '10-2', '10-3'], c = n => {
+    const m = {}; for(const q of S.repartitionLeaders(n, E).leaders) m[q] = (m[q] || 0) + 1; return m; };
+  assert.deepStrictEqual(c(10), {'8-0': 3, '8-1': 3, '9-1': 2, '9-2': 1, '10-2': 1});
+  assert.deepStrictEqual(c(0), {});
+  assert.deepStrictEqual(c(2), {'8-0': 1, '8-1': 1});          // 8-0 × 2 → un 8-0 contre un 8-1
+  assert.deepStrictEqual(c(3), {'8-0': 1, '8-1': 1, '9-1': 1});
+  assert.deepStrictEqual(c(15), {'8-0': 5, '8-1': 4, '9-1': 3, '9-2': 2, '10-2': 1});  // 10-2 déjà là : pas d'échange
+  assert.ok(S.repartitionLeaders(21, E).leaders.includes('7-0'));                     // jamais de 10-3 (1.81)
+});
+essai('H1.82 : Leader Exchange DR 2 → 10-3 ; DR 12 → un 8-0 devient un 6+1', () => {
+  const des = x => B40_49 + ' 5 6 6' + MET + x + SQ + VENT;
+  const a = gen({posture: 'offense', ob: {mode: 'achat', achat: [{unite: '4-6-7', n: 12}]}}, des(' 1+1'), null);
+  // 12 ÷ 4 = 3 : 8-0, 8-1, 9-1 ; DR 2 → le 9-1 devient un 10-3.
+  assert.deepStrictEqual(a.resume.ob.leaders, ['10-3', '8-1', '8-0']);
+  const b = gen({posture: 'offense', ob: {mode: 'achat', achat: [{unite: '4-6-7', n: 12}]}}, des(' 6+6'), null);
+  assert.deepStrictEqual(b.resume.ob.leaders, ['9-1', '8-1', '6+1']);
+  assert.strictEqual(b.resume.ob.us, 36 + 3);
 });
 essai('Achat : plus de 130 BPV → refusé', () => {
   assert.throws(() => gen({posture: 'offense', ob: {mode: 'achat', achat: [{unite: '8-3-8', n: 9}]}}, B40_49 + ' 5 6 6' + MET, null), /144 BPV dépensés > 130/);
 });
 essai('Achat : l\'en-tête du journal garde l\'achat ; le rejeu refait le même OB', () => {
-  const g = gen({posture: 'offense', ob: {mode: 'achat', achat: ACHAT}}, B40_49 + ' 5 6 6' + MET + SQ + VENT, null);
+  const g = gen({posture: 'offense', ob: {mode: 'achat', achat: ACHAT}}, B40_49 + ' 5 6 6' + MET + XCH + SQ + VENT, null);
   const t = S.versTexte(g);
   assert.match(t.split('\n')[0], / ; ob=achat:4-6-7\*10,4-6-8\*1,2-4-7\*1$/);
   const j = S.lireJournal(t);
@@ -1000,7 +1023,7 @@ essai('Mission 15 : sans pont du Road Network près de l\'EBE, relance du board 
   assert.ok(!p[p.length - 1].relance);
 });
 // ── Missions 9 à 13 : réserve hors carte de S? (4.2).
-essai('Missions 9-13 : taille de la réserve (US# de la compagnie S18.5 × facteur), US# à saisir pour un achat', () => {
+essai('Missions 9-13 : taille de la réserve (US# de la compagnie S18.5 ou de l\'achat × facteur), US# saisi à la main', () => {
   const attendu = {9: 55, 10: 82, 11: 28, 12: 55, 13: 55};  // US# 55 ; 10 : × 1,5 FRD ; 11 : × ½ FRU
   for(const [m, t] of Object.entries(attendu)){
     const g = gen({posture: 'offense', missionImposee: +m, ob: {mode: 'compagnie'}}, '', suiteGraine(+m));
@@ -1009,8 +1032,9 @@ essai('Missions 9-13 : taille de la réserve (US# de la compagnie S18.5 × facte
     assert.ok(!g.resume.aSaisir.some(x => /non automatisé/.test(x)), `Mission ${m}`);
   }
   const a = gen({posture: 'offense', missionImposee: 10, ob: {mode: 'achat', achat: [{unite: '4-6-7', n: 10}]}}, '', suiteGraine(3));
-  assert.strictEqual(a.resume.reserveS.total, null);
-  assert.ok(a.resume.aSaisir.some(x => /réserve hors carte = US# total/.test(x)));
+  // 10 × 4-6-7 : 10 ÷ 4 = 2 leaders + un 7-0 ; US# 30 + 3 = 33 ; × 1,5 FRD = 49.
+  assert.deepStrictEqual([a.resume.ob.us, a.resume.reserveS.total], [33, 49]);
+  assert.ok(!a.resume.aSaisir.some(x => /réserve hors carte = US# total/.test(x)));
   S.saisirUSReserve(a, 25);
   assert.deepStrictEqual([a.resume.reserveS.total, a.resume.reserveS.restant], [37, 37]);  // 25 × 1,5 FRD
   assert.ok(!a.resume.aSaisir.some(x => /réserve hors carte = US# total/.test(x)));

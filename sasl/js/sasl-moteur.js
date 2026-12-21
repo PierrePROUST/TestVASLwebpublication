@@ -468,7 +468,7 @@ const _PREMIERE_LIGNE = {German: ['4-6-7']};
 // quand le joueur a fait un achat) ou {mode: 'compagnie'} (S18.5). Sans
 // p.ob : la compagnie, comme les journaux de la version 4.
 function obFriendly(p, des, J, R){
-  if(p.ob && p.ob.mode === 'achat') return achatOB(p, J, R);
+  if(p.ob && p.ob.mode === 'achat') return achatOB(p, des, J, R);
   const nat = p.friendly, d = mois(p.date);
   const c = (_OB.compagnies[nat] || []).find(x => d >= _moisISO(x.de) && d <= _moisISO(x.a));
   if(!c){
@@ -509,7 +509,7 @@ function obFriendly(p, des, J, R){
 // ── S15.1 : achat de 130 BPV de MMC d'infanterie (Chapter H, DYO).
 // Coût (H1.211) : BPV × nombre, sans option (ni AE, Sapper, Commando, MOL).
 // Équivalent squads (H1.74), SW (H1.83, FRD : exemple de H1.83), nombre
-// de leaders (H1.8). LG (A25) et qualité des leaders : non transcrits.
+// de leaders (H1.8-.82) et US# (A1.6).
 function coutAchat(nat, achat){
   const D = _DYO[nat];
   if(!D) throw new Error(`pas de BPV d'infanterie pour ${nat}`);
@@ -542,7 +542,7 @@ function equivalentSquads(lignes){
   }
   return eq;
 }
-function achatOB(p, J, R){
+function achatOB(p, des, J, R){
   const nat = p.friendly, max = _OB.achatHorsCampagne.bpv;
   const c = coutAchat(nat, p.ob.achat);
   if(!c.lignes.length){
@@ -577,10 +577,74 @@ function achatOB(p, J, R){
       resultat: sw.length ? sw.map(x => `${x.n} × ${x.unite} (1 pour ${x.k})`).join(', ') : 'aucune',
       effet: `${eq} Équivalent squads, FRD ; FT/DC selon les Assault Engineers (aucun)`});
   }
-  // H1.8 : nombre de leaders ; LG (A25) et qualité non transcrits.
-  J.ajouter({etape: 'OB FRIENDLY leaders', regle: 'H1.8', table: '—', resultat: `${eq} Équivalent squads ÷ LG`,
-    effet: 'à saisir : LG (A25) et qualité des leaders non transcrits'});
-  R.aSaisir.push(`OB FRIENDLY : leaders (H1.8 : ${eq} Équivalent squads ÷ LG de A25, reste → un 7-0) — LG et qualité à saisir`);
+  leadersAchat(nat, eq, des, J, R);
+  // A1.6 : US# = silhouettes (squad 3, HS 2, SMC 1) ; les SW n'en ont pas.
+  const parts = c.lignes.map(l => ({n: l.n, us: l.hs ? 2 : 3, unite: l.unite}));
+  const nl = R.ob.leaders.length;
+  R.ob.us = parts.reduce((t, x) => t + x.n * x.us, 0) + nl;
+  J.ajouter({etape: 'OB FRIENDLY US#', regle: 'A1.6', table: 'squad 3, HS 2, SMC 1',
+    resultat: String(R.ob.us), effet: parts.map(x => `${x.n} × ${x.unite} × ${x.us}`).concat(nl ? [`${nl} leader(s) × 1`] : []).join(' + ')});
+}
+// H1.8 : Équivalent squads ÷ LG → leaders, un reste fractionnaire → un 7-0.
+// H1.81 : répartition en escalier sur l'échelle (8-0 > 8-1 > 9-1 ...) ; le
+// plus grand nombre de qualités possible, le surplus aux qualités basses
+// (ainsi l'exemple de H1.81 : 10 → 4 × 8-0, 3 × 8-1, 2 × 9-1, 1 × 9-2) ;
+// puis un 8-0 contre la qualité suivante absente, sauf si l'OB a déjà le
+// 10-2. Le 10-3 ne vient que de 1.82 : la marche du 10-3 donne des 7-0.
+function repartitionLeaders(n, echelle){
+  let k = 0;
+  while(k < echelle.length && (k + 1) * (k + 2) / 2 <= n) k++;
+  const c = echelle.slice(0, k).map((_, i) => k - i);
+  let r = n - k * (k + 1) / 2;
+  for(let i = 0; r > 0; i = (i + 1) % k, r--) c[i]++;
+  let troc = null;
+  if(k && k < echelle.length - 1){
+    c[0]--;
+    c.push(1);
+    troc = echelle[k];
+  }
+  const out = [];
+  echelle.forEach((q, i) => { for(let j = 0; j < (c[i] || 0); j++) out.push(q === '10-3' ? '7-0' : q); });
+  return {leaders: out, troc, marches: k};
+}
+function leadersAchat(nat, eq, des, J, R){
+  const D = _DYO[nat], Rg = _DYO.regles;
+  if(!D.lg){
+    J.ajouter({etape: 'OB FRIENDLY leaders', regle: 'H1.8', table: '—', resultat: `${eq} Équivalent squads ÷ LG`, effet: 'à saisir : LG non transcrit'});
+    R.aSaisir.push(`OB FRIENDLY : leaders (H1.8 : ${eq} Équivalent squads ÷ LG de A25, reste → un 7-0) — LG à saisir`);
+    return;
+  }
+  const n = Math.floor(eq / D.lg), reste = eq % D.lg !== 0;
+  const rep = repartitionLeaders(n, Rg.echelle);
+  const L = rep.leaders.slice();
+  if(reste) L.push('7-0');
+  J.ajouter({etape: 'OB FRIENDLY leaders', regle: 'H1.8', table: `LG ${D.lg} (A25 National Capabilities Chart)`,
+    resultat: `${eq} ÷ ${D.lg} = ${n}${reste ? ' + un 7-0 (reste)' : ''}`, effet: `${L.length} leader(s)`});
+  const rang = q => Rg.qualite.indexOf(q);
+  const meilleur = () => L.filter(q => rang(q) >= 0).sort((a, b) => rang(b) - rang(a))[0];
+  const compte = a => Object.entries(a.reduce((m, q) => (m[q] = (m[q] || 0) + 1, m), {})).map(([q, k]) => `${k} × ${q}`).join(', ');
+  J.ajouter({etape: 'OB FRIENDLY qualité des leaders', regle: 'H1.81', table: Rg.echelle.slice(0, -1).join(' > ') + ' (en nombre)',
+    resultat: L.length ? compte(L) : 'aucun', effet: rep.troc ? `un 8-0 échangé contre un ${rep.troc} (qualité suivante absente)`
+      : rep.marches >= Rg.echelle.length - 1 ? 'déjà un 10-2 : pas d\'échange' : ''});
+  if(L.length){
+    // H1.82 : un DR pour le meilleur leader ; 12 : un 8-0 (sinon le plus
+    // faible, choix du joueur fixé ici) devient un 6+1.
+    const j = _jet(des, 'DR', 'Other', 0), v = ligne(Rg.echange.map(([d, q]) => [String(d), q]), j.final);
+    const avant = meilleur();
+    let effet = 'sans effet';
+    if(v.valeur === '6+1'){
+      const i = L.includes('8-0') ? L.lastIndexOf('8-0') : L.map(rang).indexOf(Math.min(...L.map(rang)));
+      effet = `un ${L[i]} échangé contre un 6+1`;
+      L[i] = '6+1';
+    } else if(v.valeur && rang(v.valeur) > rang(avant)){
+      L[L.indexOf(avant)] = v.valeur;
+      effet = `le ${avant} échangé contre un ${v.valeur}`;
+    }
+    J.ajouter({etape: 'Leader Exchange', regle: 'H1.82', table: 'Leader Exchange Table', de: 'DR', cat: 'Other', bruts: j.bruts, drm: 0,
+      final: j.final, resultat: v.valeur || '—', effet});
+  }
+  L.sort((a, b) => rang(b) - rang(a));
+  R.ob.leaders = L;
 }
 
 // ── S? : placement S4.1. 4.1e (Mission 2) : par board, dr sur A6d →
@@ -1970,7 +2034,7 @@ const _cellules = e => [e.n, e.etape, e.regle, e.table, e.de, e.cat, e.bruts.joi
 // Version du générateur : à augmenter quand les jets changent (tables,
 // ordre, étapes). 1 : A7 et paramètres ; 2 : + configuration, boards et
 // alignement (étape 2). Un journal sans « generateur= » est de la version 1.
-const GENERATEUR = 12;  // 3 : ponts et cours d'eau (13.4-13.6) ; 4 : OB FRIENDLY ; 5 : S? 4.1e (A6d, chits, A6f) ; 6 : S? posés, total ≥ 15 ou tout refaire ; 7 : météo, EC, vent ; 8 : les 21 missions ; 9 : VPO (S14, A10a) et S? 4.1a-d ; 10 : S? des Missions 17 et 18 ; 11 : Road Network (13.231), S? des Missions 5 et 15 ; 12 : réserve de S? des Missions 9 à 13 (4.2)
+const GENERATEUR = 13;  // 3 : ponts et cours d'eau (13.4-13.6) ; 4 : OB FRIENDLY ; 5 : S? 4.1e (A6d, chits, A6f) ; 6 : S? posés, total ≥ 15 ou tout refaire ; 7 : météo, EC, vent ; 8 : les 21 missions ; 9 : VPO (S14, A10a) et S? 4.1a-d ; 10 : S? des Missions 17 et 18 ; 11 : Road Network (13.231), S? des Missions 5 et 15 ; 12 : réserve de S? des Missions 9 à 13 (4.2) ; 13 : leaders de l'achat (H1.8-.82, Leader Exchange DR) et US# (A1.6)
 const _entete = p => `# SASL v1 ; generateur=${GENERATEUR} ; friendly=${p.friendly} ; enemy=${p.enemy} ; date=${p.date} ; posture=${p.postureDemandee || p.posture}`
   + (p.missionImposee ? ` ; mission=${p.missionImposee}` : '')
   + (p.choixA8 && p.choixA8.length ? ` ; choixA8=${p.choixA8.join(',')}` : '')
@@ -2086,7 +2150,7 @@ function comparer(a, b){
 
 // Pour les essais : S14 et S4.1a-d sur un résumé fait à la main.
 const _essais = {_bordEntree, tirerVPO, tirerSuspects, _geo, _reseauRoutier, tirerBoards, tirerEau};
-return {_essais, entreeS, saisirUSReserve, actionsEnJeu, borne, ligne, mois, elr, dansPeriode, piecesOB, coutAchat, equivalentSquads, LETTRES, choisirMission, genererMission, placementsRoster, ficheInfo, nomBoardVASL, boardsPourBoardSwapper, versTexte, versCSV, lireJournal,
+return {_essais, repartitionLeaders, entreeS, saisirUSReserve, actionsEnJeu, borne, ligne, mois, elr, dansPeriode, piecesOB, coutAchat, equivalentSquads, LETTRES, choisirMission, genererMission, placementsRoster, ficheInfo, nomBoardVASL, boardsPourBoardSwapper, versTexte, versCSV, lireJournal,
         lireDesImposes, desImposes, comparer, GENERATEUR, ecranDe, COLONNES, POSTURES, DATES_V1};
 })();
 if(typeof module === 'object' && module.exports) module.exports = saslMoteur;

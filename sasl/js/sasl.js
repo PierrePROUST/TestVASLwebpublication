@@ -611,7 +611,8 @@ function _saslAfficher(w){
         return `<b>${_esc(E.board)}</b> — ` + (t.length ? t.join(' ; ') : 'ni cours d\'eau ni pont');
       }).join('<br>')],
       ['OB FRIENDLY', !r.ob ? v(undefined) : `${_esc(r.ob.nom)} <i>(${_esc(r.ob.source)}`
-        + (r.ob.mode === 'achat' ? `) : ${r.ob.depense} BPV, ${r.ob.equivalent} Équivalent squads</i><br>leaders <i>à saisir (H1.8)</i>`
+        + (r.ob.mode === 'achat' ? `) : ${r.ob.depense} BPV, ${r.ob.equivalent} Équivalent squads, US# ${r.ob.us === null || r.ob.us === undefined ? '?' : r.ob.us}</i><br>leaders `
+              + (r.ob.leaders.length ? r.ob.leaders.map(_esc).join(', ') + ' <i>(H1.8-.82)</i>' : '<i>aucun (H1.8)</i>')
                                  : `, au lieu de l'achat S15.1)</i><br>leaders ${r.ob.leaders.map(_esc).join(', ')}`)
         + '<br>' + r.ob.unites.map(u => `${u.n} × ${_esc(u.unite)}`).join(', ')],
       ['Météo et EC', !r.meteo ? v(undefined) : _esc(r.meteo.meteo + (r.meteo.brume ? ` (${r.meteo.brume})` : ''))
