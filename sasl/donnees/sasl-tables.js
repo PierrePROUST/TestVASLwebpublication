@@ -238,6 +238,9 @@ const SASL_PONTS_RIVIERE = {
 //     method 'riviere' (Missions 17, 18 : board de rivière, max S?,
 //     rayonA6 du 4.1d du board sans rivière, reserve à saisir),
 //     suspects.boardsA8e (4.1c sur les boards tirés sur A8e seulement) ;
+//     suspects.reserveS (Missions 9-13 : réserve hors carte, 4.2 ; facteur
+//     et arrondi du US#, drm et drmTour1 du DR d'entrée, bord 'EBE' ou
+//     'hasard', autourPont : Letter Chits à N rangées du pont) ;
 //     method 'reseau' (Missions 5, 15 : S? le long du Road Network ;
 //     intersections : rayon A6f par Intersection ; gris : S? noirs et gris) ;
 //   le reste (vpo, suspects.texte, sequence, end.texte, vp, msr) est du
@@ -468,7 +471,7 @@ const SASL_MISSIONS = {
       exc: "dr ≤ 2 : le board le plus à l'ouest (seul) est tiré sur A8b ; DRM −1 à chaque DR de A9"},
     vpo: "Avant la pose, un dr {A6e} pour chacun des deux boards les plus à l'ouest : nombre de VPO sous Contrôle FRIENDLY {A10a} ; valeur à la fin seulement {A10b}.",
     vpoTirage: {table: 'A6e', boards: [1, 2]},
-    suspects: {method: 'reserve', texte: "Réserve hors carte de S? = US# total (A1.6) de toutes les unités FRIENDLY de l'OB de départ. Au début de chaque RPh ENEMY avec au moins un S? en réserve : DR (DR + 3 au tour 1) = nombre de S? qui entrent pendant la MPh ENEMY le long de l'EBE (4.21)."},
+    suspects: {method: 'reserve', reserveS: {facteur: 1, drm: 0, drmTour1: 3, bord: 'EBE'}, texte: "Réserve hors carte de S? = US# total (A1.6) de toutes les unités FRIENDLY de l'OB de départ. Au début de chaque RPh ENEMY avec au moins un S? en réserve : DR (DR + 3 au tour 1) = nombre de S? qui entrent pendant la MPh ENEMY le long de l'EBE (4.21)."},
     sequence: {suspectsFirst: false, friendly: "unités et fortifications FRIENDLY posées sur les deux boards les plus à l'ouest ; autant d'unités que voulu hors carte (MSR 2-4)", entree: 'sur carte', firstMover: 'ENEMY'},
     end: {texte: 'Fin du Game Turn 7, puis de chaque Game Turn suivant : dr ≤ 1, la mission finit ; drm −1 par Game Turn complet après le 7.'},
     vp: ['FRIENDLY : 3 VP par Game Turn fini après le 7', 'Chaque camp : VP {A10b} pour le Contrôle des VPO',
@@ -492,7 +495,7 @@ const SASL_MISSIONS = {
       configurations: ['A'], plans: {A: [{ouest: 0, nord: 0}, {ouest: 1, nord: 0}]}, nordEcran: {A: 'gauche'},
       exc: "DRM −2 au DR {A8e} du board le plus à l'ouest ; DRM −1 à chaque DR de A9"},
     vpo: null,
-    suspects: {method: 'reserve', texte: "Réserve hors carte de S? = 1½ (FRD) × US# total (A1.6) des unités FRIENDLY de l'OB de départ (sans les unités des MSR 3/4). Au début de chaque RPh ENEMY avec au moins un S? en réserve : DR + 4 = nombre de S? qui entrent pendant la MPh ENEMY le long de l'EBE (4.21)."},
+    suspects: {method: 'reserve', reserveS: {facteur: 1.5, arrondi: 'FRD', drm: 4, bord: 'EBE'}, texte: "Réserve hors carte de S? = 1½ (FRD) × US# total (A1.6) des unités FRIENDLY de l'OB de départ (sans les unités des MSR 3/4). Au début de chaque RPh ENEMY avec au moins un S? en réserve : DR + 4 = nombre de S? qui entrent pendant la MPh ENEMY le long de l'EBE (4.21)."},
     sequence: {suspectsFirst: false, friendly: "unités et fortifications FRIENDLY posées d'abord sur le board le plus à l'ouest (EXC : 3 MMC ou moins, avec SMC/SW de la même Location, en HIP sur l'un ou l'autre board) ; MSR 2-4", entree: 'sur carte', firstMover: 'ENEMY'},
     end: {texte: "Au début du Player Turn FRIENDLY 6 puis de chacun des suivants : dr de renfort ; dr final ≤ 1, les renforts FRIENDLY (MSR 7) arrivent à la MPh qui suit ; drm −1 par Game Turn complet après le 5. La partie dure encore quatre Game Turns complets (EXC : victoires automatiques)."},
     vp: ["SPECIAL AUTOMATIC VICTORIES : l'ENEMY gagne aussitôt s'il atteint 25 VP ou plus (Exit et Casualty VP ; A26.2-.3) ; le FRIENDLY gagne à la fin si aucune unité ENEMY n'est sortie par le FBE. Sinon, barème ci-dessous et conditions standard (12.6)",
@@ -517,7 +520,7 @@ const SASL_MISSIONS = {
       configurations: ['A'], plans: {A: [{ouest: 0, nord: 0}, {ouest: 1, nord: 0}, {ouest: 2, nord: 0}]}, nordEcran: {A: 'gauche'},
       exc: 'le joueur choisit A8c, A8d ou A8e pour chaque board ; DRM −1 à chaque DR de A9'},
     vpo: null,
-    suspects: {method: 'reserve', texte: "Réserve hors carte de S? = ½ (FRU) du US# total (A1.6) des unités FRIENDLY de l'OB de départ (sans les renforts RE). Au début de chaque RPh ENEMY avec au moins un S? en réserve : DR = nombre de S? qui entrent pendant la MPh ENEMY le long de l'EBE (4.21). Voir MSR 7."},
+    suspects: {method: 'reserve', reserveS: {facteur: 0.5, arrondi: 'FRU', drm: 0, bord: 'EBE'}, texte: "Réserve hors carte de S? = ½ (FRU) du US# total (A1.6) des unités FRIENDLY de l'OB de départ (sans les renforts RE). Au début de chaque RPh ENEMY avec au moins un S? en réserve : DR = nombre de S? qui entrent pendant la MPh ENEMY le long de l'EBE (4.21). Voir MSR 7."},
     sequence: {suspectsFirst: false, friendly: "unités FRIENDLY posées d'abord sur les deux boards les plus à l'ouest ; autant d'unités que voulu hors carte (MSR 2-4)", entree: 'sur carte', firstMover: 'ENEMY'},
     end: {texte: 'Fin du Game Turn 10, puis de chaque Game Turn suivant : dr ≤ 1, la mission finit ; drm −1 par Game Turn fini après le 10.'},
     vp: ['FRIENDLY : 1 VP par Game Turn fini après le 10',
@@ -544,7 +547,7 @@ const SASL_MISSIONS = {
       exc: "board du centre : colonne Village de A9 ; les deux autres : colonne Farmland ; DRM −1 à chaque DR de A9 ; après l'alignement, le joueur peut changer le sens nord-sud d'un board ; le nord du schéma est « ? » (le FBE est fixé en jeu, MSR 6)"},
     vpo: "Avant la pose, dr {A6a} : nombre de VPO sous Contrôle FRIENDLY {A10a} sur le board du centre (seul) ; relancer un VPO qui n'est pas entièrement dans la zone de pose FRIENDLY ; valeur doublée, fixée à la fin.",
     vpoTirage: {table: 'A6a', boards: [2], note: 'Mission 12 : relancer {A10a} un VPO qui n\'est pas entièrement dans la zone de pose FRIENDLY (non vérifié)'},
-    suspects: {method: 'reserve', texte: "Réserve hors carte de S? = US# total (A1.6) des unités FRIENDLY de l'OB de départ (sans les unités des MSR 3 et 4). Au début de chaque RPh ENEMY avec au moins un S? en réserve : DR + 4 = nombre de S? qui entrent pendant la MPh ENEMY par un bord tiré au hasard (MSR 6)."},
+    suspects: {method: 'reserve', reserveS: {facteur: 1, drm: 4, bord: 'hasard'}, texte: "Réserve hors carte de S? = US# total (A1.6) des unités FRIENDLY de l'OB de départ (sans les unités des MSR 3 et 4). Au début de chaque RPh ENEMY avec au moins un S? en réserve : DR + 4 = nombre de S? qui entrent pendant la MPh ENEMY par un bord tiré au hasard (MSR 6)."},
     sequence: {suspectsFirst: false, friendly: "unités et fortifications FRIENDLY d'abord sur le board du centre et dans les hexes des deux autres à 4 hexes ou moins d'un hex entier/demi-hex du centre (EXC : jamais en rangées A-D et DD-GG)", entree: 'sur carte', firstMover: 'ENEMY'},
     end: {texte: 'Fin du Game Turn 8, puis de chaque Game Turn suivant : dr ≤ 1, la mission finit ; drm −1 par Game Turn complet après le 8.'},
     vp: ['FRIENDLY : 3 VP par Game Turn fini après le 8', 'Chaque camp : le double des VP {A10b} pour le Contrôle des VPO', 'ENEMY : Casualty VP gagnés'],
@@ -571,7 +574,7 @@ const SASL_MISSIONS = {
       exc: "board ouest : board de rivière (7, 8 ou 40) tiré par un dr, puis rangée du pont (MSR 2) ; board est : A8e, DRM −1 au DR de A9 ; un Road Network du FBE à l'EBE passant par le pont",
       pontMission: {table: [['le3', {'07': 'Q', '08': 'Q', '40': 'Q'}], ['4-5', {'07': 'AA', '08': 'Y', '40': 'I'}], ['6', {'07': 'I', '08': 'Q', '40': 'Q'}]], type: 'Two-lane stone'}},
     vpo: "La Location de pont la plus à l'ouest est un VPO pour la règle 9.25 ; aucun autre VPO.",
-    suspects: {method: 'reserve', texte: "Réserve hors carte de S? = US# total (A1.6) des unités FRIENDLY de l'OB de départ. Au début de chaque RPh ENEMY avec au moins un S? en réserve : DR + 1 = nombre de S? qui entrent pendant la MPh ENEMY le long de l'EBE (4.21). EXC : seuls les Letter Chits des rangées à six rangées ou moins de celle du pont vont dans la tasse pour toute la mission (pont en Q : K à W)."},
+    suspects: {method: 'reserve', reserveS: {facteur: 1, drm: 1, bord: 'EBE', autourPont: 6}, texte: "Réserve hors carte de S? = US# total (A1.6) des unités FRIENDLY de l'OB de départ. Au début de chaque RPh ENEMY avec au moins un S? en réserve : DR + 1 = nombre de S? qui entrent pendant la MPh ENEMY le long de l'EBE (4.21). EXC : seuls les Letter Chits des rangées à six rangées ou moins de celle du pont vont dans la tasse pour toute la mission (pont en Q : K à W)."},
     sequence: {suspectsFirst: false, friendly: "unités et fortifications FRIENDLY d'abord ; au moins 50 % (en US#) de l'OB de départ à l'est de la rivière ; sur le board est, à 5 hexes ou moins d'un hex entier du board ouest", entree: 'sur carte', firstMover: 'FRIENDLY'},
     end: {texte: "La mission finit quand le pont saute, ou quand l'ENEMY contrôle toutes les Locations du pont et/ou que toutes les DC FRIENDLY sont dépensées/éliminées/capturées."},
     vp: ["Si toutes les tentatives de démolition du pont (A23.7) échouent, l'ENEMY gagne",

@@ -188,6 +188,26 @@ ENEMY Allied Minor polonais, en 9/39 ou 10/39. Le joueur choisit la posture
    6 hexes du FBE à 6 hexes de l'EBE. Les S? gris sont posés avec le pion
    S? de base et listés dans « À saisir » (pas de pion gris connu).
 
+   **Missions 9 à 13, réserve hors carte (4.2)** : à la génération, la
+   taille de la réserve = US# de l'OB FRIENDLY de départ × facteur de la
+   mission (9, 12, 13 : × 1 ; 10 : × 1½ FRD ; 11 : × ½ FRU). Compagnie
+   S18.5 : son US# à plein effectif (55 en 9/39) ; achat S15.1 : le US#
+   est à saisir dans le panneau (A1.6 non transcrit). En jeu, au début de
+   chaque RPh ENEMY, le bouton **Entrée des S? (RPh ENEMY)** du cadre
+   « Réserve de S? hors carte » :
+   - tire le nombre de S? (DR + drm de la mission : 9, + 3 au tour 1 ;
+     10 et 12, + 4 ; 13, + 1), au plus ce qui reste en réserve ;
+   - le bord : l'EBE ; Mission 12, un bord au hasard pour tout le tour
+     (dr 1 nord, 2 est, 3 sud, 4 ouest, 5-6 relancé), le quatrième bord
+     devient le FBE quand les S? sont entrés par les trois autres ;
+   - chaque S? : un Letter Chit, remis dans la tasse, sur un grand côté
+     (4.21 ; Mission 13 : rangées à 6 rangées ou moins de celle du pont) ;
+     un DR sur la largeur des boards (4.22 : dé coloré → board, dé blanc
+     + 2 → numéro) ;
+   - pose les pions Suspect juste hors carte, face à leur hex, et écrit
+     les jets au journal. Le journal exporté garde le US# saisi et les
+     entrées : « Rejouer » les refait.
+
    À faire à la main (« À saisir ») : le niveau des S? en étage (le pion
    est posé dans l'hex), le Crest des S? en dépression (4.14), les S?
    autour d'un VPO de pont.
@@ -237,8 +257,10 @@ Quand la mission laisse la sous-table de A8 au choix du joueur (Mission
 joueur ») ; le choix est écrit en tête du journal et sert au rejeu.
 
 Les S? sont placés pour les méthodes 4.1a à 4.1e et pour les Missions 5,
-15, 17 et 18. Les autres méthodes (réserve hors carte, Human Wave,
-colonne) vont dans « À saisir », avec le texte de la mission. Les VPO tirés sur A10a et leurs Locations sont
+15, 17 et 18 ; la réserve hors carte des Missions 9 à 13 entre par le
+bouton « Entrée des S? ». Les autres méthodes (réserves des Missions 18,
+19 et 21, Human Wave, colonne) vont dans « À saisir », avec le texte de
+la mission. Les VPO tirés sur A10a et leurs Locations sont
 dans le résumé. VP, MSR et fin y sont montrés comme du texte. Les conventions où le livret ne
 chiffre pas un dr sont dans `DOUTES.md`. Les documents de travail, les
 doutes et les choix à confirmer sont dans `sasl/analyses/` (`DOUTES.md`).

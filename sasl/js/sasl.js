@@ -121,6 +121,7 @@ function ouvrirSasl(){
       </div>
       <div class="saslEtat" role="status"></div>
       <div class="saslResume"></div>
+      <div class="saslReserve" hidden></div>
       <div class="saslRoster" hidden></div>
       <div class="saslJournal" hidden></div>
     </div>`;
@@ -302,6 +303,16 @@ async function _saslRejouer(w, texte, nom){
   if(ancien) rapport(`SASL — rejeu de « ${nom} » : ${avis} ; les dés relus peuvent ne plus tomber aux mêmes étapes.`);
   const g = _saslLancer(w, j.params, j.des.length ? j.des : null);
   if(!g){ if(ancien) _saslEtat(w, `Rejeu de « ${nom} » : ${avis}, rejeu impossible.`); return; }
+  // Ce qui a été joué en partie (US# saisi, entrées de S?) : rejoué avec
+  // les dés qui restent après la génération.
+  const actions = saslMoteur.actionsEnJeu(j.rangs);
+  if(actions.length && !ancien){
+    const pris = g.journal.filter(e => ['DR', 'dr', 'chit'].includes(e.de)).length;
+    const reste = saslMoteur.desImposes(j.des.slice(pris), null);
+    try {
+      for(const x of actions) x.us ? saslMoteur.saisirUSReserve(g, x.us, _saslRapport) : saslMoteur.entreeS(g, x.tour, reste, _saslRapport);
+    } catch(e){ chatLog('❌ SASL rejeu : ' + e.message); }
+  }
   _sasl.derniere = g;
   _saslFicheInfo(g);
   _saslAfficher(w);
@@ -481,6 +492,70 @@ async function _saslPoserS(w){
   _saslEtat(w, `${poses} S? posés.` + (absents.length ? ' Introuvables : ' + absents.join(', ') : ''));
 }
 
+// ── Réserve hors carte de S? (4.2, Missions 9 à 13) : au début de chaque
+// RPh ENEMY, « Entrée des S? » tire le nombre (DR + drm de la mission) et
+// l'hex de chaque S? (4.21 ou 4.22), écrit le tout au journal, puis pose
+// les pions Suspect juste hors carte, une demi-rangée d'hex au-delà du bord.
+function _saslReserveHtml(boite, g){
+  const rv = g && g.resume.reserveS;
+  boite.hidden = !rv;
+  if(!rv) return;
+  const tours = rv.entrees.map(e => e.tour), suivant = tours.length ? Math.max(...tours) + 1 : 1;
+  boite.innerHTML = `<fieldset><legend>Réserve de S? hors carte (4.2)</legend>`
+    + `<div>${rv.total === null ? '<b>US# à saisir</b>' : `<b>${rv.restant}</b> S? en réserve sur ${rv.total}`}`
+    + ` · à chaque RPh ENEMY : DR${rv.drm ? ' + ' + rv.drm : ''}${rv.drmTour1 !== null ? ` (DR + ${rv.drmTour1} au tour 1)` : ''}`
+    + ` · ${rv.bord === 'hasard' ? 'bord tiré au hasard (MSR 6)' + (rv.fbe ? `, FBE ${rv.fbe}` : '') : 'par l\'EBE'}`
+    + (rv.lettres ? ` · Letter Chits ${rv.lettres[0]}-${rv.lettres[rv.lettres.length - 1]}` : '') + '</div>'
+    + (rv.total === null ? `<label>US# total de l'OB de départ <input type="number" min="1" class="saslUS" style="width:5em"></label> <button type="button" class="saslUSOk">Valider</button> ` : '')
+    + `<label>Tour <input type="number" min="1" value="${suivant}" class="saslTour" style="width:4em"></label> `
+    + `<button type="button" class="saslEntree"${rv.restant === 0 ? ' disabled' : ''} title="Tire les S? qui entrent (DR, Letter Chits) et les pose juste hors carte">Entrée des S? (RPh ENEMY)</button>`
+    + (rv.entrees.length ? '<div class="saslAide">' + [...new Set(tours)].map(t => `tour ${t} : `
+        + rv.entrees.filter(e => e.tour === t).map(e => _esc(e.board + e.hex)).join(' ')).join('<br>') + '</div>' : '')
+    + '</fieldset>';
+  const w = boite.closest('#fenSasl');
+  const us = boite.querySelector('.saslUSOk');
+  if(us) us.addEventListener('click', () => {
+    const v = Math.floor(+boite.querySelector('.saslUS').value);
+    try { saslMoteur.saisirUSReserve(g, v, _saslRapport); } catch(e){ _saslEtat(w, e.message); return; }
+    _saslAfficher(w);
+    _saslEtat(w, `Réserve : ${g.resume.reserveS.total} S?.`);
+  });
+  boite.querySelector('.saslEntree').addEventListener('click', () => _saslEntreeS(w, Math.floor(+boite.querySelector('.saslTour').value)));
+}
+async function _saslEntreeS(w, tour){
+  const g = _sasl.derniere;
+  if(!g || !g.resume.reserveS) return;
+  if(_net){ chatLog('⚠️ SASL : pas pendant une partie à distance.'); return; }
+  let r;
+  try { r = saslMoteur.entreeS(g, tour, _saslDesVASL, _saslRapport); }
+  catch(e){ _saslEtat(w, 'Erreur : ' + e.message); return; }
+  _saslAfficher(w);
+  if(!r.n){ _saslEtat(w, `Tour ${tour} : aucun S? n'entre.`); return; }
+  const noms = g.resume.boards.map(b => b.nom);
+  const sur = _source && _losBoards && noms.every(n => _losBoards.some(b => b.name === n)) && _empriseBoards;
+  const slot = sur && slotPalette(ICONE_SASL.gpid), def = slot && developperDefinition(slot.cmd);
+  const {map: m} = sur && def ? await carteLOS() : {};
+  if(!m){
+    _saslEtat(w, `Tour ${tour} : ${r.n} S? — ${r.entrees.map(e => e.board + e.hex).join(' ')} (boards non posés : pions à poser à la main).`);
+    return;
+  }
+  const a = _empriseBoards, gauche = a.x / SC, haut = a.y / SC, droite = (a.x + a.w) / SC, bas = (a.y + a.h) / SC;
+  const absents = [];
+  let poses = 0;
+  for(const E of r.entrees){
+    const h = _hexParNomLOS(m, E.board + E.hex);
+    if(!h){ absents.push(E.board + E.hex); continue; }
+    const c = centreHexLOS(h);
+    const x = E.ecran === 'gauche' ? gauche - 28 : E.ecran === 'droite' ? droite + 28 : c.x;
+    const y = E.ecran === 'haut' ? haut - 32 : E.ecran === 'bas' ? bas + 32 : c.y;
+    executerTouche(poserTraits(def.T, def.S, Math.round(x), Math.round(y), null, 0), TOUCHE_MOUVEMENT);
+    poses++;
+  }
+  rapport(`SASL — tour ${tour} : ${poses} S? de la réserve posés hors carte (4.2)`);
+  if(absents.length) chatLog('⚠️ SASL : hexes introuvables sur la carte : ' + absents.join(', '));
+  _saslEtat(w, `Tour ${tour} : ${poses} S? posés hors carte.` + (absents.length ? ' Introuvables : ' + absents.join(', ') : ''));
+}
+
 function _saslExporter(fmt){
   const g = _sasl.derniere;
   if(!g){ chatLog('⚠️ SASL : aucun journal à exporter.'); return; }
@@ -500,6 +575,7 @@ function _saslAfficher(w){
   if(!g){
     res.innerHTML = '<p class="saslVide">Aucune mission générée.</p>'; jou.innerHTML = '';
     w.querySelector('.saslRoster').hidden = true;
+    w.querySelector('.saslReserve').hidden = true;
     return;
   }
   const r = g.resume;
@@ -568,6 +644,7 @@ function _saslAfficher(w){
   if(r.aSaisir.length) lignes.push(['À saisir', r.aSaisir.map(_esc).join('<br>')]);
   res.innerHTML = '<table class="saslTable">' + lignes.map(([k, x]) => `<tr><th>${k}</th><td>${x}</td></tr>`).join('') + '</table>';
   _saslRoster(w.querySelector('.saslRoster'), ro);
+  _saslReserveHtml(w.querySelector('.saslReserve'), g);
   const C = saslMoteur.COLONNES;
   jou.innerHTML = '<table class="saslTable saslJ"><thead><tr>' + C.map(c => `<th>${_esc(c)}</th>`).join('') + '</tr></thead><tbody>'
     + g.journal.map(e => `<tr${e.relance ? ' class="relance"' : ''}>` + [e.n, e.etape, e.regle, e.table, e.de, e.cat,

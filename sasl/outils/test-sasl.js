@@ -389,7 +389,7 @@ essai('OB → pions VASL (ob-reference.js : buildFile de VASL)', () => {
   assert.deepStrictEqual(p['leader 9-2'], [1, '2431', 'geL92']);
   assert.deepStrictEqual(piles.filter(x => x.sw).map(x => x.libelle), ['HMG', 'MMG', 'LMG', '50mm MTR', 'ATR']);
 });
-essai('Journal : générateur 11 (Road Network, S? des Missions 5 et 15)', () => assert.strictEqual(S.GENERATEUR, 11));
+essai('Journal : générateur 12 (réserve de S? des Missions 9 à 13)', () => assert.strictEqual(S.GENERATEUR, 12));
 
 // ── S15.1 : achat de 130 BPV (Chapter H).
 essai('Achat : BPV (National Capabilities Chart) et limites H1.11 / H1.212', () => {
@@ -697,8 +697,8 @@ essai('Mission 11 : sous-table de A8 choisie par board, gardée au journal et re
   assert.ok(d.resume.aSaisir.some(x => /A8c prise par défaut/.test(x)));
   assert.throws(() => gen({posture: 'offense', missionImposee: 11, choixA8: ['A8a', 'A8c', 'A8c']}, ''), /hors du choix/);
 });
-essai('Missions sans placement 4.1e : texte de la mission dans « à saisir »', () => {
-  const g = gen({posture: 'offense', missionImposee: 9}, '');
+essai('Missions sans placement automatisé : texte de la mission dans « à saisir »', () => {
+  const g = gen({posture: 'offense', missionImposee: 19}, '');
   assert.ok(g.resume.aSaisir.some(x => /^S\? : placement non automatisé \(reserve\) — Réserve hors carte/.test(x)));
 });
 // ── S14 (VPO) et S4.1a-d sur un résumé fait à la main : un board, nord de
@@ -998,6 +998,88 @@ essai('Mission 15 : sans pont du Road Network près de l\'EBE, relance du board 
   assert.match(p[0].effet, /le board 3 est retiré/);
   assert.match(p[1].effet, /le board 2 est retiré|sur un des deux boards/);
   assert.ok(!p[p.length - 1].relance);
+});
+// ── Missions 9 à 13 : réserve hors carte de S? (4.2).
+essai('Missions 9-13 : taille de la réserve (US# de la compagnie S18.5 × facteur), US# à saisir pour un achat', () => {
+  const attendu = {9: 55, 10: 82, 11: 28, 12: 55, 13: 55};  // US# 55 ; 10 : × 1,5 FRD ; 11 : × ½ FRU
+  for(const [m, t] of Object.entries(attendu)){
+    const g = gen({posture: 'offense', missionImposee: +m, ob: {mode: 'compagnie'}}, '', suiteGraine(+m));
+    assert.strictEqual(g.resume.reserveS.total, t, `Mission ${m}`);
+    assert.strictEqual(g.resume.reserveS.restant, t);
+    assert.ok(!g.resume.aSaisir.some(x => /non automatisé/.test(x)), `Mission ${m}`);
+  }
+  const a = gen({posture: 'offense', missionImposee: 10, ob: {mode: 'achat', achat: [{unite: '4-6-7', n: 10}]}}, '', suiteGraine(3));
+  assert.strictEqual(a.resume.reserveS.total, null);
+  assert.ok(a.resume.aSaisir.some(x => /réserve hors carte = US# total/.test(x)));
+  S.saisirUSReserve(a, 25);
+  assert.deepStrictEqual([a.resume.reserveS.total, a.resume.reserveS.restant], [37, 37]);  // 25 × 1,5 FRD
+  assert.ok(!a.resume.aSaisir.some(x => /réserve hors carte = US# total/.test(x)));
+  assert.throws(() => S.saisirUSReserve(a, 0), /US# invalide/);
+});
+essai('Mission 9 : entrée par l\'EBE (4.21), DR + 3 au tour 1, Letter Chits remis dans la tasse', () => {
+  const g = gen({posture: 'offense', missionImposee: 9, ob: {mode: 'compagnie'}}, '', suiteGraine(1));
+  const R = g.resume, est = R.boards[R.boards.length - 1], geo = S._essais._geo(R), ebe = geo.ebe;
+  const n0 = g.journal.length;
+  // Tour 1 : DR 1+2 + 3 = 6 S? ; chits G, G, A, GG, Q, B.
+  const r = S.entreeS(g, 1, S.desImposes(S.lireDesImposes('1+2 G G A GG Q B'), null));
+  assert.strictEqual(r.n, 6);
+  assert.strictEqual(R.reserveS.restant, 49);
+  assert.ok(r.entrees.every(e => e.board === est.nom && e.ecran === ebe));
+  // Le côté local du board tourné vers l'EBE : rangée 1 (0 pour une colonne impaire) ou 10.
+  const cote = ['haut', 'bas'].find(c => geo.ecranLocal(est.nom, c) === ebe);
+  assert.deepStrictEqual(r.entrees.map(e => e.hex), cote === 'haut' ? ['G1', 'G1', 'A1', 'GG1', 'Q1', 'B0'] : ['G10', 'G10', 'A10', 'GG10', 'Q10', 'B10']);
+  const l = g.journal[n0];
+  assert.deepStrictEqual([l.n, l.etape, l.drm, l.final, l.resultat], [n0 + 1, 'Tour 1 : S? de la réserve', 3, 6, '6 S?']);
+  // Tour 2 : DR sans drm ; au plus ce qui reste.
+  R.reserveS.restant = 2;
+  assert.strictEqual(S.entreeS(g, 2, S.desImposes(S.lireDesImposes('6+6 C D'), null)).n, 2);
+  assert.strictEqual(S.entreeS(g, 3, S.desImposes([], null)).n, 0);
+  assert.strictEqual(g.journal[g.journal.length - 1].resultat, 'réserve vide');
+});
+essai('Mission 13 : Letter Chits des rangées à 6 rangées ou moins du pont', () => {
+  for(const graine of [1, 2, 3]){
+    const g = gen({posture: 'offense', missionImposee: 13, ob: {mode: 'compagnie'}}, '', suiteGraine(graine));
+    const R = g.resume, rv = R.reserveS, P = R.eau[0].riviere.ponts[0], geo = S._essais._geo(R);
+    assert.strictEqual(rv.lettres.length, 13);
+    const c = geo.globale(R.boards[0].nom, P.rangee + '1')[0];
+    for(const x of rv.lettres) assert.ok(Math.abs(geo.globale(R.boards[1].nom, x + '1')[0] - c) <= 6);
+    assert.throws(() => S.entreeS(g, 1, S.desImposes(S.lireDesImposes('1+1 ' + (rv.lettres.includes('A') ? 'GG' : 'A')), null)), /hors de la tasse/);
+  }
+});
+essai('Mission 12 : bord au hasard par tour (MSR 6), 4.22 sur la largeur des boards, FBE fixé au 3e bord', () => {
+  const g = gen({posture: 'offense', missionImposee: 12, ob: {mode: 'compagnie'}}, '', suiteGraine(5));
+  const R = g.resume, geo = S._essais._geo(R);
+  // Tour 1 : DR 1+1 + 4 = 6 S? ; dr 5 relancé, dr 1 → nord ; 4.22 : six DR.
+  const r = S.entreeS(g, 1, S.desImposes(S.lireDesImposes('1+1 5 1 1+1 2+6 3+3 4+1 5+2 6+6'), null));
+  assert.strictEqual(r.n, 6);
+  assert.ok(r.entrees.every(e => e.bord === 'nord' && e.ecran === S.ecranDe('nord', geo.nordEcran)));
+  // Dé coloré 1-2 : board 1 ; 3-4 : board 2 ; 5-6 : board 3. Dé blanc + 2 : numéro, en colonne A ou GG.
+  assert.deepStrictEqual(r.entrees.map(e => e.board), [0, 0, 1, 1, 2, 2].map(i => R.boards[i].nom));
+  assert.deepStrictEqual(r.entrees.map(e => /\d+$/.exec(e.hex)[0]), ['3', '8', '5', '3', '4', '8']);
+  assert.ok(r.entrees.every(e => /^(A|GG)\d/.test(e.hex)));
+  assert.ok(g.journal.some(e => e.etape === 'Tour 1 : bord d\'entrée' && e.relance));
+  // Tours 2 et 3 : est puis sud → le FBE est l'ouest, exclu ensuite.
+  S.entreeS(g, 2, S.desImposes(S.lireDesImposes('1+1 2 A B C D E F'), null));
+  S.entreeS(g, 3, S.desImposes(S.lireDesImposes('1+1 3' + ' 1+1'.repeat(6)), null));
+  assert.strictEqual(R.reserveS.fbe, 'ouest');
+  assert.ok(R.aSaisir.some(x => /FBE fixé au bord ouest/.test(x)));
+  S.entreeS(g, 4, S.desImposes(S.lireDesImposes('1+1 4 2 A B C D E F'), null));
+  const l = g.journal.filter(e => e.etape === 'Tour 4 : bord d\'entrée');
+  assert.deepStrictEqual(l.map(e => [e.resultat, !!e.relance]), [['ouest', true], ['est', false]]);
+});
+essai('Réserve de S? : journal exporté, relu et rejoué (US# saisi, entrées des tours 1 et 2)', () => {
+  const g = gen({posture: 'offense', missionImposee: 11, ob: {mode: 'achat', achat: [{unite: '4-6-7', n: 10}]}}, '', suiteGraine(8));
+  S.saisirUSReserve(g, 21);
+  S.entreeS(g, 1, suiteGraine(99));
+  S.entreeS(g, 2, suiteGraine(98));
+  const j = S.lireJournal(S.versTexte(g));
+  assert.deepStrictEqual(S.actionsEnJeu(j.rangs), [{us: 21}, {tour: 1}, {tour: 2}]);
+  const h = S.genererMission(j.params, S.desImposes(j.des, null));
+  const pris = h.journal.filter(e => ['DR', 'dr', 'chit'].includes(e.de)).length;
+  const reste = S.desImposes(j.des.slice(pris), null);
+  for(const x of S.actionsEnJeu(j.rangs)) x.us ? S.saisirUSReserve(h, x.us) : S.entreeS(h, x.tour, reste);
+  assert.deepStrictEqual(S.comparer(j.rangs, h.journal), []);
+  assert.deepStrictEqual(h.resume.reserveS.entrees, g.resume.reserveS.entrees);
 });
 essai('Missions 4.1a-d, 17, 18, 5, 15 : S? placés, pas de « placement non automatisé »', () => {
   for(const m of [1, 3, 4, 5, 6, 7, 15, 16, 17, 18, 20]){

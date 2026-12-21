@@ -65,9 +65,8 @@ const DATES_V1 = ['9/39', '10/39'];
 // ── Le journal : une entrée par jet ou par lecture.
 // suivi(e) : appelé pour chaque ligne une fois complète, juste avant le
 // jet suivant (le chat alterne ainsi jet et décision).
-function _journal(suivi){
-  const lignes = [];
-  let emises = 0;
+function _journal(suivi, lignes = []){
+  let emises = lignes.length;
   return {
     lignes,
     vider(){ while(emises < lignes.length){ const e = lignes[emises++]; if(suivi) suivi(e); } },
@@ -478,7 +477,7 @@ function obFriendly(p, des, J, R){
     R.aSaisir.push(`OB FRIENDLY ${nat} : achat de ${_OB.achatHorsCampagne.bpv} BPV (S15.1) — BPV du Chapter H non saisis`);
     return;
   }
-  R.ob = {nationalite: nat, nom: c.nom, source: c.source, de: c.de, a: c.a, unites: [], leaders: []};
+  R.ob = {nationalite: nat, nom: c.nom, source: c.source, de: c.de, a: c.a, us: c.us ? c.us[0] : null, unites: [], leaders: []};
   J.ajouter({etape: 'OB FRIENDLY', regle: 'S18.5 (au lieu de S15.1)', table: `${c.nom} ${c.de}…${c.a}`,
     resultat: c.unites.map(([u, n]) => `${n} × ${u}`).join(', '),
     effet: `choix de Pierre : la compagnie S18.5 remplace l'achat de ${_OB.achatHorsCampagne.bpv} BPV (S15.1), faute des BPV du Chapter H`});
@@ -603,6 +602,7 @@ function tirerSuspects(mis, des, J, R){
   if(_CAS_41[su.method]) return _suspects41(mis, su, _CAS_41[su.method], des, J, R);
   if(su.method === 'riviere') return _suspectsRiviere(mis, su, des, J, R);
   if(su.method === 'reseau') return _suspectsReseau(mis, su, des, J, R);
+  if(su.method === 'reserve' && su.reserveS) return _suspectsReserve(mis, su, des, J, R);
   J.ajouter({etape: 'S? placement', regle: `S4.1 (${su.method})`, table: '—', resultat: 'placement non automatisé', effet: 'à faire à la main'});
   R.aSaisir.push(`S? : placement non automatisé (${su.method}) — ${su.texte || 'voir la mission'}`);
 }
@@ -1395,6 +1395,150 @@ function _suspectsReseau(mis, su, des, J, R){
   _finirS(R, [...S.values(), ...gris], su, J);
   if(gris.length) R.aSaisir.push(`S? gris (Mission ${mis.id}, Retreat Attitude, MSR 2) : posés avec le pion S? de base — à distinguer des noirs à la main : ${gris.map(_locTexte).join(' ')}`);
 }
+// ── Missions 9 à 13 : réserve hors carte de S? (4.2). À la génération :
+// la taille de la réserve (US# de l'OB de départ × facteur de la mission ;
+// compagnie S18.5 : son US# à plein effectif ; achat S15.1 : US# à saisir)
+// et le bord d'entrée. En jeu, au début de chaque RPh ENEMY : entreeS.
+const _LETTRES_BORD = LETTRES.slice(0, 33);
+function _suspectsReserve(mis, su, des, J, R){
+  const rv = su.reserveS;
+  const us = R.ob && R.ob.us ? R.ob.us : null;
+  const arrondi = rv.arrondi === 'FRU' ? Math.ceil : Math.floor;
+  const total = us === null ? null : arrondi(us * rv.facteur);
+  R.reserveS = {facteur: rv.facteur, arrondi: rv.arrondi || null, us, total, restant: total, drm: rv.drm || 0,
+    drmTour1: rv.drmTour1 === undefined ? null : rv.drmTour1, bord: rv.bord, lettres: null, bordsUtilises: [], fbe: null, entrees: []};
+  const fac = rv.facteur === 1 ? '' : ` × ${rv.facteur}${rv.arrondi ? ` (${rv.arrondi})` : ''}`;
+  J.ajouter({etape: 'S? : réserve hors carte', regle: `4.2 (Mission ${mis.id})`, table: '—',
+    resultat: total === null ? 'US# à saisir' : `${total} S?`,
+    effet: (us === null ? `US# total de l'OB FRIENDLY de départ inconnu (achat S15.1)${fac}` : `US# ${us} (${R.ob.nom}, S18.5)${fac}`)
+      + ` ; à chaque RPh ENEMY : DR${R.reserveS.drm ? ' + ' + R.reserveS.drm : ''}`
+      + (R.reserveS.drmTour1 !== null ? ` (DR + ${R.reserveS.drmTour1} au tour 1)` : '') + ' S?'});
+  if(us === null) R.aSaisir.push(`S? (Mission ${mis.id}) : réserve hors carte = US# total (A1.6) de l'OB FRIENDLY de départ${fac} — à saisir dans le panneau avant la première entrée`);
+  // Mission 13 : Letter Chits des rangées à N rangées ou moins de celle du pont.
+  if(rv.autourPont){
+    const geo = _geo(R), P = (R.eau || []).flatMap(E => (E.riviere ? E.riviere.ponts : []).map(p => ({board: E.board, rangee: p.rangee})))[0];
+    const est = _bordEntree(R, geo, 'est');
+    if(geo.manque || !P || !est){
+      R.aSaisir.push(`S? (Mission ${mis.id}) : Letter Chits des rangées à ${rv.autourPont} rangées ou moins de celle du pont — à trier à la main`);
+    } else {
+      const c = geo.globale(P.board, P.rangee + '1')[0];
+      R.reserveS.lettres = _LETTRES_BORD.filter(l => Math.abs(geo.globale(est.board, l + '1')[0] - c) <= rv.autourPont);
+      J.ajouter({etape: 'S? : Letter Chits de la tasse', regle: `Mission ${mis.id}`, table: '—', resultat: R.reserveS.lettres.join(' '),
+        effet: `rangées à ${rv.autourPont} rangées ou moins de celle du pont (${P.board} rangée ${P.rangee}), pour toute la mission`});
+    }
+  }
+}
+// Bord d'entrée (direction de la mission) → le board qui le longe et son
+// côté local ; null s'il y en a plusieurs (bord de la largeur des boards).
+function _bordEntree(R, geo, dir){
+  if(geo.manque) return null;
+  const ecran = ecranDe(dir, geo.nordEcran);
+  const bs = R.boards.filter(b => geo.auBord(b.nom, ecran));
+  const cote = b => ['haut', 'bas', 'gauche', 'droite'].find(c => geo.ecranLocal(b.nom, c) === ecran);
+  const long = bs.length === 1 && ['haut', 'bas'].includes(cote(bs[0]));
+  return {ecran, long, boards: bs.map(b => ({board: b.nom, cote: cote(b)})), board: bs.length === 1 ? bs[0].nom : null};
+}
+// L'hex du bord pour une rangée (4.21 : lettre, côté long) ou un numéro
+// (4.22 : côté court, colonne A ou GG).
+const _hexBord = (cote, x) => cote === 'haut' ? x + (_colRang(x + '1')[0] % 2 ? '0' : '1')
+  : cote === 'bas' ? x + '10' : (cote === 'gauche' ? 'A' : 'GG') + x;
+const _DIRS = ['nord', 'est', 'sud', 'ouest'];
+// Entrée des S? de la réserve au début de la RPh ENEMY du tour donné :
+// DR (+ drm de la mission) S?, au plus ce qui reste ; un bord (EBE, ou
+// Mission 12 : un bord au hasard pour tout le tour, dr 1 nord, 2 est,
+// 3 sud, 4 ouest, 5-6 relancé, convention VASLweb ; le FBE, une fois
+// fixé, exclu) ; chaque S? : 4.21 (Letter Chit remis dans la tasse) sur
+// un bord long, 4.22 (DR : dé coloré → board, dé blanc + 2 → numéro) sur
+// un bord court. Ajoute ses lignes à g.journal ; → {n, entrees}.
+function entreeS(g, tour, desSource, suivi){
+  const R = g.resume, rv = R.reserveS;
+  if(!rv) throw new Error('mission sans réserve de S? (4.2)');
+  if(!(tour >= 1)) throw new Error('tour invalide : ' + tour);
+  const J = _journal(suivi, g.journal);
+  const des = {DR: c => (J.vider(), desSource.DR(c)), dr: c => (J.vider(), desSource.dr(c)),
+               chit: (c, r) => { J.vider(); if(!desSource.chit) throw new Error('aucune source pour tirer un Letter Chit'); return desSource.chit(c, r); }};
+  try {
+    const regle = `4.2 (Mission ${R.mission})`;
+    if(rv.restant === 0){
+      J.ajouter({etape: `Tour ${tour} : S? de la réserve`, regle, table: '—', resultat: 'réserve vide', effet: 'aucun S? n\'entre'});
+      return {n: 0, entrees: []};
+    }
+    const drm = tour === 1 && rv.drmTour1 !== null ? rv.drmTour1 : rv.drm;
+    const j = _jet(des, 'DR', CAT_S, drm);
+    const n = rv.restant === null ? j.final : Math.min(j.final, rv.restant);
+    if(rv.restant !== null) rv.restant -= n;
+    J.ajouter({etape: `Tour ${tour} : S? de la réserve`, regle, table: drm ? `DR + ${drm}` : 'DR', de: 'DR', cat: CAT_S,
+      bruts: j.bruts, drm, drmOrigine: drm ? `Mission ${R.mission}${tour === 1 && rv.drmTour1 !== null ? ', tour 1' : ''}` : '', final: j.final,
+      resultat: `${n} S?`, effet: rv.restant === null ? 'réserve non comptée (US# à saisir)' : `${rv.restant} S? restent en réserve`});
+    const geo = _geo(R);
+    if(geo.manque){ R.aSaisir.push(`Tour ${tour} : ${n} S? de la réserve à faire entrer à la main (${geo.manque})`); return {n, entrees: []}; }
+    // Le bord du tour.
+    let dir = 'est';
+    if(rv.bord === 'hasard'){
+      for(let essai = 0; ; essai++){
+        if(essai >= 50) throw new Error('bord d\'entrée : trop de relances');
+        const jb = _jet(des, 'dr', CAT_S), d = _DIRS[jb.final - 1];
+        const ok = !!d && d !== rv.fbe;
+        J.ajouter({etape: `Tour ${tour} : bord d'entrée`, regle: `MSR 6 (Mission ${R.mission})`, table: 'dr 1 nord, 2 est, 3 sud, 4 ouest',
+          de: 'dr', cat: CAT_S, bruts: jb.bruts, final: jb.final, resultat: d || 'aucun',
+          effet: ok ? `tous les S? du tour (convention VASLweb : 5-6 relancé)` : d ? `${d} = FBE : relance` : 'relance (convention VASLweb)', relance: !ok});
+        if(ok){ dir = d; break; }
+      }
+      if(!rv.bordsUtilises.includes(dir)) rv.bordsUtilises.push(dir);
+      if(!rv.fbe && rv.bordsUtilises.length === 3){
+        rv.fbe = _DIRS.find(x => !rv.bordsUtilises.includes(x));
+        J.ajouter({etape: 'FBE fixé', regle: `MSR 6 (Mission ${R.mission})`, table: '—', resultat: `FBE = bord ${rv.fbe}`,
+          effet: 'S? entrés par trois bords : le quatrième est le FBE (devient le bord ouest)'});
+        R.aSaisir.push(`Mission ${R.mission} : FBE fixé au bord ${rv.fbe} (MSR 6) au tour ${tour}`);
+      }
+    }
+    const B = _bordEntree(R, geo, dir), entrees = [];
+    for(let i = 1; i <= n; i++){
+      let board, hex;
+      if(B.long){
+        const lettres = rv.lettres || _LETTRES_BORD;
+        const l = des.chit(CAT_S, lettres.slice());
+        if(!lettres.includes(l)) throw new Error(`Letter Chit ${l} : hors de la tasse`);
+        board = B.board; hex = _hexBord(B.boards[0].cote, l);
+        J.ajouter({etape: `Tour ${tour} : S? ${i}`, regle: '4.21', table: `Letter Chits ${lettres[0]}-${lettres[lettres.length - 1]}, remis dans la tasse`,
+          de: 'chit', cat: CAT_S, bruts: [l], resultat: `${board}${hex}`, effet: `juste hors carte au bord ${dir}, face à la rangée ${l}`});
+      } else {
+        const k = B.boards.length, jj = _jet(des, 'DR', CAT_S);
+        const [colore, blanc] = jj.bruts, b = B.boards[Math.min(k - 1, Math.floor((colore - 1) * k / 6))];
+        board = b.board; hex = _hexBord(b.cote, blanc + 2);
+        J.ajouter({etape: `Tour ${tour} : S? ${i}`, regle: '4.22', table: `dé coloré → board (${k} boards, parts égales), dé blanc + 2 → numéro`,
+          de: 'DR', cat: CAT_S, bruts: jj.bruts, final: jj.final, resultat: `${board}${hex}`, effet: `juste hors carte au bord ${dir}`});
+      }
+      const E = {tour, board, hex, bord: dir, ecran: B.ecran};
+      entrees.push(E); rv.entrees.push(E);
+    }
+    return {n, entrees};
+  } finally { J.vider(); }
+}
+// Achat S15.1 : le US# total de l'OB de départ, saisi par le joueur
+// (A1.6 non transcrit) → la taille de la réserve, moins les S? déjà entrés.
+function saisirUSReserve(g, us, suivi){
+  const rv = g.resume.reserveS;
+  if(!rv) throw new Error('mission sans réserve de S? (4.2)');
+  if(!(Number.isInteger(us) && us > 0)) throw new Error('US# invalide : ' + us);
+  const J = _journal(suivi, g.journal);
+  rv.us = us;
+  rv.total = (rv.arrondi === 'FRU' ? Math.ceil : Math.floor)(us * rv.facteur);
+  rv.restant = Math.max(0, rv.total - rv.entrees.length);
+  J.ajouter({etape: 'S? : US# saisi', regle: `4.2 (Mission ${g.resume.mission})`, table: '—', resultat: `US# ${us} → ${rv.total} S?`,
+    effet: `saisi par le joueur (OB acheté, S15.1) ; ${rv.restant} S? restent en réserve`});
+  J.vider();
+  g.resume.aSaisir = g.resume.aSaisir.filter(x => !/réserve hors carte = US# total/.test(x));
+}
+// Ce qui a été joué après la génération, dans l'ordre, d'après les lignes
+// d'un journal relu : {us} (US# saisi) ou {tour} (entrée des S?).
+const actionsEnJeu = rangs => rangs.map(r => {
+  const c = r.split(' | ');
+  let m = /^Tour (\d+) : S\? de la réserve$/.exec(c[1] || '');
+  if(m) return {tour: +m[1]};
+  m = c[1] === 'S? : US# saisi' && /^US# (\d+)/.exec(c[9] || '');
+  return m ? {us: +m[1]} : null;
+}).filter(Boolean);
 // Fin du placement : la liste des S?, le total, ce qui reste à la main.
 function _finirS(R, locations, su, J){
   const liste = locations.slice().sort(_ordreLoc);
@@ -1826,7 +1970,7 @@ const _cellules = e => [e.n, e.etape, e.regle, e.table, e.de, e.cat, e.bruts.joi
 // Version du générateur : à augmenter quand les jets changent (tables,
 // ordre, étapes). 1 : A7 et paramètres ; 2 : + configuration, boards et
 // alignement (étape 2). Un journal sans « generateur= » est de la version 1.
-const GENERATEUR = 11;  // 3 : ponts et cours d'eau (13.4-13.6) ; 4 : OB FRIENDLY ; 5 : S? 4.1e (A6d, chits, A6f) ; 6 : S? posés, total ≥ 15 ou tout refaire ; 7 : météo, EC, vent ; 8 : les 21 missions ; 9 : VPO (S14, A10a) et S? 4.1a-d ; 10 : S? des Missions 17 et 18 ; 11 : Road Network (13.231), S? des Missions 5 et 15
+const GENERATEUR = 12;  // 3 : ponts et cours d'eau (13.4-13.6) ; 4 : OB FRIENDLY ; 5 : S? 4.1e (A6d, chits, A6f) ; 6 : S? posés, total ≥ 15 ou tout refaire ; 7 : météo, EC, vent ; 8 : les 21 missions ; 9 : VPO (S14, A10a) et S? 4.1a-d ; 10 : S? des Missions 17 et 18 ; 11 : Road Network (13.231), S? des Missions 5 et 15 ; 12 : réserve de S? des Missions 9 à 13 (4.2)
 const _entete = p => `# SASL v1 ; generateur=${GENERATEUR} ; friendly=${p.friendly} ; enemy=${p.enemy} ; date=${p.date} ; posture=${p.postureDemandee || p.posture}`
   + (p.missionImposee ? ` ; mission=${p.missionImposee}` : '')
   + (p.choixA8 && p.choixA8.length ? ` ; choixA8=${p.choixA8.join(',')}` : '')
@@ -1941,8 +2085,8 @@ function comparer(a, b){
 }
 
 // Pour les essais : S14 et S4.1a-d sur un résumé fait à la main.
-const _essais = {tirerVPO, tirerSuspects, _geo, _reseauRoutier, tirerBoards, tirerEau};
-return {_essais, borne, ligne, mois, elr, dansPeriode, piecesOB, coutAchat, equivalentSquads, LETTRES, choisirMission, genererMission, placementsRoster, ficheInfo, nomBoardVASL, boardsPourBoardSwapper, versTexte, versCSV, lireJournal,
+const _essais = {_bordEntree, tirerVPO, tirerSuspects, _geo, _reseauRoutier, tirerBoards, tirerEau};
+return {_essais, entreeS, saisirUSReserve, actionsEnJeu, borne, ligne, mois, elr, dansPeriode, piecesOB, coutAchat, equivalentSquads, LETTRES, choisirMission, genererMission, placementsRoster, ficheInfo, nomBoardVASL, boardsPourBoardSwapper, versTexte, versCSV, lireJournal,
         lireDesImposes, desImposes, comparer, GENERATEUR, ecranDe, COLONNES, POSTURES, DATES_V1};
 })();
 if(typeof module === 'object' && module.exports) module.exports = saslMoteur;

@@ -262,3 +262,15 @@ A10a et A10b sont transcrites depuis la page 8 des tables. Les Locations sont lu
 13. **Mission 15, 4.1e** : sans minimum de 15 ni « tout refaire » ; au plus 2 S? par Location avec les autres S? noirs.
 14. Le **générateur passe à la version 11**.
 
+## Missions 9 à 13 : réserve hors carte de S? (4.2) — faite le 21/12/2026
+
+1. **US# de l'OB** : compagnie S18.5, le US# à plein effectif du tableau (`us`, 55 pour la compagnie allemande de 1939). Le US# par type d'unité (A1.6) n'est pas transcrit : pour un achat S15.1, le joueur le saisit dans le panneau. Les unités des MSR (Guns, OBA) et les renforts ne sont jamais dans l'OB de départ généré : les exclusions des Missions 10, 11 et 12 n'ont rien à retirer.
+2. **Arrondis** : Mission 10, 1½ × US# arrondi au-dessous (FRD) ; Mission 11, ½ × US# arrondi au-dessus (FRU), comme imprimé.
+3. **Nombre qui entre** : le DR final (avec le drm de la mission), au plus ce qui reste en réserve. Un DR plus grand que la réserve fait entrer toute la réserve.
+4. **4.21** : le Letter Chit donne la rangée du board qui longe le bord d'entrée ; le S? est posé juste hors carte, face à l'hex du bord de cette rangée (rangée 1, ou 0 pour une colonne impaire, ou 10). Le chit est remis dans la tasse avant le suivant : deux S? peuvent entrer face au même hex. Ni l'Overstacking (3.11) ni les Locations interdites (3.323) ne sont vérifiés : au joueur de tirer un autre chit.
+5. **4.22** : dé coloré = premier dé du DR (DiceBot de VASL : le dé de couleur) ; les boards de la largeur reçoivent des parts égales du dé, d'ouest en est (deux boards : 1-3, 4-6 ; trois : 1-2, 3-4, 5-6). Le dé blanc + 2 donne le numéro en colonne A ou GG.
+6. **Mission 12, bord au hasard** : le livret ne chiffre pas le dr ; convention VASLweb : 1 nord, 2 est, 3 sud, 4 ouest, 5-6 relancé ; une fois le FBE fixé, il est relancé aussi. Le FBE fixé est seulement annoncé (« À saisir ») : la carte n'est pas retournée pour qu'il devienne le bord ouest, et un FBE fixé plus tôt par un RE n'est pas géré.
+7. **Mission 13** : les Letter Chits gardés sont ceux des rangées du board est à 6 rangées ou moins de celle du pont, mesurées sur la carte (un board est retourné garde les mêmes rangées en face du pont).
+8. **Tour** : le joueur donne le numéro du tour (le suivant par défaut) ; la règle « au moins un S? en réserve » est appliquée. Mission 18 (réserve à partir du tour 3) et Missions 19 et 21 (deux bords, Watercraft) ne sont pas faites ici.
+9. Le **générateur passe à la version 12**.
+
