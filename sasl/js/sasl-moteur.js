@@ -322,6 +322,7 @@ const _signe = n => (n > 0 ? '+' : '') + n;
 const _typeBoard = numero => (/^([cvw])/.exec(String(numero)) || [])[1] || null;
 function tirerEau(des, J, R, terrain){
   R.eau = [];
+  const reseau = R.reseau || null;
   const riv = _T.A9a.boards.map(nomBoardVASL);
   for(const b of R.boards){
     const t = terrain[b.nom];
@@ -351,12 +352,19 @@ function tirerEau(des, J, R, terrain){
     for(const pt of t.ponts){
       const P = {hex: pt.hex, sur: pt.sur};
       E.ponts.push(P);
-      const jc = _jet(des, 'dr', 'Other');
-      const lc = ligne(_T.A9c.lignes, jc.final);
-      P.intact = lc.cle === 'le4';
-      J.ajouter({etape: `Pont ${b.nom} ${pt.hex}`, regle: '13.5', table: `A9c [${_plage(lc.cle)}]`, de: 'dr', cat: 'Other',
-        bruts: jc.bruts, final: jc.final, resultat: lc.valeur,
-        effet: `pont d'un hex sur ${pt.sur || '?'} ; s'il est sur le Road Network : intact d'office (13.2311)`});
+      // 13.2311 : un pont d'un hex du Road Network est intact d'office.
+      if(reseau && reseau.ponts.some(x => !x.riviere && x.board === b.nom && x.hexes[0] === pt.hex)){
+        P.intact = true; P.reseau = true;
+        J.ajouter({etape: `Pont ${b.nom} ${pt.hex}`, regle: '13.2311', table: '—', resultat: 'intact',
+          effet: `pont d'un hex sur ${pt.sur || '?'}, sur le Road Network : intact d'office, sans A9c`});
+      } else {
+        const jc = _jet(des, 'dr', 'Other');
+        const lc = ligne(_T.A9c.lignes, jc.final);
+        P.intact = lc.cle === 'le4';
+        J.ajouter({etape: `Pont ${b.nom} ${pt.hex}`, regle: '13.5', table: `A9c [${_plage(lc.cle)}]`, de: 'dr', cat: 'Other',
+          bruts: jc.bruts, final: jc.final, resultat: lc.valeur,
+          effet: `pont d'un hex sur ${pt.sur || '?'}` + (reseau ? ' (hors Road Network)' : ` ; s'il est sur le Road Network : intact d'office (13.2311)`)});
+      }
       if(!P.intact) continue;
       const jd = _jet(des, 'dr', 'Other', drmD);
       const ld = ligne(_T.A9d.lignes, jd.final);
@@ -364,7 +372,7 @@ function tirerEau(des, J, R, terrain){
       J.ajouter({etape: `Pont ${b.nom} ${pt.hex} type`, regle: '13.5', table: `A9d [${_plage(ld.cle)}]`, de: 'dr', cat: 'Other',
         bruts: jd.bruts, drm: drmD, drmOrigine: drmD ? `board ${tb}` : '', final: jd.final, resultat: ld.valeur});
     }
-    if(t.ponts.length) R.aSaisir.push(`Board ${b.nom} : ponts d'un hex sur le Road Network intacts d'office (13.2311), à vérifier`);
+    if(t.ponts.length && !reseau && (R.mapboards || {}).roadNetwork) R.aSaisir.push(`Board ${b.nom} : ponts d'un hex sur le Road Network intacts d'office (13.2311), à vérifier`);
     // 13.6 : board de rivière.
     if(!estRiv) continue;
     const mbR = R.mapboards || {};
@@ -389,29 +397,43 @@ function tirerEau(des, J, R, terrain){
       if(!vasl) R.aSaisir.push(`Board ${b.nom} : pont de rivière rangée ${r} (${pm.type}, MSR 2) à poser à la main`);
       continue;
     }
-    const ja = _jet(des, 'dr', 'Other');
-    const la = ligne(_T.A9a.lignes, ja.final);
-    const rangees = la.cle === 'ge5' ? [] : la.valeur.split(' et ').map(x => x.endsWith('*') ? _T.A9a.etoile[String(+b.nom)] : x);
+    let rangees;
     E.riviere = {ponts: []};
-    J.ajouter({etape: `Board ${b.nom} ponts de rivière`, regle: '13.6', table: `A9a [${_plage(la.cle)}]`, de: 'dr', cat: 'Other',
-      bruts: ja.bruts, final: ja.final, resultat: rangees.length ? 'rangée ' + rangees.join(' et ') : la.valeur});
+    if(reseau && reseau.colonnes[b.nom]){
+      // 13.2311 : le pont de rivière du Road Network existe d'office, sans A9a.
+      rangees = reseau.colonnes[b.nom];
+      J.ajouter({etape: `Board ${b.nom} ponts de rivière`, regle: '13.2311', table: '—', resultat: 'rangée ' + rangees.join(' et '),
+        effet: "pont de plusieurs hexes d'office le long du Road Network, sans A9a"});
+    } else {
+      const ja = _jet(des, 'dr', 'Other');
+      const la = ligne(_T.A9a.lignes, ja.final);
+      rangees = la.cle === 'ge5' ? [] : la.valeur.split(' et ').map(x => x.endsWith('*') ? _T.A9a.etoile[String(+b.nom)] : x);
+      J.ajouter({etape: `Board ${b.nom} ponts de rivière`, regle: '13.6', table: `A9a [${_plage(la.cle)}]`, de: 'dr', cat: 'Other',
+        bruts: ja.bruts, final: ja.final, resultat: rangees.length ? 'rangée ' + rangees.join(' et ') : la.valeur});
+    }
     for(const r of rangees){
       const vasl = (_PR[b.nom] || {})[r] || null;
-      const lg = vasl ? vasl.longueur : null;
+      // Sans overlay VASL, la longueur du pont du Road Network : hexes de
+      // rivière de la rangée et une rive de chaque côté (estimation).
+      const pr = !vasl && reseau ? reseau.ponts.find(x => x.riviere && x.board === b.nom && x.col === r) : null;
+      const lg = vasl ? vasl.longueur : pr ? pr.hexes.length : null;
       const drm = lg ? -Math.floor(lg / 3) : 0;
       const jb = _jet(des, 'dr', 'Other', drm);
       const lb = ligne(_T.A9b.lignes, jb.final);
       const P = {rangee: r, type: lb.valeur, vasl};
       E.riviere.ponts.push(P);
       const effets = [];
-      if(!vasl){
+      if(pr){
+        effets.push(`aucun overlay VASL : longueur estimée ${pr.hexes[0]}-${pr.hexes[pr.hexes.length - 1]} ; pont à poser à la main`);
+        R.aSaisir.push(`Board ${b.nom} : pont de rivière du Road Network ${pr.hexes[0]}-${pr.hexes[pr.hexes.length - 1]} (${lb.valeur}, longueur estimée) à poser à la main`);
+      } else if(!vasl){
         effets.push(`aucun overlay VASL de pont en rangée ${r} : longueur inconnue, drm de longueur non appliqué ; pont à poser à la main`);
         R.aSaisir.push(`Board ${b.nom} : pont de rivière rangée ${r} (${lb.valeur}, sans drm de longueur) à poser à la main`);
       }
       // 14.12 : un pont intact de plusieurs hexes = premier VPO du board.
       if(lg && lg > 1) effets.push(R.vpo ? 'premier VPO du board (14.12)' : '14.12 sans objet : mission sans VPO');
       J.ajouter({etape: `Board ${b.nom} pont rangée ${r}`, regle: '13.6', table: `A9b [${_plage(lb.cle)}]`, de: 'dr', cat: 'Other',
-        bruts: jb.bruts, drm, drmOrigine: drm ? `${lg} hexes (${vasl.hexes}), FRD` : '', final: jb.final,
+        bruts: jb.bruts, drm, drmOrigine: drm ? `${lg} hexes (${vasl ? vasl.hexes : 'estimés'}), FRD` : '', final: jb.final,
         resultat: lb.valeur + (vasl ? ` ${vasl.hexes}` : ''), effet: effets.join(' ; ')});
     }
   }
@@ -580,6 +602,7 @@ function tirerSuspects(mis, des, J, R){
   if(su.method === '4.1e') return _suspects41e(su, des, J, R);
   if(_CAS_41[su.method]) return _suspects41(mis, su, _CAS_41[su.method], des, J, R);
   if(su.method === 'riviere') return _suspectsRiviere(mis, su, des, J, R);
+  if(su.method === 'reseau') return _suspectsReseau(mis, su, des, J, R);
   J.ajouter({etape: 'S? placement', regle: `S4.1 (${su.method})`, table: '—', resultat: 'placement non automatisé', effet: 'à faire à la main'});
   R.aSaisir.push(`S? : placement non automatisé (${su.method}) — ${su.texte || 'voir la mission'}`);
 }
@@ -815,6 +838,81 @@ function _composantes(noeuds, liens){
   for(const l of g.values()) for(const n of l) de.set(n, l);
   return de;
 }
+// ── Road Network (13.231, Missions 5 et 15) : le ou les plus courts
+// chemins d'hexes de route contigus du FBE à l'EBE ; les branches de même
+// longueur en font toutes partie. Graphe : les côtés d'hex traversés par
+// une route (sasl-terrain.js : routes), les sorties de route au bord d'un
+// board (routeBord) reliées à celles du board voisin d'en face, et, sur un
+// board de rivière (7, 8, 40), un pont possible dans chaque rangée de A9a
+// (I, Q et celle de l'étoile) : les hexes de rivière de la rangée et une
+// rive de chaque côté (13.2311 : le pont existe d'office le long du
+// Road Network). colonnes : {board: [rangées]} pour n'en garder que certaines.
+// → {ok, longueur, noeuds, cles, traversees, ponts, carrefours} ou {manque}.
+const _colsPontRiviere = nom => {
+  const e = _T.A9a.etoile[String(+nom)];
+  return e ? [...new Set(['I', e, 'Q'])] : [];
+};
+function _reseauRoutier(R, colonnes = {}){
+  const geo = _geo(R);
+  if(geo.manque) return {manque: geo.manque};
+  const N = new Map();
+  const noeud = (board, hex) => {
+    const p = geo.globale(board, hex), k = p.join(',');
+    let n = N.get(k);
+    if(!n){ n = {cle: k, p, locs: [], voisins: new Set()}; N.set(k, n); }
+    if(!n.locs.some(l => l.board === board && l.hex === hex)) n.locs.push({board, hex});
+    return n;
+  };
+  const lier = (a, b) => { if(a !== b){ a.voisins.add(b.cle); b.voisins.add(a.cle); } };
+  const sorties = [], traversees = [], riv = _T.A9a.boards.map(nomBoardVASL);
+  for(const b of R.boards){
+    const T = geo.TR[b.nom];
+    if(typeof T.routes !== 'string') return {manque: `routes du board ${b.nom} non lues (sasl/outils/sasl-terrain.js)`};
+    for(const l of T.routes.split(' ').filter(Boolean)){ const [x, y] = l.split('-'); lier(noeud(b.nom, x), noeud(b.nom, y)); }
+    for(const [bord, s] of Object.entries(T.routeBord || {}))
+      for(const hex of s.split(' ').filter(Boolean)) sorties.push({board: b.nom, hex, n: noeud(b.nom, hex), ecran: geo.ecranLocal(b.nom, bord)});
+    if(!riv.includes(b.nom) || !T.riviere) continue;
+    const eau = new Set(T.riviere.split(' '));
+    for(const col of colonnes[b.nom] || _colsPontRiviere(b.nom)){
+      const c = _colRang(col + '1')[0];
+      const hs = geo.hexes.filter(h => _colRang(h)[0] === c).sort((x, y) => _colRang(x)[1] - _colRang(y)[1]);
+      const idx = hs.map((h, i) => eau.has(h) ? i : -1).filter(i => i >= 0);
+      if(!idx.length) continue;
+      const pont = hs.slice(Math.max(0, idx[0] - 1), Math.min(hs.length - 1, idx[idx.length - 1] + 1) + 1);
+      for(let i = 0; i + 1 < pont.length; i++) lier(noeud(b.nom, pont[i]), noeud(b.nom, pont[i + 1]));
+      traversees.push({board: b.nom, col, hexes: pont, eau: pont.filter(h => eau.has(h))});
+    }
+  }
+  // Sorties face à face de deux boards voisins.
+  for(const s of sorties) for(const t of sorties)
+    if(s.board !== t.board && t.ecran === _OPP_ECRAN[s.ecran] && geo.portee(s.n.p, t.n.p) <= 1) lier(s.n, t.n);
+  const fbe = sorties.filter(s => s.ecran === geo.lay.fbe && geo.auBord(s.board, geo.lay.fbe));
+  const ebe = sorties.filter(s => s.ecran === geo.ebe && geo.auBord(s.board, geo.ebe));
+  const bfs = depart => {
+    const d = new Map(depart.map(s => [s.n.cle, 0])), file = [...d.keys()];
+    for(let i = 0; i < file.length; i++)
+      for(const v of N.get(file[i]).voisins) if(!d.has(v)){ d.set(v, d.get(file[i]) + 1); file.push(v); }
+    return d;
+  };
+  const d1 = bfs(fbe), d2 = bfs(ebe);
+  let L = Infinity;
+  for(const [k, x] of d1) if(d2.has(k)) L = Math.min(L, x + d2.get(k));
+  if(L === Infinity) return {ok: false, fbe: fbe.length, ebe: ebe.length};
+  const noeuds = [...N.values()].filter(n => d1.has(n.cle) && d2.has(n.cle) && d1.get(n.cle) + d2.get(n.cle) === L)
+    .map(n => Object.assign(n, {d1: d1.get(n.cle), d2: d2.get(n.cle)}));
+  const cles = new Set(noeuds.map(n => n.cle));
+  const sur = (board, hex) => cles.has(geo.globale(board, hex).join(','));
+  const ponts = [];
+  for(const b of R.boards) for(const pt of geo.TR[b.nom].ponts || [])
+    if(sur(b.nom, pt.hex)) ponts.push({board: b.nom, hexes: [pt.hex], riviere: false});
+  const tr = traversees.filter(t => t.eau.some(h => sur(t.board, h)));
+  for(const t of tr) ponts.push({board: t.board, hexes: t.hexes, riviere: true, col: t.col});
+  const carrefours = noeuds.filter(n => n.locs.some(l => (geo.TR[l.board].carrefours || '').split(' ').includes(l.hex)));
+  return {ok: true, longueur: L + 1, noeuds, cles, traversees: tr, ponts, carrefours, geo};
+}
+// Les boards en cours de pose (13.231) : un résumé réduit pour _geo.
+const _resumePartiel = (R, boards) => ({mapboards: R.mapboards, configuration: R.configuration, boards});
+const _texteReseau = r => r.ok ? `Road Network de ${r.longueur} hexes` : 'aucun Road Network';
 const _NIVEAUX_A9E = [[0, 1], [0], [1], [], 'tous', [2], [0, 2]];
 const _NOM_NIV = n => n === 0 ? 'sol' : `niveau ${n}`;
 const _locTexte = L => `${L.board}${L.hex}` + (L.niveau ? ` (${_NOM_NIV(L.niveau)})` : '');
@@ -1103,6 +1201,18 @@ function _suspects41(mis, su, cas, des, J, R, opts = {}){
           resultat: `${pris.length} S?`, effet: pris.map(_locTexte).join(' ')});
       }
     }
+    // Listes d'hexes données par la mission (Missions 5 et 15) : bâtiments
+    // et décombres avec 4.12, bois avec 4.13, le reste au sol.
+    if(c === 'l') for(const G of opts.groupes){
+      const pris = [];
+      for(const {board, hex, terrain} of G.items){
+        const b = R.boards.find(x => x.nom === board), I = _indexTerrain(board);
+        if(!ok413(b, hex)) continue;
+        const niv = !terrain && (I.bat.has(hex) || I.dec.has(hex)) ? niveauxBati(b, hex, false) : [0];
+        for(const n of niv) if(poser(b, hex, n, terrain || terrainDe(I, hex), false)) pris.push({board, hex, niveau: n});
+      }
+      J.ajouter({etape: G.etape, regle: G.regle, table: '—', resultat: `${pris.length} S?`, effet: pris.map(_locTexte).join(' ')});
+    }
   }
   if(opts.retour) return [...S.values()].sort(_ordreLoc);
   _finirS(R, [...S.values()], su, J);
@@ -1180,15 +1290,120 @@ function _suspectsRiviere(mis, su, des, J, R){
   _finirS(R, [...S.values()], su, J);
   if(su.reserve) R.aSaisir.push(`S? (Mission ${mis.id}) : ${su.reserve}`);
 }
+// ── Missions 5 et 15 : les S? le long du Road Network (R.reseau, 13.231).
+// Mission 5 (su.intersections) : par hex Intersection du Road Network
+// (3 côtés de route ou plus), un rayon {A6f} ; un S? dans chaque Location
+// de bâtiment/bois à portée (4.11-4.13), un seul par Location ; dans l'hex
+// Intersection lui-même s'il est Concealment Terrain, quel que soit le rayon.
+// Mission 15 (su.gris) : S? noirs dans chaque Location de Concealment
+// Terrain adjacente au Road Network, dans chaque hex de route à l'ouest d'un
+// pont du Road Network (en remontant le Road Network jusqu'au bord du
+// board), et selon 4.1e sur les trois boards ; S? gris dans un hex du Road
+// Network sur deux, de 6 hexes du FBE à 6 hexes de l'EBE.
+function _suspectsReseau(mis, su, des, J, R){
+  const r = R.reseau ? _reseauRoutier(R, R.reseau.colonnes) : null;
+  if(!r || !r.ok){
+    const pourquoi = r && r.manque || 'Road Network non déterminé (13.231)';
+    J.ajouter({etape: 'S? placement', regle: `S4.1 (Mission ${mis.id})`, table: '—', resultat: 'non placés', effet: pourquoi});
+    R.aSaisir.push(`S? (Mission ${mis.id}) : ${pourquoi} — à placer à la main (${su.texte})`);
+    return;
+  }
+  const geo = r.geo, saison = _saison(R), groupes = [];
+  const ct = (I, hex) => (Object.entries(I.cachettes).find(([t, h]) => saison[t] !== false && h.split(' ').includes(hex)) || [])[0];
+  // Bâtiments et décombres : toutes leurs Locations (terrain non donné, 4.12).
+  const item = (I, board, hex, t) => ({board, hex, terrain: I.bat.has(hex) || I.dec.has(hex) ? undefined : t});
+  if(su.intersections){
+    if(!r.carrefours.length) J.ajouter({etape: 'S? : Intersections', regle: `Mission ${mis.id}`, table: '—', resultat: 'aucune', effet: 'aucun hex du Road Network à 3 côtés de route ou plus : pas de S?'});
+    for(const X of r.carrefours){
+      const {board, hex} = X.locs[0];
+      const j = _jet(des, 'dr', CAT_S), l = ligne(_T.A6.f, j.final);
+      J.ajouter({etape: `Intersection ${board}${hex} : rayon`, regle: `Mission ${mis.id}`, table: `A6f [${_plage(l.cle)}]`, de: 'dr', cat: CAT_S,
+        bruts: j.bruts, final: j.final, resultat: `rayon ${l.valeur}`});
+      const items = [];
+      for(const b of R.boards){
+        const I = _indexTerrain(b.nom);
+        for(const h of new Set([...I.bat.keys(), ...I.woods]))
+          if(geo.portee(geo.globale(b.nom, h), X.p) <= l.valeur) items.push(item(I, b.nom, h));
+      }
+      const I0 = _indexTerrain(board), t0 = ct(I0, hex);
+      if(t0 && !items.some(x => x.board === board && x.hex === hex)) items.push(item(I0, board, hex, t0));
+      groupes.push({etape: `Intersection ${board}${hex} : S? (rayon ${l.valeur}${t0 ? ', hex en Concealment Terrain' : ''})`,
+        regle: `Mission ${mis.id}, 4.11-4.13`, items});
+    }
+  }
+  const gris = [];
+  if(su.gris){
+    const items = [];
+    for(const b of R.boards){
+      const I = _indexTerrain(b.nom);
+      for(const [t, liste] of Object.entries(I.cachettes)){
+        if(saison[t] === false) continue;
+        for(const h of liste.split(' ')){
+          const p = geo.globale(b.nom, h);
+          if(items.some(x => x.board === b.nom && x.hex === h) || !r.noeuds.some(n => geo.portee(n.p, p) <= 1)) continue;
+          items.push(item(I, b.nom, h, t));
+        }
+      }
+    }
+    groupes.push({etape: 'S? noirs : Concealment Terrain adjacent au Road Network', regle: `Mission ${mis.id}, 4.11-4.13`, items});
+    // Hexes de route à l'ouest de chaque pont du Road Network : en remontant
+    // le Road Network (d1 décroissant) sur le board du pont.
+    const parCle = new Map(r.noeuds.map(n => [n.cle, n]));
+    for(const P of r.ponts){
+      const cP = new Set(P.hexes.map(h => geo.globale(P.board, h).join(',')));
+      let front = r.noeuds.filter(n => cP.has(n.cle));
+      const d0 = Math.min(...front.map(n => n.d1));
+      front = front.filter(n => n.d1 === d0);
+      const vus = new Set(), items2 = [];
+      while(front.length){
+        const suiv = [];
+        for(const n of front) for(const v of n.voisins){
+          const m = parCle.get(v);
+          if(!m || vus.has(v) || cP.has(v) || m.d1 !== n.d1 - 1) continue;
+          const l = m.locs.find(x => x.board === P.board);
+          if(!l) continue;
+          vus.add(v); suiv.push(m); items2.push({board: l.board, hex: l.hex, terrain: 'route'});
+        }
+        front = suiv;
+      }
+      const nomP = P.riviere ? `${P.board}${P.hexes[0]}-${P.hexes[P.hexes.length - 1]}` : P.board + P.hexes[0];
+      groupes.push({etape: `S? noirs : route à l'ouest du pont ${nomP}`, regle: `Mission ${mis.id}`, items: items2});
+    }
+    if(!r.ponts.length) J.ajouter({etape: 'S? noirs : pont du Road Network', regle: `Mission ${mis.id}`, table: '—', resultat: 'aucun pont', effet: 'pas de S? de route à l\'ouest d\'un pont'});
+    // S? gris.
+    const elig = r.noeuds.filter(n => geo.distFBE(n.p) >= 6 && geo.distEBE(n.p) >= 6);
+    const d0 = Math.min(...elig.map(n => n.d1));
+    for(const n of elig.filter(x => (x.d1 - d0) % 2 === 0).sort((a, b) => a.d1 - b.d1)){
+      const {board, hex} = n.locs[0];
+      gris.push({board, hex, niveau: 0, terrain: 'route', n: 1, gris: true});
+    }
+    J.ajouter({etape: 'S? gris', regle: `Mission ${mis.id}`, table: '—', resultat: `${gris.length} S?`,
+      effet: 'un hex du Road Network sur deux, de 6 hexes du FBE à 6 hexes de l\'EBE : ' + gris.map(_locTexte).join(' ')});
+  }
+  const S = new Map();
+  _suspects41(mis, su, ['l'], des, J, R, {groupes, S, retour: true});
+  if(su.gris){
+    // 4.1e sur les trois boards (sans minimum), au plus 2 S? par Location.
+    const placements = _tirage41e(des, J, R);
+    R.placementsS = placements;
+    const g = _geoSuspects(R);
+    for(const L of _poserSuspects(g, placements, J)){
+      const k = geo.globale(L.board, L.hex).join(',') + '|0', x = S.get(k);
+      if(x) x.n = Math.min(2, x.n + L.n); else S.set(k, {...L, vpo: false});
+    }
+  }
+  _finirS(R, [...S.values(), ...gris], su, J);
+  if(gris.length) R.aSaisir.push(`S? gris (Mission ${mis.id}, Retreat Attitude, MSR 2) : posés avec le pion S? de base — à distinguer des noirs à la main : ${gris.map(_locTexte).join(' ')}`);
+}
 // Fin du placement : la liste des S?, le total, ce qui reste à la main.
 function _finirS(R, locations, su, J){
   const liste = locations.slice().sort(_ordreLoc);
-  R.S = liste.map(({board, hex, niveau, terrain, n, vpo}) => ({board, hex, niveau, terrain, n, vpo}));
+  R.S = liste.map(({board, hex, niveau, terrain, n, vpo, gris}) => Object.assign({board, hex, niveau, terrain, n, vpo}, gris ? {gris} : {}));
   R.totalS = liste.reduce((t, L) => t + L.n, 0);
   J.ajouter({etape: 'S? : total', regle: `S4.1 (${su.method})`, table: '—', resultat: `${R.totalS} S? en ${liste.length} Location(s)`});
   const etages = liste.filter(L => L.niveau > 0);
   if(etages.length) R.aSaisir.push(`S? en étage (pions posés dans l'hex, niveau à marquer) : ${etages.map(_locTexte).join(' ')}`);
-  const crest = liste.filter(L => _indexTerrain(L.board).dep.has(L.hex));
+  const crest = liste.filter(L => L.terrain !== 'route' && _indexTerrain(L.board).dep.has(L.hex));
   if(crest.length) R.aSaisir.push(`S? en dépression, en Crest (4.14, B20.9 ; côtés vers le FBE à choisir) : ${crest.map(_locTexte).join(' ')}`);
   if(su.note41) R.aSaisir.push(`S? : ${su.note41}`);
 }
@@ -1254,7 +1469,6 @@ function _specBoard(mb, i, ctx){
 // choix, la première de la liste.
 function tirerBoards(mis, des, J, R, dispo, choixA8){
   const mb = mis.mapboards;
-  const enJeu = new Set();
   R.boards = [];
   // 1. Configuration, quand la mission en propose plusieurs.
   R.configuration = mb.configurations && mb.configurations.length === 1 ? mb.configurations[0] : undefined;
@@ -1311,7 +1525,8 @@ function tirerBoards(mis, des, J, R, dispo, choixA8){
       effet: `board le plus à l'ouest sur ${mb.ouestA8b.table} si dr ${_plage(mb.ouestA8b.dr)}`});
   }
   const exclus = mb.exclureTypes || [];
-  for(let i = 1; i <= mb.initialCount; i++){
+  // Un board à la place i (1 = ouest) : colonne, numéro, alignement.
+  const tirerUn = i => {
     const sp = _specBoard(mb, i, ctx);
     let col = null, b = null;
     if(sp.boardDr){
@@ -1358,12 +1573,11 @@ function tirerBoards(mis, des, J, R, dispo, choixA8){
       const fin = J.lignes[J.lignes.length - 1];
       if(exclus.includes(_typeBoard(cell))){ fin.effet = `relance : board « ${_typeBoard(cell)} » exclu (Mission ${mis.id})`; fin.relance = true; continue; }
       if(!dispo.includes(nom)){ fin.effet = `relance : board ${nom} absent de VASL (13.22)`; fin.relance = true; continue; }
-      if(enJeu.has(nom)){ fin.effet = `relance : board ${nom} déjà en jeu (13.22, 13.3)`; fin.relance = true; continue; }
+      if(R.boards.some((x, k) => k !== i - 1 && x.nom === nom)){ fin.effet = `relance : board ${nom} déjà en jeu (13.22, 13.3)`; fin.relance = true; continue; }
       fin.effet = `board ${nom}`;
       b = {rang: i, colonne: col, numero: cell, nom, table: sp.colonne ? null : sp.table};
     }
     if(!b) throw new Error(`Board ${i} : trop de relances (13.22)`);
-    enJeu.add(b.nom);
     // 4. 13.23 Alignement : dr <= 3, le numéro va vers le nord (ou la
     // direction que donne la mission pour sa configuration).
     const ja = _jet(des, 'dr', 'Other');
@@ -1382,8 +1596,46 @@ function tirerBoards(mis, des, J, R, dispo, choixA8){
     J.ajouter({etape: `Board ${i} alignement`, regle: '13.23', table: '—', de: 'dr', cat: 'Other',
       bruts: ja.bruts, final: ja.final, resultat: res, effet: b.alignement === null ? 'selon la configuration' : ''});
     b.alignementTexte = res;
-    R.boards.push(b);
-  }
+    return b;
+  };
+  // 13.231 : un Road Network du FBE à l'EBE (celui des boards déjà posés) ;
+  // sinon l'alignement inverse ; sinon le board est écarté et un autre tiré.
+  const placer = i => {
+    for(let essai = 1; ; essai++){
+      if(essai > 50) throw new Error(`Board ${i} : aucun Road Network après ${essai - 1} boards (13.231)`);
+      const b = tirerUn(i);
+      if(!mb.roadNetwork) return b;
+      const nb = Math.max(R.boards.length, i);
+      const avec = al => {
+        const bs = R.boards.slice(0, nb);
+        bs[i - 1] = Object.assign({}, b, {alignement: al});
+        return _reseauRoutier(_resumePartiel(R, bs));
+      };
+      let r = avec(b.alignement);
+      if(r.manque){
+        J.ajouter({etape: `Board ${i} Road Network`, regle: '13.231', table: '—', resultat: 'non vérifié', effet: r.manque});
+        R.aSaisir.push(`Board ${b.nom} : Road Network (13.231) à vérifier à la main — ${r.manque}`);
+        return b;
+      }
+      if(r.ok){
+        J.ajouter({etape: `Board ${i} Road Network`, regle: '13.231', table: '—', resultat: _texteReseau(r), effet: `boards ${nb > 1 ? '1-' + nb : '1'}, du FBE à l'EBE`});
+        return b;
+      }
+      const inv = _OPPOSE[b.alignement];
+      r = avec(inv);
+      if(r.ok){
+        b.alignement = inv;
+        b.alignementTexte = _ALIGN[inv] + ' (inversé, 13.231)';
+        J.ajouter({etape: `Board ${i} Road Network`, regle: '13.231', table: '—', resultat: _texteReseau(r),
+          effet: `aucun dans l'alignement tiré : alignement inversé, ${_ALIGN[inv]}`});
+        return b;
+      }
+      J.ajouter({etape: `Board ${i} Road Network`, regle: '13.231', table: '—', resultat: 'aucun Road Network',
+        effet: `board ${b.nom} écarté (dans les deux sens) : un autre board est tiré`, relance: true});
+    }
+  };
+  for(let i = 1; i <= mb.initialCount; i++) R.boards.push(placer(i));
+  if(mb.roadNetwork) _reseauFinal(mis, mb, des, J, R, placer);
   // Moitié de la carte en jeu (Mission 6), après l'alignement.
   if(mb.moitie){
     const j = _jet(des, 'dr', 'Other');
@@ -1405,6 +1657,61 @@ function tirerBoards(mis, des, J, R, dispo, choixA8){
   }
 }
 
+// Après la pose des boards d'une mission à Road Network : Mission 15, un
+// pont du Road Network sur un des deux boards les plus près de l'EBE
+// (sinon relancer, en commençant par le board le plus près de l'EBE :
+// convention VASLweb, on alterne ensuite les deux boards) ; pont de
+// rivière d'office le long du Road Network (13.2311), A9a si plusieurs
+// rangées conviennent ; le Road Network retenu dans R.reseau.
+function _reseauFinal(mis, mb, des, J, R, placer){
+  const calc = (col = {}) => _reseauRoutier(_resumePartiel(R, R.boards.slice()), col);
+  let r = calc();
+  if(r.manque) return;
+  const n = R.boards.length;
+  if(mb.pontReseauEst){
+    const proches = () => R.boards.slice(Math.max(0, n - 2)).map(b => b.nom);
+    for(let essai = 0; ; essai++){
+      const ponts = r.ok ? r.ponts.filter(p => proches().includes(p.board)) : [];
+      const ok = ponts.length > 0;
+      J.ajouter({etape: 'Pont du Road Network', regle: `S13 (Mission ${mis.id})`, table: '—',
+        resultat: ok ? ponts.map(p => p.board + (p.riviere ? ` rangée ${p.col} (rivière)` : p.hexes[0])).join(', ') : 'aucun',
+        effet: ok ? `sur un des deux boards les plus près de l'EBE (${proches().join(', ')})`
+          : `aucun sur ${proches().join(', ')} : le board ${essai % 2 === 0 || n < 2 ? n : n - 1} est retiré`, relance: !ok});
+      if(ok) break;
+      if(essai >= 100) throw new Error(`Mission ${mis.id} : aucun pont du Road Network après ${essai} relances`);
+      const k = essai % 2 === 0 || n < 2 ? n : n - 1;
+      R.boards[k - 1] = placer(k);
+      r = calc();
+    }
+  }
+  if(!r.ok) return;
+  // Pont de rivière d'office : une rangée par board de rivière traversé.
+  const colonnes = {};
+  for(const nom of [...new Set(r.traversees.map(t => t.board))]){
+    const cols = r.traversees.filter(t => t.board === nom).map(t => t.col);
+    if(cols.length === 1){ colonnes[nom] = cols; continue; }
+    for(let essai = 0; !colonnes[nom]; essai++){
+      if(essai >= 50) throw new Error(`Board ${nom} : A9a, trop de relances (13.2311)`);
+      const j = _jet(des, 'dr', 'Other'), l = ligne(_T.A9a.lignes, j.final);
+      const tirees = l.cle === 'ge5' ? [] : l.valeur.split(' et ').map(x => x.endsWith('*') ? _T.A9a.etoile[String(+nom)] : x);
+      const gardees = tirees.filter(c => cols.includes(c));
+      J.ajouter({etape: `Board ${nom} pont du Road Network`, regle: '13.2311', table: `A9a [${_plage(l.cle)}]`, de: 'dr', cat: 'Other',
+        bruts: j.bruts, final: j.final, resultat: tirees.length ? 'rangée ' + tirees.join(' et ') : l.valeur,
+        effet: gardees.length ? `rangées possibles ${cols.join(', ')} : pont en ${gardees.join(' et ')}` : `aucune des rangées ${cols.join(', ')} : relance`,
+        relance: !gardees.length});
+      if(gardees.length) colonnes[nom] = gardees;
+    }
+  }
+  if(Object.keys(colonnes).length) r = calc(colonnes);
+  const loc = x => x.locs[0].board + x.locs[0].hex;
+  R.reseau = {longueur: r.longueur, tours: Math.ceil(r.longueur / 5), colonnes,
+    hexes: r.noeuds.slice().sort((a, b) => a.d1 - b.d1).map(loc),
+    carrefours: r.carrefours.map(loc),
+    ponts: r.ponts.map(p => ({board: p.board, hexes: p.hexes, riviere: p.riviere, col: p.col}))};
+  J.ajouter({etape: 'Road Network', regle: '13.231', table: '—', resultat: _texteReseau(r),
+    effet: `${R.reseau.hexes.length} hexes (branches de même longueur comprises) ; nombre minimum de tours ${r.longueur} ÷ 5 = ${R.reseau.tours} (FRU)`
+      + (R.reseau.ponts.length ? ` ; ponts : ${R.reseau.ponts.map(p => p.board + (p.riviere ? ` rangée ${p.col} (${p.hexes[0]}-${p.hexes[p.hexes.length - 1]})` : p.hexes[0])).join(', ')}` : '')});
+}
 // Les boards tirés, prêts pour le BoardSwapper (js/boards.js).
 // Repère : le nord de la mission est d'un côté de l'écran (nordEcran de
 // la mission pour sa configuration) ; le FBE est toujours le bord ouest
@@ -1519,7 +1826,7 @@ const _cellules = e => [e.n, e.etape, e.regle, e.table, e.de, e.cat, e.bruts.joi
 // Version du générateur : à augmenter quand les jets changent (tables,
 // ordre, étapes). 1 : A7 et paramètres ; 2 : + configuration, boards et
 // alignement (étape 2). Un journal sans « generateur= » est de la version 1.
-const GENERATEUR = 10;  // 3 : ponts et cours d'eau (13.4-13.6) ; 4 : OB FRIENDLY ; 5 : S? 4.1e (A6d, chits, A6f) ; 6 : S? posés, total ≥ 15 ou tout refaire ; 7 : météo, EC, vent ; 8 : les 21 missions ; 9 : VPO (S14, A10a) et S? 4.1a-d ; 10 : S? des Missions 17 et 18
+const GENERATEUR = 11;  // 3 : ponts et cours d'eau (13.4-13.6) ; 4 : OB FRIENDLY ; 5 : S? 4.1e (A6d, chits, A6f) ; 6 : S? posés, total ≥ 15 ou tout refaire ; 7 : météo, EC, vent ; 8 : les 21 missions ; 9 : VPO (S14, A10a) et S? 4.1a-d ; 10 : S? des Missions 17 et 18 ; 11 : Road Network (13.231), S? des Missions 5 et 15
 const _entete = p => `# SASL v1 ; generateur=${GENERATEUR} ; friendly=${p.friendly} ; enemy=${p.enemy} ; date=${p.date} ; posture=${p.postureDemandee || p.posture}`
   + (p.missionImposee ? ` ; mission=${p.missionImposee}` : '')
   + (p.choixA8 && p.choixA8.length ? ` ; choixA8=${p.choixA8.join(',')}` : '')
@@ -1634,7 +1941,7 @@ function comparer(a, b){
 }
 
 // Pour les essais : S14 et S4.1a-d sur un résumé fait à la main.
-const _essais = {tirerVPO, tirerSuspects, _geo};
+const _essais = {tirerVPO, tirerSuspects, _geo, _reseauRoutier, tirerBoards, tirerEau};
 return {_essais, borne, ligne, mois, elr, dansPeriode, piecesOB, coutAchat, equivalentSquads, LETTRES, choisirMission, genererMission, placementsRoster, ficheInfo, nomBoardVASL, boardsPourBoardSwapper, versTexte, versCSV, lireJournal,
         lireDesImposes, desImposes, comparer, GENERATEUR, ecranDe, COLONNES, POSTURES, DATES_V1};
 })();

@@ -158,6 +158,36 @@ ENEMY Allied Minor polonais, en 9/39 ou 10/39. Le joueur choisit la posture
    Mission 17, board sans rivière : 4.1d, avec un rayon tiré une fois sur
    {A6a}. Mission 18 : la réserve hors carte (MSR 2) va dans « À saisir ».
 
+   **Road Network (13.231), Missions 5 et 15** : le ou les plus courts
+   chemins d'hexes de route du FBE à l'EBE (les branches de même longueur
+   comptent toutes). Les routes de chaque board sont relevées dans VASL
+   (côtés d'hex traversés par une route ou un pont, sorties au bord du
+   board, hexes à 3 côtés de route ou plus = « Intersections »).
+   - À la pose de chaque board : s'il n'y a pas de Road Network jusqu'au
+     nouvel EBE, l'alignement est inversé ; s'il n'y en a toujours pas, le
+     board est écarté et un autre est tiré (A8 et A9).
+   - Mission 15 : sans pont du Road Network sur un des deux boards les plus
+     près de l'EBE, le board le plus à l'est est retiré, puis l'autre, en
+     alternant, jusqu'à ce qu'il y en ait un.
+   - 13.2311 : un pont d'un hex du Road Network est intact sans A9c ; sur
+     un board de rivière, le pont de plusieurs hexes existe d'office dans
+     une rangée de A9a qui porte le Road Network (A9a seulement si
+     plusieurs rangées conviennent), puis A9b. Avec A9 −1, les boards de
+     rivière ne sortent pas dans ces deux missions.
+   - Le résumé donne la longueur et le nombre minimum de tours (÷ 5, FRU).
+
+   **Mission 5** : un rayon {A6f} par Intersection du Road Network ; un S?
+   dans chaque Location de bâtiment (4.12) ou de bois (4.13) à portée, un
+   seul par Location, jamais à 3 hexes ou moins du FBE ; un S? dans
+   l'Intersection elle-même si elle est Concealment Terrain.
+
+   **Mission 15** : S? noirs dans chaque Location de Concealment Terrain
+   adjacente au Road Network, dans chaque hex du Road Network à l'ouest
+   d'un pont du Road Network jusqu'au bord du board, et 4.1e sur les trois
+   boards (sans minimum) ; S? gris dans un hex du Road Network sur deux, de
+   6 hexes du FBE à 6 hexes de l'EBE. Les S? gris sont posés avec le pion
+   S? de base et listés dans « À saisir » (pas de pion gris connu).
+
    À faire à la main (« À saisir ») : le niveau des S? en étage (le pion
    est posé dans l'hex), le Crest des S? en dépression (4.14), les S?
    autour d'un VPO de pont.
@@ -206,10 +236,9 @@ Quand la mission laisse la sous-table de A8 au choix du joueur (Mission
 11), le panneau la demande pour chaque board (« Boards au choix du
 joueur ») ; le choix est écrit en tête du journal et sert au rejeu.
 
-Les S? sont placés pour les méthodes 4.1a à 4.1e. Les autres méthodes
-(réserve hors carte, Human Wave, colonne, placements propres à une
-mission comme les Missions 5 et 15) vont dans « À saisir », avec
-le texte de la mission. Les VPO tirés sur A10a et leurs Locations sont
+Les S? sont placés pour les méthodes 4.1a à 4.1e et pour les Missions 5,
+15, 17 et 18. Les autres méthodes (réserve hors carte, Human Wave,
+colonne) vont dans « À saisir », avec le texte de la mission. Les VPO tirés sur A10a et leurs Locations sont
 dans le résumé. VP, MSR et fin y sont montrés comme du texte. Les conventions où le livret ne
 chiffre pas un dr sont dans `DOUTES.md`. Les documents de travail, les
 doutes et les choix à confirmer sont dans `sasl/analyses/` (`DOUTES.md`).

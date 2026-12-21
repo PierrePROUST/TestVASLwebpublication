@@ -228,12 +228,18 @@ const SASL_PONTS_RIVIERE = {
 //     pontMission (pont de la MSR, à la place de A9a/A9b) ; moitie (dr
 //     de la moitié en jeu) ;
 //   mapboards.pasDeFBE (Mission 16 : 4.11 et 14.11 sans objet) ;
+//   mapboards.roadNetwork (Missions 5, 15 : chaque board posé pour qu'un
+//     Road Network aille du FBE à l'EBE, 13.231 ; ponts 13.2311),
+//     mapboards.pontReseauEst (Mission 15 : un pont du Road Network sur un
+//     des deux boards les plus près de l'EBE) ;
 //   vpoTirage {table: 'A6x', boards?: [rangs d'ouest en est], note?} :
 //     nombre de VPO par board au dr sur A6x, place sur A10a (S14) ;
 //   suspects.maxHorsVPO (S? par Location hors VPO), suspects.note41,
 //     method 'riviere' (Missions 17, 18 : board de rivière, max S?,
 //     rayonA6 du 4.1d du board sans rivière, reserve à saisir),
 //     suspects.boardsA8e (4.1c sur les boards tirés sur A8e seulement) ;
+//     method 'reseau' (Missions 5, 15 : S? le long du Road Network ;
+//     intersections : rayon A6f par Intersection ; gris : S? noirs et gris) ;
 //   le reste (vpo, suspects.texte, sequence, end.texte, vp, msr) est du
 //   texte, montré dans le résumé.
 const SASL_MISSIONS = {
@@ -359,11 +365,11 @@ const SASL_MISSIONS = {
       enemyAC:    {die: 'dr', rows: [['le2', 2], ['ge3', 3]]},
       enemyRE:    {die: 'dr', rows: [['le3', '4/5'], ['ge4', '3/4']]},
       friendlyRE: {die: 'dr', rows: [['1', '5/6'], ['2-4', '4/5'], ['ge5', '3/4']]}},
-    mapboards: {table: 'A8e', initialCount: 3, activationDuringPlay: false, drmA9: -1,
+    mapboards: {table: 'A8e', initialCount: 3, activationDuringPlay: false, drmA9: -1, roadNetwork: true,
       configurations: ['A'], plans: {A: [{ouest: 0, nord: 0}, {ouest: 1, nord: 0}, {ouest: 2, nord: 0}]}, nordEcran: {A: 'gauche'},
       exc: "chaque board posé pour qu'un Road Network (13.231) aille du FBE à l'EBE ; DRM −1 à chaque DR de A9"},
     vpo: null,
-    suspects: {method: 'mission', texte: "Un S? dans chaque Location de bâtiment/bois (EXC : 4.11-.13) dans un rayon {A6f} de chaque hex « Intersection » "
+    suspects: {method: 'reseau', intersections: true, maxHorsVPO: 1, texte: "Un S? dans chaque Location de bâtiment/bois (EXC : 4.11-.13) dans un rayon {A6f} de chaque hex « Intersection » "
       + "(hex à 3 côtés de route ou plus) du Road Network de chaque board ; un seul S? par Location en cas de chevauchement ; aucun sans Concealment Terrain "
       + "dans le rayon ; un S? dans l'hex Intersection s'il est Concealment Terrain."},
     sequence: {suspectsFirst: true, friendly: 'offboard, entrée par le FBE à partir du tour 1', entree: 'FBE', tourEntree: 1, firstMover: 'FRIENDLY'},
@@ -614,11 +620,13 @@ const SASL_MISSIONS = {
       enemyAC:    {die: 'dr', rows: [['le2', 2], ['ge3', 3]]},
       enemyRE:    {die: 'dr', rows: [['le3', '4/5'], ['ge4', '3/4']]},
       friendlyRE: {die: 'dr', rows: [['1', '5/6'], ['2-4', '4/5'], ['ge5', '3/4']]}},
-    mapboards: {table: 'A8c', initialCount: 3, activationDuringPlay: false, drmA9: -1,
+    mapboards: {table: 'A8c', initialCount: 3, activationDuringPlay: false, drmA9: -1, roadNetwork: true, pontReseauEst: true,
       configurations: ['A'], plans: {A: [{ouest: 0, nord: 0}, {ouest: 1, nord: 0}, {ouest: 2, nord: 0}]}, nordEcran: {A: 'gauche'},
       exc: "chaque board posé pour qu'un Road Network (13.231) aille du FBE à l'EBE ; DRM −1 à chaque DR de A9 ; un des deux boards les plus proches de l'EBE doit avoir un pont du Road Network, sinon relancer en commençant par le board le plus proche de l'EBE"},
     vpo: null,
-    suspects: {method: 'mission', texte: "S? noirs : un dans chaque Location de Concealment Terrain adjacente au Road Network ; un dans chaque hex de route à l'ouest du pont du Road Network (ou, si le pont est sur une route surtout est-ouest hors Road Network, du côté de l'EBE ou hors Road Network) ; sur les trois boards selon 4.1e. "
+    suspects: {method: 'reseau', gris: true,
+      note41: "si le pont du Road Network est sur une route surtout est-ouest hors Road Network, les S? de route vont du côté de l'EBE ou hors Road Network : à vérifier à la main",
+      texte: "S? noirs : un dans chaque Location de Concealment Terrain adjacente au Road Network ; un dans chaque hex de route à l'ouest du pont du Road Network (ou, si le pont est sur une route surtout est-ouest hors Road Network, du côté de l'EBE ou hors Road Network) ; sur les trois boards selon 4.1e. "
       + "S? gris : un dans un hex sur deux du Road Network, de 6 hexes du FBE à 6 hexes de l'EBE."},
     sequence: {suspectsFirst: true, friendly: 'offboard, entrée par le FBE à partir du tour 1', entree: 'FBE', tourEntree: 1, firstMover: 'FRIENDLY'},
     end: {texte: "Nombre minimum de tours = longueur du plus court Road Network (hexes et demi-hexes de route) ÷ 5 (FRU) ; à la fin de chaque Player Turn à partir de ce tour, dr ≤ 3 : la mission finit."},

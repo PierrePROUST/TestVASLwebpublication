@@ -320,7 +320,8 @@ essai('13.5 / 13.6 : pont d\'un hex (A9c, A9d drm board c), rivière de bd40 (A9
   const d49 = g.journal.find(e => e.etape === 'Pont 49 F4 type');
   assert.deepStrictEqual([d49.drm, d49.final, d49.resultat], [-2, 1, 'Two-lane stone']);
   assert.ok(g.journal.some(e => e.etape === 'Board 40 cours d\'eau' && /rivière/.test(e.resultat)));
-  assert.ok(g.resume.aSaisir.some(x => /13\.2311/.test(x)));
+  // Mission sans Road Network : 13.2311 sans objet.
+  assert.ok(!g.resume.aSaisir.some(x => /13\.2311/.test(x)));
   const bs = S.boardsPourBoardSwapper(g.resume);
   assert.deepStrictEqual(bs.options.map(o => o.option), ['Add I1-I4 Bridge', 'Add Q1-Q4 Bridge']);
   assert.ok(bs.avis.some(a => /board 49 F4 : pont d'un hex intact, Two-lane stone/.test(a)));
@@ -388,7 +389,7 @@ essai('OB → pions VASL (ob-reference.js : buildFile de VASL)', () => {
   assert.deepStrictEqual(p['leader 9-2'], [1, '2431', 'geL92']);
   assert.deepStrictEqual(piles.filter(x => x.sw).map(x => x.libelle), ['HMG', 'MMG', 'LMG', '50mm MTR', 'ATR']);
 });
-essai('Journal : générateur 10 (S? des Missions 17 et 18)', () => assert.strictEqual(S.GENERATEUR, 10));
+essai('Journal : générateur 11 (Road Network, S? des Missions 5 et 15)', () => assert.strictEqual(S.GENERATEUR, 11));
 
 // ── S15.1 : achat de 130 BPV (Chapter H).
 essai('Achat : BPV (National Capabilities Chart) et limites H1.11 / H1.212', () => {
@@ -593,9 +594,16 @@ essai('Missions : les 21 sont transcrites, chaque table couvre tous les jets', (
     for(const c of mb.configurations) assert.strictEqual(mb.plans[c].length, mb.initialCount, `plan ${m} ${c}`);
   }
 });
-essai('Missions : chacune se génère jusqu\'au bout (dés fixes, Offense)', () => {
+// Dés au hasard reproductibles (générateur de Park-Miller) : la suite
+// fixe, périodique, peut tourner sans fin sur les mêmes boards (Mission 15).
+const suiteGraine = graine => {
+  let x = graine;
+  const d = () => 1 + Math.floor((x = (x * 16807) % 2147483647) / 2147483647 * 6);
+  return {DR: () => [d(), d()], dr: () => [d()], chit: (c, r) => r[(x = (x * 16807) % 2147483647) % r.length]};
+};
+essai('Missions : chacune se génère jusqu\'au bout (dés au hasard reproductibles, Offense)', () => {
   for(const m of Object.keys(MIS)){
-    const g = gen({posture: 'offense', missionImposee: +m}, '');
+    const g = gen({posture: 'offense', missionImposee: +m}, '', suiteGraine(7919 * +m));
     assert.strictEqual(g.resume.transcrite, true);
     assert.strictEqual(g.resume.boards.length, MIS[m].mapboards.initialCount, `Mission ${m}`);
     assert.ok(S.boardsPourBoardSwapper(g.resume).boards.length, `Mission ${m}`);
@@ -880,9 +888,120 @@ essai('Mission 17 : board de rivière, puis 4.1d au rayon {A6a} sur le board san
   assert.ok(sur04.some(L => !L.vpo && g.portee(g.globale('04', L.hex), o6) >= 3));
   assert.ok(!R.aSaisir.some(x => /non automatisé/.test(x)));
 });
-essai('Missions 4.1a-d, 17, 18 : S? placés, pas de « placement non automatisé »', () => {
-  for(const m of [1, 3, 4, 6, 7, 16, 17, 18, 20]){
-    const g = gen({posture: 'offense', missionImposee: m}, '');
+
+// ── Road Network (13.231), Missions 5 et 15.
+const {SASL_MISSIONS: MIS5} = require('../donnees/sasl-tables.js');
+const resumeBoards = (m, bs) => ({mapboards: MIS5[m].mapboards, configuration: 'A',
+  boards: bs.map(([nom, al]) => ({nom, numero: nom, alignement: al, alignementTexte: al}))});
+const journalEssai = () => ({lignes: [], ajouter(e){ this.lignes.push(e); return e; }});
+essai('Terrain : routes de bd04 (côtés traversés, sorties, pas de faux carrefour le long d\'un côté)', () => {
+  const {SASL_TERRAIN: TR} = require('../donnees/sasl-terrain.js');
+  const t = TR['04'], routes = t.routes.split(' ');
+  assert.deepStrictEqual(t.routeBord, {haut: 'I1 Q1 Y1', bas: 'I10 Q10 Y10', gauche: 'A5 A6', droite: 'GG5 GG6'});
+  for(const l of ['R2-S3', 'Q2-R2', 'X3-Y3', 'Y2-Y3', 'Y3-Z2', 'A6-B5', 'FF5-GG5']) assert.ok(routes.includes(l), l);
+  assert.ok(!routes.includes('A5-A6') && !routes.includes('GG5-GG6'));
+  // Y3 : T de routes ; FF5 : deux routes qui se rejoignent avant le bord.
+  assert.deepStrictEqual(t.carrefours.split(' '), ['Y3', 'FF5']);
+  // bd39 : la route de I1 s'arrête au bord, aucune route ne va du haut au bas.
+  assert.ok(!TR['39'].routes.split(' ').some(l => l.split('-').includes('I1')));
+});
+essai('13.231 : Road Network d\'un board (bd04), branches de même longueur, sens du board', () => {
+  const r = S._essais._reseauRoutier(resumeBoards(5, [['04', 'nord']]));
+  assert.ok(r.ok);
+  // Le plus court : Q1…Q10 ? non, la route de Q s'arrête ; Y10 → Y1 par la boucle de FF5.
+  const hexes = r.noeuds.map(n => n.locs[0].hex);
+  assert.ok(hexes.includes('FF5') && hexes.includes('Y1') && hexes.includes('Y10'));
+  assert.strictEqual(r.longueur, Math.max(...r.noeuds.map(n => n.d1)) + 1);
+  // Board retourné : le même Road Network.
+  assert.strictEqual(S._essais._reseauRoutier(resumeBoards(5, [['04', 'sud']])).longueur, r.longueur);
+  // bd39 : aucun, dans les deux sens.
+  for(const al of ['nord', 'sud']) assert.strictEqual(S._essais._reseauRoutier(resumeBoards(5, [['39', al]])).ok, false);
+});
+essai('13.2311 : bd40, pont de rivière d\'office dans une rangée de A9a (Q1-Q4, ou I1-I4 seul)', () => {
+  const r = S._essais._reseauRoutier(resumeBoards(5, [['40', 'nord']]));
+  assert.deepStrictEqual(r.ponts, [{board: '40', hexes: ['Q1', 'Q2', 'Q3', 'Q4'], riviere: true, col: 'Q'}]);
+  const rI = S._essais._reseauRoutier(resumeBoards(5, [['40', 'nord']]), {'40': ['I']});
+  assert.deepStrictEqual(rI.ponts.map(p => p.hexes.join(' ')), ['I1 I2 I3 I4']);
+  assert.ok(rI.longueur > r.longueur);
+});
+essai('13.2311 : tirerEau, pont d\'un hex du Road Network intact sans A9c, pont de rivière sans A9a', () => {
+  const R = resumeBoards(5, [['40', 'nord']]);
+  Object.assign(R, {aSaisir: [], vpo: null, reseau: {colonnes: {'40': ['Q']},
+    ponts: [{board: '40', hexes: ['C6'], riviere: false}, {board: '40', hexes: ['Q1', 'Q2', 'Q3', 'Q4'], riviere: true, col: 'Q'}]}});
+  const J = journalEssai();
+  // A9d dr 1 → Two-lane stone ; A9b dr 2 − 1 (4 hexes) → Two-lane stone.
+  S._essais.tirerEau(S.desImposes(S.lireDesImposes('1 2'), null), J, R, require('../donnees/sasl-terrain.js').SASL_TERRAIN);
+  assert.deepStrictEqual(R.eau[0].ponts, [{hex: 'C6', sur: 'Shallow Stream', intact: true, reseau: true, type: 'Two-lane stone'}]);
+  assert.deepStrictEqual(R.eau[0].riviere.ponts.map(p => [p.rangee, p.type, p.vasl.hexes]), [['Q', 'Two-lane stone', 'Q1-Q4']]);
+  assert.ok(J.lignes.some(e => e.regle === '13.2311' && /sans A9a/.test(e.effet)));
+  assert.ok(!J.lignes.some(e => /A9a|A9c/.test(e.table)));
+});
+essai('13.231 : Mission 5, board sans Road Network écarté, alignement inversé', () => {
+  // Board 1 : A8e DR 10 → Hills, A9 DR 10 − 1 → w39, dr 1 (nord) : aucun
+  // Road Network, ni en sens inverse → écarté ; A8e DR 6 → Farmland, A9
+  // DR 5 − 1 → 43, dr 1. Board 2 (dés au hasard, graine 11) : v24, dr 6 → inversé.
+  const g = gen({posture: 'offense', missionImposee: 5}, '2+2 3+3 2 1 5 5+5 5+5 1 3+3 2+3 1', suiteGraine(11));
+  const rn = g.journal.filter(e => /Road Network$/.test(e.etape));
+  assert.match(rn[0].effet, /board 39 écarté/);
+  assert.strictEqual(rn[0].relance, true);
+  assert.match(rn[2].effet, /alignement inversé, numéro vers le nord/);
+  const R = g.resume;
+  assert.deepStrictEqual(R.boards.slice(0, 2).map(b => [b.nom, b.alignement]), [['43', 'nord'], ['24', 'nord']]);
+  assert.match(R.boards[1].alignementTexte, /inversé, 13\.231/);
+  assert.ok(R.reseau.longueur > 30 && R.reseau.tours === Math.ceil(R.reseau.longueur / 5));
+  assert.ok(g.journal.some(e => e.etape === 'Road Network' && /÷ 5/.test(e.effet)));
+});
+essai('Mission 5 : S? autour des Intersections du Road Network (A6f), un par Location', () => {
+  for(const graine of [1, 2, 3, 4, 5]){
+    const g = gen({posture: 'offense', missionImposee: 5}, '', suiteGraine(graine));
+    const R = g.resume, geo = S._essais._geo(R);
+    assert.ok(!R.aSaisir.some(x => /non automatisé/.test(x)));
+    assert.ok(R.S.every(L => L.n === 1));
+    const rayons = g.journal.filter(e => /^Intersection .* : rayon$/.test(e.etape));
+    assert.strictEqual(rayons.length, R.reseau.carrefours.length);
+    // Chaque S? : un bâtiment ou un bois à portée d'une Intersection, ou l'Intersection elle-même.
+    const X = rayons.map(e => { const [, b, h] = /^Intersection (\d+)([A-Z]+\d+)/.exec(e.etape); return {p: geo.globale(b, h), r: +/\d+/.exec(e.resultat)[0]}; });
+    for(const L of R.S){
+      const p = geo.globale(L.board, L.hex);
+      assert.ok(X.some(x => geo.portee(x.p, p) <= x.r) || R.reseau.carrefours.includes(L.board + L.hex), `${graine} ${L.board}${L.hex}`);
+      assert.ok(geo.distFBE(p) > 3);
+    }
+  }
+});
+essai('Mission 15 : pont du Road Network près de l\'EBE, S? noirs et gris', () => {
+  for(const graine of [1, 2, 3, 4, 5]){
+    const g = gen({posture: 'offense', missionImposee: 15}, '', suiteGraine(graine));
+    const R = g.resume, geo = S._essais._geo(R), est = R.boards.slice(1).map(b => b.nom);
+    assert.ok(R.reseau.ponts.some(p => est.includes(p.board)), `graine ${graine}`);
+    // Ponts d'un hex du Road Network : intacts sans A9c.
+    for(const E of R.eau) for(const P of E.ponts.filter(x => x.reseau)) assert.strictEqual(P.intact, true);
+    const gris = R.S.filter(L => L.gris);
+    assert.ok(gris.length > 0);
+    const rang = new Map(R.reseau.hexes.map((h, i) => [h, i]));
+    for(const L of gris){
+      assert.ok(rang.has(L.board + L.hex));
+      const p = geo.globale(L.board, L.hex);
+      assert.ok(geo.distFBE(p) >= 6 && geo.distEBE(p) >= 6);
+    }
+    // Les S? de route noirs sont sur le Road Network, à l'ouest d'un pont.
+    for(const L of R.S.filter(x => !x.gris && x.terrain === 'route')) assert.ok(rang.has(L.board + L.hex));
+    assert.ok(R.S.filter(x => !x.gris).every(L => L.n <= 2));
+    assert.ok(g.journal.some(e => /Letter Chits/.test(e.etape)));
+    assert.ok(R.aSaisir.some(x => /S\? gris/.test(x)));
+    assert.ok(!R.aSaisir.some(x => /non automatisé/.test(x)));
+  }
+});
+essai('Mission 15 : sans pont du Road Network près de l\'EBE, relance du board le plus à l\'est', () => {
+  const g = gen({posture: 'offense', missionImposee: 15}, '', suiteGraine(1));
+  const p = g.journal.filter(e => e.etape === 'Pont du Road Network');
+  assert.ok(p.length > 1 && p[0].relance);
+  assert.match(p[0].effet, /le board 3 est retiré/);
+  assert.match(p[1].effet, /le board 2 est retiré|sur un des deux boards/);
+  assert.ok(!p[p.length - 1].relance);
+});
+essai('Missions 4.1a-d, 17, 18, 5, 15 : S? placés, pas de « placement non automatisé »', () => {
+  for(const m of [1, 3, 4, 5, 6, 7, 15, 16, 17, 18, 20]){
+    const g = gen({posture: 'offense', missionImposee: m}, '', [5, 15].includes(m) ? suiteGraine(m) : suiteFixe());
     assert.ok(!g.resume.aSaisir.some(x => /non automatisé/.test(x)), `Mission ${m}`);
     assert.ok(Array.isArray(g.resume.S), `Mission ${m}`);
     if([1, 3, 16, 20].includes(m)) assert.ok(g.journal.some(e => /nombre de VPO/.test(e.etape)), `Mission ${m}`);

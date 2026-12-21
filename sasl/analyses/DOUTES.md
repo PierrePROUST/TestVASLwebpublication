@@ -244,3 +244,21 @@ A10a et A10b sont transcrites depuis la page 8 des tables. Les Locations sont lu
 9. **Mission 17, board sans rivière** : 4.1d avec le rayon {A6a} (un dr pour tous les VPO), autour des VPO de ce board seulement. Les VPO du board de rivière (A10a) ne donnent pas de S? de plus.
 10. **Mission 18** : la réserve hors carte (MSR 2) reste à la main (« À saisir »), comme les autres réserves.
 11. Le **générateur passe à la version 10**.
+
+## Missions 5 et 15 : Road Network (13.231) et S? — faits le 21/12/2026
+
+1. **Côté de route** : un côté d'hex est « traversé » si, autour du point moyen de la route sur ce côté, il y a de la route des deux côtés à 7 et 9 pixels (données de terrain de VASL). Une route qui longe un côté ou en touche un sommet n'en a que d'un côté. Vérifié sur le board 4 ; les autres boards sont relevés de la même façon, sans contrôle visuel un par un.
+2. **Petits côtés du board** (A5/A6, GG5/GG6) : la route qui sort entre deux demi-hexes compte pour les deux, mais pour un seul côté de route de l'hex voisin (pas de faux carrefour en B5 ou FF5).
+3. **Longueur** : nombre d'hexes du plus court chemin, sortie FBE et sortie EBE comprises ; un demi-hex partagé par deux boards compte une fois.
+4. **13.231, « reverse alignment »** : si aucun Road Network ne va jusqu'à l'EBE des boards déjà posés, l'alignement est inversé ; sinon le board est écarté et **tout** le tirage du board est refait (A8 puis A9). Faut-il seulement relancer A9 ?
+5. **Mission 15, « reroll, starting with the board closest to the EBE »** : on retire le board le plus à l'est, puis l'autre des deux, en alternant, jusqu'à un pont du Road Network (au plus 100 essais). Faut-il plutôt relancer le board le plus à l'est jusqu'à réussir ?
+6. **Pont du Road Network** : un pont d'un hex (VASL) sur le Road Network, ou un pont de rivière dans une rangée de A9a (I, Q, et Y pour le board 8, AA pour le board 7). Sans overlay VASL (boards 7 et 8), le pont de rivière va de la rive au-dessus du premier hex de rivière de la rangée à la rive au-dessous du dernier : longueur estimée, pont à poser à la main.
+7. **13.2311, A9a** : si plusieurs rangées portent un Road Network de même longueur, A9a choisit (relancé si aucune ne convient ; si A9a en donne deux, les deux ponts existent). Les autres ponts de rivière ne sont pas tirés.
+8. **Mission 5, « building/woods »** : bâtiments (toutes les Locations, avec 4.12) et bois (Woods, bois de pins, Light Woods ; pas les broussailles), avec 4.11 et 4.13. Un dr A6f par Intersection.
+9. **Mission 5, Intersection en Concealment Terrain** : un S? dedans, quel que soit le rayon, mais 4.11 s'applique encore.
+10. **Mission 15, Concealment Terrain « adjacent »** : à 1 hex ou moins d'un hex du Road Network ; bâtiments avec toutes leurs Locations (4.12), bois avec 4.13, 4.11 appliqué.
+11. **Mission 15, « road hex west of the bridge »** : les hexes du Road Network en amont du pont (vers le FBE), sur le board du pont seulement (« jusqu'au bord du board ou la fin de la route », MSR 3). Si plusieurs ponts, pour chacun. Le cas « route surtout est-ouest hors Road Network » n'est pas automatisé : rappel dans « À saisir ».
+12. **Mission 15, S? gris** : hexes du Road Network à 6 hexes ou plus du FBE et de l'EBE ; un sur deux selon la distance au FBE le long du Road Network (les branches de même longueur en reçoivent aussi). Ni 4.11 ni plafond par Location ; un hex peut avoir un S? noir et un gris.
+13. **Mission 15, 4.1e** : sans minimum de 15 ni « tout refaire » ; au plus 2 S? par Location avec les autres S? noirs.
+14. Le **générateur passe à la version 11**.
+

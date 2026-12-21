@@ -528,7 +528,7 @@ function _saslAfficher(w){
       ['Cours d\'eau et ponts', !r.eau ? v(undefined) : r.eau.map(E => {
         const t = [];
         if(E.cours.length) t.push(`cours d'eau ${_esc(E.cours.join(' '))} <i>(profondeur et courant à saisir)</i>`);
-        for(const P of E.ponts) t.push(`pont ${_esc(P.hex)} : ${P.intact ? 'intact, ' + _esc(P.type) : 'détruit'}`);
+        for(const P of E.ponts) t.push(`pont ${_esc(P.hex)} : ${P.intact ? 'intact, ' + _esc(P.type) : 'détruit'}${P.reseau ? ' (Road Network, 13.2311)' : ''}`);
         if(E.riviere) t.push(E.riviere.ponts.length
           ? E.riviere.ponts.map(P => `rivière, pont ${_esc(P.vasl ? P.vasl.hexes : 'rangée ' + P.rangee)} : ${_esc(P.type)}`).join(' ; ')
           : 'rivière, aucun pont');
@@ -542,6 +542,10 @@ function _saslAfficher(w){
         + ` ; EC ${_esc(r.meteo.ec)} (DRM ${r.meteo.ecDrm > 0 ? '+' : ''}${r.meteo.ecDrm})`
         + (r.meteo.ecActif === false ? ' <i>— règles non actives, seul le DRM</i>' : '') + ' <i>(E3, B25.5 ; S12.3 à venir)</i>'],
       ['Vent', !r.vent ? v(undefined) : _esc(r.vent.force) + (r.vent.direction ? `, vers la direction ${r.vent.direction} (B.8)` : '')],
+      ...(r.reseau ? [['Road Network', `<b>${r.reseau.longueur} hexes</b> (13.231) → au moins <b>${r.reseau.tours} tours</b> (÷ 5, FRU)<br>`
+        + _esc(r.reseau.hexes.join(' '))
+        + (r.reseau.carrefours.length ? `<br>Intersections : ${_esc(r.reseau.carrefours.join(' '))}` : '')
+        + (r.reseau.ponts.length ? `<br>Ponts : ${_esc(r.reseau.ponts.map(p => p.board + (p.riviere ? `${p.hexes[0]}-${p.hexes[p.hexes.length - 1]} (rivière)` : p.hexes[0])).join(', '))}` : '')]] : []),
       ['VPO', (r.vpo ? _esc(r.vpo) : 'aucun')
         + (r.VPO && r.VPO.length ? '<br>' + r.VPO.map(V => `<b>${_esc(V.board + V.resultat)}</b>`
           + (V.locations.length ? ' : ' + _esc(V.locations.map(L => L.board + L.hex + (L.niveau ? ' niv. ' + L.niveau : '')).join(' ')) : '')).join('<br>') : '')],
@@ -553,7 +557,7 @@ function _saslAfficher(w){
             + (r.S ? '' : '<br><i>un S? par Location de Concealment Terrain éligible dans le rayon : à placer à la main</i>')
           : '')
         + (r.S ? `<br><b>${r.totalS} S?</b> : ` + r.S.map(L => _esc(L.board + L.hex) + (L.niveau ? ` niv. ${L.niveau}` : '')
-          + (L.n > 1 ? ' ×' + L.n : '')).join(' ') : '')],
+          + (L.n > 1 ? ' ×' + L.n : '') + (L.gris ? ' <i>(gris)</i>' : '')).join(' ') : '')],
       ['Séquence', r.sequence ? _esc(`${r.sequence.suspectsFirst ? 'S? d\'abord ; ' : ''}FRIENDLY ${r.sequence.friendly} ; premier : ${r.sequence.firstMover}`) : v(undefined)],
       ['Fin (12.7)', !r.end ? v(undefined) : _esc(r.end.texte || `au moins ${r.end.minTurns} tours ; ${r.end.check}`)],
       ['VP', r.vp ? r.vp.map(_esc).join('<br>') : v(undefined)],
