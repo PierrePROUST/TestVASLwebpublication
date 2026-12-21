@@ -130,7 +130,10 @@ Pierre a choisi la **compagnie S18.5** (`sasl/donnees/sasl-ob.js`) comme OB FRIE
    - L'achat est écrit en tête du journal (`ob=achat:…`) : le rejeu refait le même OB. Aucun dé n'est lancé pour l'achat.
 
 ## Étape 4 : achat S15.1 — à trancher
-1. **Leaders (H1.8)** : il me manque le **LG allemand** (A25, National Capabilities Chart), et la règle de **qualité** des leaders. Je ne sais pas si c'est un DR sur la table 1.82 (« Leader Exchange ») ou autre chose. Pour l'instant, le nombre d'Équivalent squads est affiché et les leaders sont « à saisir ».
+1. **Leaders (H1.8-.82)** — réglé par le Chapter H de l'eASLRB : LG allemand 4 (exemple de H1.8) ; Équivalent squads ÷ 4 leaders, un reste → un 7-0. Ce qui reste à trancher :
+   - **Répartition (H1.81)** : la règle laisse le choix au joueur, tant que chaque qualité est moins nombreuse que la précédente. Le moteur prend le plus de qualités possible et met le surplus sur les qualités basses (c'est ce que donne l'exemple de H1.81 : 10 → 4 × 8-0, 3 × 8-1, 2 × 9-1, 1 × 9-2). Puis un 8-0 est échangé contre la qualité suivante absente. Avec 1 seul leader, cela donne un 8-1 et plus aucun 8-0.
+   - **Leader Exchange DR (H1.82)** : la règle dit « may ». Le moteur le lance toujours. Sur un 12, s'il n'y a pas de 8-0, c'est le leader le plus faible qui devient un 6+1 (la règle laisse ce choix au joueur).
+   - **US# (A1.6)** : squad 3, HS 2, leader 1 ; les SW n'en ont pas. Il est calculé, et il peut encore être corrigé dans le panneau.
 2. **Disponibilité à la date** : la table des BPV n'a pas de dates. Le panneau propose donc tous les squads allemands de la table (8-3-8, 4-6-8, 5-4-8, 4-6-7, 5-3-7, 4-4-7, 4-3-6), même en 9/39. Lesquels sont permis en 1939 ?
 3. **Assault Engineer** (8-3-8 AE, BPV 17, × 2 en H1.22) : non proposé, puisque S15.1 parle de MMC d'infanterie. À confirmer.
 4. **Crews (H1.212)** : non proposées (elles ne servent qu'à servir des SW).
@@ -186,3 +189,93 @@ Ordre de la génération :
 5. **Direction du vent** : le journal donne le numéro du dr (direction B.8). Le pion Wind Direction n'est pas posé par VASLweb : « à saisir ».
 6. **Changement de vent (B25.65)** et rafales (Gusty, E3.4) : ils se jouent à chaque RPh, avec le DR des Random Events. Ce n'est pas de la génération. À faire avec les Random Events.
 7. **H186** (Finlande, Leningrad-Murmansk) et F11 (Afrique du Nord) : sans objet pour la Pologne 1939. Non extraits.
+
+## Les 21 missions — transcrites le 20/12/2026 depuis « 03_SASL_Missions.pdf »
+Chaque mission est relue sur l'image de sa page (Missions p.1 à p.21), comme la Mission 2. Le PDF est un scan sans texte. Les tables (SAN, AC#, RE#, Boobytrap), l'Attitude, les boards, les VPO, les S?, la séquence, la fin, les VP et les MSR sont dans `sasl/donnees/sasl-tables.js`. Les VP, MSR, VPO, S? et la fin sont du texte, montré dans le résumé. Le moteur tire les paramètres et les boards de toutes les missions. Il ne place les S? que pour la méthode 4.1e (Mission 2). Les autres méthodes sont données « à saisir », avec le texte de la mission.
+
+Choix de lecture à confirmer :
+1. **Table imprimée une seule fois pour les deux camps** : « RE Numbers » (Missions 1, 3, 6, 8, 9, 10, 14, 19) et « Enemy/Friendly SAN » (Mission 8). VASLweb fait **un jet par camp** sur la même table (marquée `commun`). Faut-il plutôt un seul jet, qui donne la même valeur aux deux camps ?
+2. **Configurations A/B** (Missions 4, 16, 20, 21) : même convention que pour la Mission 2, dr 1-3 → A, 4-6 → B. Le livret ne chiffre pas ce dr.
+3. **Mission 8, « A8* »** : la sous-table de A8 est « déterminée par Random dr ». Le livret ne dit pas quel dr donne quelle table. Convention de VASLweb : dr 1 A8a, 2 A8b, 3 A8c, 4 A8d, 5 A8e, et 6 relancé. Elle est dite au journal.
+4. **Missions 13, 17, 18 : board de rivière** « 7, 8 ou 40 » tiré par un Random dr. Convention : dr 1-2 → 7, 3-4 → 8, 5-6 → 40.
+5. **Missions 20 et 21, « (a −1 DRM applies) »** après « a separate DR for each {A8e} » : lu comme un DRM −1 au DR de **A8e**. Ce pourrait être le DR de A9, comme dans les autres missions ; à confirmer.
+6. **Mission 18** : « a −1 DRM applies to the subsequent {A9} DR » est appliqué aux deux boards de l'est.
+7. **Mission 12** : l'Attitude est imprimée « Advance {A2b} » ({A2b} est la table Hold) : gardée Advance. Ordre des boards d'ouest en est : Farmland, Village (centre), Farmland. Le nord du schéma est « ? » (le FBE se fixe en jeu, MSR 6). VASLweb met le nord à gauche comme ailleurs.
+8. **Mission 11** : la sous-table (A8c, A8d ou A8e) est au choix du joueur pour chaque board. Choisie dans le panneau (« Boards au choix du joueur », A8c par défaut), écrite en tête du journal (`choixA8=`) et rejouée — fait le 21/12/2026.
+9. **Mission 3** : le bas de la page est mal scanné (une bande décalée). La fin de « Mapboard Activation » et les MSR 1-3 sont lus au mieux. À relire sur le papier.
+10. **Disposition à l'écran** : une mission à une seule configuration (boards debout côte à côte sur le schéma) a le nord à gauche et le FBE en bas, comme la configuration A de la Mission 2. La Mission 7 (un board couché) a le nord en haut et le FBE à gauche.
+11. **Mission 6** : la Fortress dépend de la moitié en jeu (dr ≤ 3 nord, ≥ 4 sud). Le journal donne les deux hexes du board de l'est. Le joueur prend celui de la moitié en jeu (« à saisir »).
+12. **Mission 13** : le pont de la MSR 2 remplace A9a/A9b sur le board de rivière. Il est Two-lane stone. Sur le board 40, les rangées I et Q ont un overlay VASL. Les rangées AA et Y (boards 7 et 8) se posent à la main. Missions 17 et 18 : S13.6 NA, aucun pont, rivière Deep d'office.
+13. **Mission 16** : un board « w » est relancé comme un board absent de VASL (même journal).
+14. Le **générateur passe à la version 8**. Un journal de la Mission 2 se rejoue à l'identique. Un journal d'une autre mission, écrit par une version antérieure, n'a pas les mêmes jets.
+15. **Boobytrap Level** : seules les Missions 2, 4 et 7 en ont une table. Sans table, VASLweb compte « aucun piège ». Faut-il plutôt tirer sur la table d'une autre mission ?
+
+## VPO (S14) et S? 4.1a-d — faits le 21/12/2026 (Chapitre S et tables « ASL Solitaire Table » p. 8)
+
+A10a et A10b sont transcrites depuis la page 8 des tables. Les Locations sont lues dans les données LOS de VASL (`sasl/outils/sasl-terrain.js`). Ces choix sont à confirmer :
+
+1. **Location de bâtiment** : le sol et chaque étage de VASL, sans le toit ni la cave. VASL ne fait pas d'étage pour un « Wooden Building » ou un « Stone Building » sans niveau.
+2. **Même bâtiment** : deux hexes de bâtiment voisins dont le côté commun est dessiné en bâtiment. Pour un VPO (14.32), un mur de rowhouse ne sépare pas. Pour 4.12, chaque hex de rowhouse est un bâtiment à part.
+3. **4.12, « ≥ 19 rubble-Locations/buildings »** : compté en bâtiments, plus les hexes de décombres. Sont alors bâtis les boards 1, 3, 8, 10, 12, 20 à 24, 41, 42, 45, 46, 48, 49 et 51 (le board 10 avec 26, le 42 avec 19). Faut-il plutôt compter les hexes, ou ne compter que les boards « c » et « v » ?
+4. **4.12, A9e** : un dr par hex de bâtiment ou de décombres, valable pour tous les cas (a, c, d). Pour un VPO, le dr est relancé jusqu'à ce qu'il donne au moins un S? (même si le hex avait déjà reçu « aucun » en 4.1a).
+5. **4.13** : appliqué aux bois, bois de pins et bois clair (pas aux broussailles). Il vaut pour les cas b, c et d, sauf pour une Location de VPO (« regardless of terrain »).
+6. **4.1b, « connected »** : le dessin du bois ou des broussailles passe le côté d'hex. C'est lu sur les pixels de VASL au milieu du côté et de part et d'autre, en ignorant murs et haies. Les groupes se comptent sur toute la carte (un demi-hex partagé entre deux boards compte une fois).
+7. **4.1b, EBE** : une Location dont le dessin passe le bord EBE de la carte est prise même sans groupe de trois, si la mission peut activer des boards (`activationDuringPlay`).
+8. **4.1c-d** : le Concealment Terrain est le même que pour 4.1e (en rouge dans le chart B ; le Grain seulement en saison). Pour un bâtiment, il comprend tous ses étages. La portée part de chaque hex du VPO. 4.11 vaut aussi pour les Locations du VPO.
+9. **14.33, colline** : un VPO hors bâtiment, de niveau de base supérieur à 0, s'étend aux hexes adjacents de même niveau, hors bâtiments. Cela donne l'exemple du board 2 (O5 → N5, O5, P5).
+10. **14.31, « X-Y »** : les deux hexes nommés seulement (L5-L7 : L5 et L7), plus leurs bâtiments.
+11. **14.12, pont de plusieurs hexes** : il est compté comme le premier VPO. Ses Locations et les S? autour sont à faire à la main.
+12. **Mission 3** : VPO et S? sur le board 2 seulement (le board 1, tiré sur A8a, est le board FRIENDLY).
+13. **Mission 6** : la Fortress est celle de la moitié en jeu (nord de la mission à gauche de l'écran : colonnes A-P ou R-GG selon le sens du board ; Q exclue). Les S? ne vont que dans cette moitié, sur les deux boards.
+14. **Mission 7** (« S? placés avec la table A9e ») : 4.1a avec A9e pour chaque bâtiment, que le board compte 19 bâtiments ou non.
+15. **Mission 12** : la relance d'un VPO hors de la zone de pose FRIENDLY n'est pas vérifiée (« à saisir »).
+16. **Mission 16** : pas de FBE (MSR), donc ni 4.11 ni 14.11.
+17. **Mission 20** : le FBE de 4.11 est celui de la disposition (bord ouest), pas le bord extérieur des overlays d'océan (« à saisir »).
+18. **VPO avant l'OB** : les VPO sont tirés à la pose des boards (14.1), juste après les cours d'eau et les ponts, avant la météo. Les S? viennent après l'OB, comme pour 4.1e.
+19. Le **générateur passe à la version 9**. Un journal d'une mission avec VPO, écrit par une version antérieure, n'a plus les mêmes jets.
+
+## Missions 17 et 18 : S? du board de rivière — faits le 21/12/2026
+
+1. **Rivière** : sur les boards 7, 8 et 40, c'est le plus grand groupe d'hexes « Water » voisins. Les étangs ne comptent pas (board 40 : G10, O4, O10, W10, X9).
+2. **Rive EBE** : les hexes hors rivière reliés, sans passer la rivière, au bord du board de rivière tourné vers l'est (vers les autres boards). Une île n'en fait pas partie.
+3. **« LOS sur un hex de rivière »** : la LOS de VASL (sans pions), de la Location (étages compris) au centre d'un hex de rivière, sur le board de rivière seul.
+4. **TEM** (Direct Fire, chart B) : bâtiment de pierre +3 ; bâtiment de bois, décombres, lumberyard +2 ; bois +1 ; broussailles 0. Un étage a le TEM de son bâtiment.
+5. **« Le plus près de la rivière »** : la portée jusqu'au plus proche hex de rivière.
+6. **Égalité** à la 15e place après les trois critères : départagée par l'ordre des hexes (colonne, rangée, niveau), et signalée dans « À saisir ». Faut-il plutôt un dr, ou le choix du joueur ?
+7. **4.12 et 4.13** s'appliquent sur la rive EBE (les boards 8 et 40 sont bâtis, cf. 4.12 plus haut : A9e avant la priorité).
+8. **Au plus 15** : un S? par Location (pas deux, même quand une Location relève de 4.1a et de 4.1b).
+9. **Mission 17, board sans rivière** : 4.1d avec le rayon {A6a} (un dr pour tous les VPO), autour des VPO de ce board seulement. Les VPO du board de rivière (A10a) ne donnent pas de S? de plus.
+10. **Mission 18** : la réserve hors carte (MSR 2) reste à la main (« À saisir »), comme les autres réserves.
+11. Le **générateur passe à la version 10**.
+
+## Missions 5 et 15 : Road Network (13.231) et S? — faits le 21/12/2026
+
+1. **Côté de route** : un côté d'hex est « traversé » si, autour du point moyen de la route sur ce côté, il y a de la route des deux côtés à 7 et 9 pixels (données de terrain de VASL). Une route qui longe un côté ou en touche un sommet n'en a que d'un côté. Vérifié sur le board 4 ; les autres boards sont relevés de la même façon, sans contrôle visuel un par un.
+2. **Petits côtés du board** (A5/A6, GG5/GG6) : la route qui sort entre deux demi-hexes compte pour les deux, mais pour un seul côté de route de l'hex voisin (pas de faux carrefour en B5 ou FF5).
+3. **Longueur** : nombre d'hexes du plus court chemin, sortie FBE et sortie EBE comprises ; un demi-hex partagé par deux boards compte une fois.
+4. **13.231, « reverse alignment »** : si aucun Road Network ne va jusqu'à l'EBE des boards déjà posés, l'alignement est inversé ; sinon le board est écarté et **tout** le tirage du board est refait (A8 puis A9). Faut-il seulement relancer A9 ?
+5. **Mission 15, « reroll, starting with the board closest to the EBE »** : on retire le board le plus à l'est, puis l'autre des deux, en alternant, jusqu'à un pont du Road Network (au plus 100 essais). Faut-il plutôt relancer le board le plus à l'est jusqu'à réussir ?
+6. **Pont du Road Network** : un pont d'un hex (VASL) sur le Road Network, ou un pont de rivière dans une rangée de A9a (I, Q, et Y pour le board 8, AA pour le board 7). Sans overlay VASL (boards 7 et 8), le pont de rivière va de la rive au-dessus du premier hex de rivière de la rangée à la rive au-dessous du dernier : longueur estimée, pont à poser à la main.
+7. **13.2311, A9a** : si plusieurs rangées portent un Road Network de même longueur, A9a choisit (relancé si aucune ne convient ; si A9a en donne deux, les deux ponts existent). Les autres ponts de rivière ne sont pas tirés.
+8. **Mission 5, « building/woods »** : bâtiments (toutes les Locations, avec 4.12) et bois (Woods, bois de pins, Light Woods ; pas les broussailles), avec 4.11 et 4.13. Un dr A6f par Intersection.
+9. **Mission 5, Intersection en Concealment Terrain** : un S? dedans, quel que soit le rayon, mais 4.11 s'applique encore.
+10. **Mission 15, Concealment Terrain « adjacent »** : à 1 hex ou moins d'un hex du Road Network ; bâtiments avec toutes leurs Locations (4.12), bois avec 4.13, 4.11 appliqué.
+11. **Mission 15, « road hex west of the bridge »** : les hexes du Road Network en amont du pont (vers le FBE), sur le board du pont seulement (« jusqu'au bord du board ou la fin de la route », MSR 3). Si plusieurs ponts, pour chacun. Le cas « route surtout est-ouest hors Road Network » n'est pas automatisé : rappel dans « À saisir ».
+12. **Mission 15, S? gris** : hexes du Road Network à 6 hexes ou plus du FBE et de l'EBE ; un sur deux selon la distance au FBE le long du Road Network (les branches de même longueur en reçoivent aussi). Ni 4.11 ni plafond par Location ; un hex peut avoir un S? noir et un gris.
+13. **Mission 15, 4.1e** : sans minimum de 15 ni « tout refaire » ; au plus 2 S? par Location avec les autres S? noirs.
+14. Le **générateur passe à la version 11**.
+
+## Missions 9 à 13 : réserve hors carte de S? (4.2) — faite le 21/12/2026
+
+1. **US# de l'OB** : compagnie S18.5, le US# à plein effectif du tableau (`us`, 55 pour la compagnie allemande de 1939). Achat S15.1 : US# par A1.6 (squad 3, HS 2, SMC 1 ; leaders de H1.8-.82), corrigeable dans le panneau. Ces valeurs confirment les totaux de S18.5 (55, 42, 50). Les unités des MSR (Guns, OBA) et les renforts ne sont jamais dans l'OB de départ généré : les exclusions des Missions 10, 11 et 12 n'ont rien à retirer.
+2. **Arrondis** : Mission 10, 1½ × US# arrondi au-dessous (FRD) ; Mission 11, ½ × US# arrondi au-dessus (FRU), comme imprimé.
+3. **Nombre qui entre** : le DR final (avec le drm de la mission), au plus ce qui reste en réserve. Un DR plus grand que la réserve fait entrer toute la réserve.
+4. **4.21** : le Letter Chit donne la rangée du board qui longe le bord d'entrée ; le S? est posé juste hors carte, face à l'hex du bord de cette rangée (rangée 1, ou 0 pour une colonne impaire, ou 10). Le chit est remis dans la tasse avant le suivant : deux S? peuvent entrer face au même hex. Ni l'Overstacking (3.11) ni les Locations interdites (3.323) ne sont vérifiés : au joueur de tirer un autre chit.
+5. **4.22** : dé coloré = premier dé du DR (DiceBot de VASL : le dé de couleur) ; les boards de la largeur reçoivent des parts égales du dé, d'ouest en est (deux boards : 1-3, 4-6 ; trois : 1-2, 3-4, 5-6). Le dé blanc + 2 donne le numéro en colonne A ou GG.
+6. **Mission 12, bord au hasard** : le livret ne chiffre pas le dr ; convention VASLweb : 1 nord, 2 est, 3 sud, 4 ouest, 5-6 relancé ; une fois le FBE fixé, il est relancé aussi. Le FBE fixé est seulement annoncé (« À saisir ») : la carte n'est pas retournée pour qu'il devienne le bord ouest, et un FBE fixé plus tôt par un RE n'est pas géré.
+7. **Mission 13** : les Letter Chits gardés sont ceux des rangées du board est à 6 rangées ou moins de celle du pont, mesurées sur la carte (un board est retourné garde les mêmes rangées en face du pont).
+8. **Tour** : le joueur donne le numéro du tour (le suivant par défaut) ; la règle « au moins un S? en réserve » est appliquée. Mission 18 (réserve à partir du tour 3) et Missions 19 et 21 (deux bords, Watercraft) ne sont pas faites ici.
+9. Le **générateur passe à la version 12**.
+
+## Leaders de l'achat et US# (générateur 13)
+Voir « Étape 4 : achat S15.1 », point 1. Le **générateur passe à la version 13** : un journal d'achat de la version 12 n'a pas le Leader Exchange DR et se rejoue avec l'avis « version antérieure ».

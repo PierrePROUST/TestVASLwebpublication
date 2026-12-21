@@ -70,10 +70,10 @@ essai('Mission 2, bornes : ENEMY SAN DR 2 → 7, DR 9 → 4 ; Boobytrap dr 1 →
   assert.strictEqual(r.enemyRE, '4/5'); assert.strictEqual(r.friendlyRE, '4/5'); assert.strictEqual(r.boobytrap, 'C');
 });
 
-essai('A7 Off. DR 7 puis dr 5 → The Fortress (6), non transcrite', () => {
+essai('A7 Off. DR 7 puis dr 5 → The Fortress (6), transcrite', () => {
   const g = gen({posture: 'offense'}, '3+4 5');
   assert.strictEqual(g.resume.mission, 6);
-  assert.strictEqual(g.resume.transcrite, false);
+  assert.strictEqual(g.resume.transcrite, true);
   assert.strictEqual(g.journal[0].resultat, '1-3 Pursuit / 4-6 The Fortress');
   assert.strictEqual(g.journal[1].table, 'A7 [4-6]');
   assert.strictEqual(g.journal[1].effet, 'Mission 6');
@@ -154,10 +154,10 @@ essai('dés au hasard : 200 générations sans erreur', () => {
 
 essai('suivi : chaque ligne émise avant le jet suivant', () => {
   const ordre = [];
-  const file = S.desImposes(S.lireDesImposes('3+4 5'), null, (t, c, v) => ordre.push('jet ' + v.join(',')));
-  S.genererMission({posture: 'offense'}, file, e => ordre.push('ligne ' + e.n));
+  const file = S.desImposes(S.lireDesImposes('3+4 5'), suiteFixe(), (t, c, v) => ordre.push('jet ' + v.join(',')));
+  const g = S.genererMission({posture: 'offense'}, file, e => ordre.push('ligne ' + e.n));
   assert.deepStrictEqual(ordre.slice(0, 4), ['jet 3,4', 'ligne 1', 'jet 5', 'ligne 2']);
-  assert.strictEqual(ordre.filter(x => x.startsWith('ligne')).length, 6);
+  assert.strictEqual(ordre.filter(x => x.startsWith('ligne')).length, g.journal.length);
 });
 
 essai('Campaign Game Roster : Attitude, AC#, RE# des deux camps, S? Allied Minors en case ENEMY', () => {
@@ -320,7 +320,8 @@ essai('13.5 / 13.6 : pont d\'un hex (A9c, A9d drm board c), rivière de bd40 (A9
   const d49 = g.journal.find(e => e.etape === 'Pont 49 F4 type');
   assert.deepStrictEqual([d49.drm, d49.final, d49.resultat], [-2, 1, 'Two-lane stone']);
   assert.ok(g.journal.some(e => e.etape === 'Board 40 cours d\'eau' && /rivière/.test(e.resultat)));
-  assert.ok(g.resume.aSaisir.some(x => /13\.2311/.test(x)));
+  // Mission sans Road Network : 13.2311 sans objet.
+  assert.ok(!g.resume.aSaisir.some(x => /13\.2311/.test(x)));
   const bs = S.boardsPourBoardSwapper(g.resume);
   assert.deepStrictEqual(bs.options.map(o => o.option), ['Add I1-I4 Bridge', 'Add Q1-Q4 Bridge']);
   assert.ok(bs.avis.some(a => /board 49 F4 : pont d'un hex intact, Two-lane stone/.test(a)));
@@ -388,7 +389,7 @@ essai('OB → pions VASL (ob-reference.js : buildFile de VASL)', () => {
   assert.deepStrictEqual(p['leader 9-2'], [1, '2431', 'geL92']);
   assert.deepStrictEqual(piles.filter(x => x.sw).map(x => x.libelle), ['HMG', 'MMG', 'LMG', '50mm MTR', 'ATR']);
 });
-essai('Journal : générateur 7 (météo, EC, vent)', () => assert.strictEqual(S.GENERATEUR, 7));
+essai('Journal : générateur 13 (leaders de l\'achat, H1.8-.82)', () => assert.strictEqual(S.GENERATEUR, 13));
 
 // ── S15.1 : achat de 130 BPV (Chapter H).
 essai('Achat : BPV (National Capabilities Chart) et limites H1.11 / H1.212', () => {
@@ -406,23 +407,46 @@ essai('Équivalent squads (H1.74) : élite × 4/3 FRD, conscrit × 2/3 FRU, HS n
   assert.strictEqual(eq([{unite: '4-6-7', n: 5}, {unite: '2-4-7', n: 1}]), 5);
 });
 const ACHAT = [{unite: '4-6-7', n: 10}, {unite: '4-6-8', n: 1}, {unite: '2-4-7', n: 1}];
-essai('Achat 9/39 : 117 BPV, 11 Équivalent squads, SW H1.83 (1939-42), leaders à saisir', () => {
-  const g = gen({posture: 'offense', ob: {mode: 'achat', achat: ACHAT}}, B40_49 + ' 5 6 6' + MET + SQ + VENT, null);
+// Leader Exchange DR (H1.82) : 10 → sans effet.
+const XCH = ' 5+5';
+essai('Achat 9/39 : 117 BPV, 11 Équivalent squads, SW H1.83 (1939-42), leaders H1.8-.82, US# A1.6', () => {
+  const g = gen({posture: 'offense', ob: {mode: 'achat', achat: ACHAT}}, B40_49 + ' 5 6 6' + MET + XCH + SQ + VENT, null);
   const ob = g.resume.ob;
   assert.deepStrictEqual([ob.mode, ob.depense, ob.equivalent], ['achat', 117, 11]);
   assert.deepStrictEqual(ob.unites.map(u => `${u.n}×${u.unite}`),
     ['10×4-6-7', '1×4-6-8', '1×2-4-7', '1×LMG', '1×MMG', '1×ATR', '1×50mm MTR']);
-  assert.deepStrictEqual(ob.leaders, []);
-  assert.ok(g.resume.aSaisir.some(x => /H1\.8/.test(x)));
-  assert.ok(!g.journal.some(e => /^Leader/.test(e.etape)));          // aucun dé
+  // 11 ÷ LG 4 = 2, reste → un 7-0 ; 2 × 8-0, puis un 8-0 contre un 8-1 (H1.81).
+  assert.deepStrictEqual(ob.leaders, ['8-1', '8-0', '7-0']);
+  assert.strictEqual(ob.us, 10 * 3 + 3 + 2 + 3);
+  assert.ok(!g.resume.aSaisir.some(x => /H1\.8/.test(x)));
+  assert.deepStrictEqual(g.journal.filter(e => e.etape === 'Leader Exchange').map(e => [e.final, e.effet]), [[10, 'sans effet']]);
   const {manque} = S.piecesOB(ob);
   assert.deepStrictEqual(manque, []);
+});
+essai('H1.81 : répartition des leaders (exemple de H1.81 : 10 leaders)', () => {
+  const E = ['8-0', '8-1', '9-1', '9-2', '10-2', '10-3'], c = n => {
+    const m = {}; for(const q of S.repartitionLeaders(n, E).leaders) m[q] = (m[q] || 0) + 1; return m; };
+  assert.deepStrictEqual(c(10), {'8-0': 3, '8-1': 3, '9-1': 2, '9-2': 1, '10-2': 1});
+  assert.deepStrictEqual(c(0), {});
+  assert.deepStrictEqual(c(2), {'8-0': 1, '8-1': 1});          // 8-0 × 2 → un 8-0 contre un 8-1
+  assert.deepStrictEqual(c(3), {'8-0': 1, '8-1': 1, '9-1': 1});
+  assert.deepStrictEqual(c(15), {'8-0': 5, '8-1': 4, '9-1': 3, '9-2': 2, '10-2': 1});  // 10-2 déjà là : pas d'échange
+  assert.ok(S.repartitionLeaders(21, E).leaders.includes('7-0'));                     // jamais de 10-3 (1.81)
+});
+essai('H1.82 : Leader Exchange DR 2 → 10-3 ; DR 12 → un 8-0 devient un 6+1', () => {
+  const des = x => B40_49 + ' 5 6 6' + MET + x + SQ + VENT;
+  const a = gen({posture: 'offense', ob: {mode: 'achat', achat: [{unite: '4-6-7', n: 12}]}}, des(' 1+1'), null);
+  // 12 ÷ 4 = 3 : 8-0, 8-1, 9-1 ; DR 2 → le 9-1 devient un 10-3.
+  assert.deepStrictEqual(a.resume.ob.leaders, ['10-3', '8-1', '8-0']);
+  const b = gen({posture: 'offense', ob: {mode: 'achat', achat: [{unite: '4-6-7', n: 12}]}}, des(' 6+6'), null);
+  assert.deepStrictEqual(b.resume.ob.leaders, ['9-1', '8-1', '6+1']);
+  assert.strictEqual(b.resume.ob.us, 36 + 3);
 });
 essai('Achat : plus de 130 BPV → refusé', () => {
   assert.throws(() => gen({posture: 'offense', ob: {mode: 'achat', achat: [{unite: '8-3-8', n: 9}]}}, B40_49 + ' 5 6 6' + MET, null), /144 BPV dépensés > 130/);
 });
 essai('Achat : l\'en-tête du journal garde l\'achat ; le rejeu refait le même OB', () => {
-  const g = gen({posture: 'offense', ob: {mode: 'achat', achat: ACHAT}}, B40_49 + ' 5 6 6' + MET + SQ + VENT, null);
+  const g = gen({posture: 'offense', ob: {mode: 'achat', achat: ACHAT}}, B40_49 + ' 5 6 6' + MET + XCH + SQ + VENT, null);
   const t = S.versTexte(g);
   assert.match(t.split('\n')[0], / ; ob=achat:4-6-7\*10,4-6-8\*1,2-4-7\*1$/);
   const j = S.lireJournal(t);
@@ -457,7 +481,7 @@ essai('S? 4.1e : un S? par Location de Concealment Terrain dans le rayon, au plu
   assert.ok(!/40[A-Z]+(8|9|10)\b/.test(q6.effet));
   assert.deepStrictEqual(g.resume.placementsS, [{board: '40', hex: 'CC3', rayon: 3}, {board: '49', hex: 'A3', rayon: 3}]);
   assert.strictEqual(g.resume.totalS, 17);
-  assert.deepStrictEqual(g.resume.S.slice(0, 2), [{board: '40', hex: 'AA1', terrain: 'Marsh [Mudflat]', n: 1}, {board: '40', hex: 'DD3', terrain: 'Marsh [Mudflat]', n: 1}]);
+  assert.deepStrictEqual(g.resume.S.slice(0, 2), [{board: '40', hex: 'AA1', terrain: 'Marsh [Mudflat]', n: 1, niveau: 0}, {board: '40', hex: 'DD3', terrain: 'Marsh [Mudflat]', n: 1, niveau: 0}]);
   assert.ok(g.resume.S.every(x => x.n >= 1 && x.n <= 2));
   assert.ok(g.resume.aSaisir.some(x => /4\.12 \(A9e\) non appliqué/.test(x)), 'board 49 bâti (v)');
 });
@@ -571,4 +595,522 @@ essai('Ajout : le cœur de VASLweb (js/, css/) ne nomme pas SASL', () => {
   }
 });
 
+// ── Les 21 missions (Missions p.1 à p.21).
+const {SASL_MISSIONS: MIS} = require('../donnees/sasl-tables.js');
+essai('Missions : les 21 sont transcrites, chaque table couvre tous les jets', () => {
+  assert.deepStrictEqual(Object.keys(MIS).map(Number), Array.from({length: 21}, (_, i) => i + 1));
+  for(const [m, mi] of Object.entries(MIS)){
+    assert.strictEqual(mi.id, +m);
+    const nom = x => x.toLowerCase().replace(/[^a-z ]/g, '');
+    assert.strictEqual(nom(mi.name), nom(T.MISSIONS[m]), `nom ${m}`);
+    assert.strictEqual(mi.source, `Missions p.${m}`);
+    assert.ok(['Hold', 'Advance'].includes(mi.attitude), `attitude ${m}`);
+    for(const [cle, t] of Object.entries(mi.tables)){
+      const [a, b] = t.die === 'DR' ? [2, 12] : [1, 6];
+      for(let v = a; v <= b; v++) assert.ok(S.ligne(t.rows, v), `Mission ${m} ${cle} : ${t.die} ${v}`);
+    }
+    for(const cle of ['enemySAN', 'friendlySAN', 'enemyAC', 'enemyRE', 'friendlyRE'])
+      assert.ok(mi.tables[cle], `Mission ${m} : ${cle}`);
+    const mb = mi.mapboards;
+    const specs = mb.tablesParBoard || [mb.table];
+    assert.strictEqual(specs.length === 1 && !mb.tablesParBoard ? 1 : specs.length, mb.tablesParBoard ? mb.initialCount : 1);
+    for(const c of mb.configurations) assert.strictEqual(mb.plans[c].length, mb.initialCount, `plan ${m} ${c}`);
+  }
+});
+// Dés au hasard reproductibles (générateur de Park-Miller) : la suite
+// fixe, périodique, peut tourner sans fin sur les mêmes boards (Mission 15).
+const suiteGraine = graine => {
+  let x = graine;
+  const d = () => 1 + Math.floor((x = (x * 16807) % 2147483647) / 2147483647 * 6);
+  return {DR: () => [d(), d()], dr: () => [d()], chit: (c, r) => r[(x = (x * 16807) % 2147483647) % r.length]};
+};
+essai('Missions : chacune se génère jusqu\'au bout (dés au hasard reproductibles, Offense)', () => {
+  for(const m of Object.keys(MIS)){
+    const g = gen({posture: 'offense', missionImposee: +m}, '', suiteGraine(7919 * +m));
+    assert.strictEqual(g.resume.transcrite, true);
+    assert.strictEqual(g.resume.boards.length, MIS[m].mapboards.initialCount, `Mission ${m}`);
+    assert.ok(S.boardsPourBoardSwapper(g.resume).boards.length, `Mission ${m}`);
+  }
+});
+essai('Missions : RE Numbers imprimée une fois → un dr par camp sur la même table', () => {
+  // Mission 1 : SAN DR 2+2, 3+3 ; AC dr 2 ; RE dr 1 (ENEMY) puis dr 5 (FRIENDLY).
+  const r = gen({posture: 'offense', missionImposee: 1}, '2+2 3+3 2 1 5').resume;
+  assert.strictEqual(r.enemySAN, 6); assert.strictEqual(r.friendlySAN, 3); assert.strictEqual(r.enemyAC, 3);
+  assert.strictEqual(r.enemyRE, '5/6'); assert.strictEqual(r.friendlyRE, '3/4');
+  assert.strictEqual(r.boobytrap, null);  // pas de table : pas de piège
+});
+essai('Mission 6 : A8b à l\'ouest, colonne City à l\'est, moitié en jeu, Fortress', () => {
+  // Paramètres (4 jets), puis A8b DR 3+3 → Village, A9 DR 2+2 → v12, dr 1 ;
+  // City sans A8 : A9 DR 4+4 → c21, dr 2 ; moitié dr 5 → sud.
+  const g = gen({posture: 'offense', missionImposee: 6}, '2+2 2+2 1 1 1 3+3 2+2 1 4+4 2 5');
+  const R = g.resume;
+  assert.deepStrictEqual(R.boards.map(b => [b.colonne, b.nom]), [['Village', '12'], ['City', '21']]);
+  assert.strictEqual(g.journal.find(e => e.etape === 'Board 1 colonne').table, 'A8b [≥6]');
+  assert.strictEqual(g.journal.find(e => e.etape === 'Board 2 colonne').effet, 'colonne City de A9 imposée, sans A8');
+  assert.strictEqual(R.moitie, 'sud');
+  assert.deepStrictEqual(R.fortress, {board: '21', hexes: ['G7', 'Z6']});
+  // VPO : la Fortress de la moitié sud, tout le bâtiment (14.32, rowhouses comprises).
+  assert.strictEqual(R.VPO.length, 1);
+  assert.ok(R.VPO[0].fortress && R.VPO[0].locations.some(L => L.hex === R.VPO[0].resultat));
+  assert.ok(R.S.length && R.S.every(L => L.n <= 2));
+});
+essai('Mission 5 : DRM −1 à chaque DR de A9, trois boards en rangée', () => {
+  const g = gen({posture: 'offense', missionImposee: 5}, '');
+  const a9 = g.journal.filter(e => /^Board \d numéro$/.test(e.etape));
+  assert.ok(a9.length >= 3 && a9.every(e => e.drm === -1 && e.final === e.bruts[0] + e.bruts[1] - 1));
+  const bs = S.boardsPourBoardSwapper(g.resume);
+  // Nord à gauche : l'ouest (FBE) en bas, le 1er board sur la rangée du bas.
+  assert.deepStrictEqual(bs.boards.map(b => [b.col, b.row]), [[0, 2], [0, 1], [0, 0]]);
+});
+essai('Mission 7 : un board City, numéro vers l\'est sur dr ≤ 3', () => {
+  const g = gen({posture: 'offense', missionImposee: 7}, '2+2 2+2 1 1 1 1 4+4 2');
+  assert.strictEqual(g.resume.boards[0].nom, '21');
+  assert.strictEqual(g.resume.boards[0].alignement, 'est');
+  assert.deepStrictEqual(S.boardsPourBoardSwapper(g.resume).boards.map(b => b.reversed), [true]);
+});
+essai('Mission 8 : sous-table de A8 tirée au dr (6 relancé), la même pour les deux boards', () => {
+  const g = gen({posture: 'offense', missionImposee: 8}, '2+2 2+2 1 1 1 6 3');
+  const t = g.journal.filter(e => e.etape === 'Sous-table A8');
+  assert.deepStrictEqual(t.map(e => [e.final, !!e.relance]), [[6, true], [3, false]]);
+  assert.ok(g.journal.filter(e => /^Board \d colonne$/.test(e.etape)).every(e => /^A8c /.test(e.table)));
+});
+essai('Mission 9 : dr ≤ 2 → board ouest sur A8b', () => {
+  const g = gen({posture: 'offense', missionImposee: 9}, '2+2 2+2 1 1 1 2');
+  assert.match(g.journal.find(e => e.etape === 'Board 1 colonne').table, /^A8b /);
+  assert.match(g.journal.find(e => e.etape === 'Board 2 colonne').table, /^A8e /);
+});
+essai('Mission 13 : board de rivière au dr, pont de la MSR 2 (rangée et type), A8e −1 à l\'est', () => {
+  // Paramètres (5 jets), dr 6 → board 40, alignement dr 1, puis board est.
+  const g = gen({posture: 'offense', missionImposee: 13}, '2+2 2+2 1 1 1 6 1');
+  assert.strictEqual(g.resume.boards[0].nom, '40');
+  const E = g.resume.eau.find(x => x.board === '40');
+  assert.strictEqual(E.riviere.ponts.length, 1);
+  assert.strictEqual(E.riviere.ponts[0].type, 'Two-lane stone');
+  assert.ok(['I', 'Q'].includes(E.riviere.ponts[0].rangee));
+  assert.ok(!g.journal.some(e => /^A9a/.test(e.table)));
+  assert.strictEqual(g.journal.find(e => e.etape === 'Board 2 numéro').drm, -1);
+});
+essai('Missions 17 et 18 : rivière sans pont (13.6 NA)', () => {
+  for(const m of [17, 18]){
+    const g = gen({posture: 'offense', missionImposee: m}, '2+2 2+2 1 1 1 3');
+    assert.strictEqual(g.resume.boards[0].nom, '08');
+    assert.deepStrictEqual(g.resume.eau.find(x => x.board === '08').riviere.ponts, []);
+    assert.strictEqual(g.journal.find(e => e.etape === 'Board 08 ponts de rivière').resultat, 'aucun pont');
+  }
+});
+essai('Mission 16 : un board « w » est relancé', () => {
+  // Configuration dr 1 (A), A8d DR 7 → Rural, A9 DR 6 → w32 relancé, DR 2 → 37.
+  const g = gen({posture: 'offense', missionImposee: 16}, '2+2 2+2 1 1 1 1 3+4 3+3 1+1');
+  const e = g.journal.find(x => x.relance && /exclu/.test(x.effet));
+  assert.ok(e, 'relance « w »');
+  assert.strictEqual(g.resume.boards[0].nom, '37');
+});
+essai('Mission 11 : sous-table de A8 choisie par board, gardée au journal et rejouée', () => {
+  const p = {posture: 'offense', missionImposee: 11, choixA8: ['A8e', 'A8d', 'A8c']};
+  const g = gen(p, '');
+  const cols = g.journal.filter(e => /^Board \d colonne$/.test(e.etape)).map(e => e.table.split(' ')[0]);
+  assert.deepStrictEqual(cols, ['A8e', 'A8d', 'A8c']);
+  assert.strictEqual(g.journal.find(e => e.etape === 'Sous-table A8').effet, 'choix du joueur (A8c/A8d/A8e)');
+  assert.ok(!g.resume.aSaisir.some(x => /au choix du joueur/.test(x)));
+  const lu = S.lireJournal(S.versTexte(g));
+  assert.deepStrictEqual(lu.params.choixA8, ['A8e', 'A8d', 'A8c']);
+  // Sans choix : A8c partout, signalé.
+  const d = gen({posture: 'offense', missionImposee: 11}, '');
+  assert.ok(d.journal.filter(e => /^Board \d colonne$/.test(e.etape)).every(e => /^A8c /.test(e.table)));
+  assert.ok(d.resume.aSaisir.some(x => /A8c prise par défaut/.test(x)));
+  assert.throws(() => gen({posture: 'offense', missionImposee: 11, choixA8: ['A8a', 'A8c', 'A8c']}, ''), /hors du choix/);
+});
+essai('Missions sans placement automatisé : texte de la mission dans « à saisir »', () => {
+  const g = gen({posture: 'offense', missionImposee: 19}, '');
+  assert.ok(g.resume.aSaisir.some(x => /^S\? : placement non automatisé \(reserve\) — Réserve hors carte/.test(x)));
+});
+// ── S14 (VPO) et S4.1a-d sur un résumé fait à la main : un board, nord de
+// la mission à droite de l'écran (FBE en haut : rangée 1 du board, comme
+// dans les exemples de S4.11), numéro vers le sud (board non retourné).
+const {SASL_TERRAIN: TERR} = require('../donnees/sasl-terrain.js');
+const J0 = () => ({lignes: [], ajouter(e){ this.lignes.push(e); return e; }});
+const R1 = (nom, numero = String(+nom), nordEcran = 'droite', alignement = 'sud') => ({
+  boards: [{rang: 1, nom, numero, alignement, alignementTexte: alignement}], configuration: 'A', date: '9/39', aSaisir: [], VPO: [],
+  mapboards: {plans: {A: [{ouest: 0, nord: 0}]}, nordEcran: {A: nordEcran}}});
+const desSuite = (...v) => { const f = v.slice(); return {dr: () => [f.length ? f.shift() : 1], DR: () => [1, 1]}; };
+const desFixe = x => ({dr: () => [x], DR: () => [x, x]});
+essai('A10a : 44 boards, six résultats chacun, hexes du board', () => {
+  const B = T.A10a.boards;
+  assert.strictEqual(Object.keys(B).length, 44);
+  assert.strictEqual(B['2'].split(' ')[3], 'V8-W7');
+  assert.strictEqual(B['7'].split(' ')[3], 'P2/V9');
+  assert.strictEqual(B['51'], 'B2 H4 P6 T2 Z8 EE2');
+  for(const [b, v] of Object.entries(B)){
+    const g = TERR[b.padStart(2, '0')].grille, hexes = v.split(' ');
+    assert.strictEqual(hexes.length, 6, b);
+    for(const h of hexes.flatMap(x => x.split(/[-\/]/))){
+      const m = /^([A-Z]+)(\d+)$/.exec(h), c = m[1].length === 1 ? m[1].charCodeAt(0) - 65 : 26 + m[1].charCodeAt(0) - 65;
+      const max = g.hauteurs[c % 2] - (c % 2 === 0 ? 0 : 1);
+      assert.ok(c < g.largeur && +m[2] >= (c % 2 === 0 ? 1 : 0) && +m[2] <= max, `${b}${h}`);
+    }
+  }
+});
+essai('Terrain : bâtiments à étages, bois reliés, niveaux', () => {
+  assert.ok(TERR['21'].batiments.split(' ').includes('B2:3'));       // Wooden Building, 2 Level : sol + 2
+  assert.ok(TERR['04'].liensBois.split(' ').includes('G1-H0'));
+  assert.ok(TERR['02'].niveaux.split(' ').includes('O5:3'));
+  assert.ok(TERR['51'].lumberyards.split(' ').includes('W3'));
+});
+essai('S4.11 : exemple du board 4 (FBE de A1 à GG1)', () => {
+  const R = R1('04'), J = J0();
+  S._essais.tirerSuspects({id: 0, suspects: {method: '4.1a+4.1b'}}, desFixe(2), J, R);
+  assert.strictEqual(S._essais._geo(R).lay.fbe, 'haut');
+  const bat = R.S.filter(L => L.terrain === 'bâtiment').map(L => L.hex);
+  for(const h of ['P1', 'S2', 'X1']) assert.ok(!bat.includes(h), h);
+  assert.ok(bat.includes('T3'));
+  assert.ok(R.S.every(L => L.n === 1));
+});
+essai('S4.1a : chaque Location de bâtiment, étages compris', () => {
+  const R = R1('04'), J = J0();
+  S._essais.tirerSuspects({id: 0, suspects: {method: '4.1a+4.1b'}}, desFixe(2), J, R);
+  // O6 : Wooden Building, 1 Level → sol et niveau 1.
+  assert.deepStrictEqual(R.S.filter(L => L.hex === 'O6').map(L => L.niveau), [0, 1]);
+  assert.ok(R.aSaisir.some(x => /^S\? en étage .*04O6 \(niveau 1\)/.test(x)));
+});
+essai('S4.1b : parité du dr, groupes d\'au moins trois bois reliés', () => {
+  const R = R1('04'), J = J0();
+  S._essais.tirerSuspects({id: 0, suspects: {method: '4.1a+4.1b'}}, desFixe(2), J, R);
+  const bois = R.S.filter(L => !['bâtiment', 'décombres', 'lumberyard'].includes(L.terrain)).map(L => L.hex);
+  assert.ok(bois.length && bois.every(h => +/\d+$/.exec(h)[0] % 2 === 0));   // dr 2 : pair (0 compris)
+  assert.ok(bois.includes('H4') === false);   // H4 n'est pas du bois sur le board 4
+  assert.ok(!bois.includes('A4'));   // bois isolé
+  assert.ok(bois.includes('H6') || bois.includes('I6'));   // groupe H5-H6-I5-I6
+  const J2 = J0(), R2 = R1('04');
+  S._essais.tirerSuspects({id: 0, suspects: {method: '4.1a+4.1b'}}, desFixe(1), J2, R2);
+  assert.ok(R2.S.filter(L => L.terrain === 'Woods').every(L => +/\d+$/.exec(L.hex)[0] % 2 === 1));
+});
+essai('S14.33 : exemple du board 2 (O5 → N5, O5, P5) ; VPO jumeau (14.31)', () => {
+  const R = R1('02'), J = J0();
+  // A6e dr 1 → 2 VPO ; A10a dr 2 → O5 ; dr 4 → V8-W7.
+  S._essais.tirerVPO({id: 0, vpoTirage: {table: 'A6e'}}, desSuite(1, 2, 4), J, R);
+  assert.deepStrictEqual(R.VPO.map(V => [V.resultat, V.locations.map(L => L.hex).join(' ')]),
+    [['O5', 'N5 O5 P5'], ['V8-W7', 'V8 W7']]);
+});
+essai('S14.2, 14.11 : VPO relancé s\'il est déjà tiré ou trop près du FBE', () => {
+  const R = R1('04'), J = J0();
+  // A6c dr 1 → 3 VPO ; A10a dr 3 → P1 (à 1 hex du FBE) ; dr 5 → X1 (idem) ;
+  // dr 4 → S2-T3 (S2 trop près) ; dr 2 → O6 ; dr 2 → O6 (déjà tiré) ; dr 6 → X8-Y9 ; dr 1 → I5.
+  S._essais.tirerVPO({id: 0, vpoTirage: {table: 'A6c'}}, desSuite(1, 3, 5, 4, 2, 2, 6, 1), J, R);
+  assert.deepStrictEqual(R.VPO.map(V => V.resultat), ['O6', 'X8-Y9', 'I5']);
+  const rel = J.lignes.filter(e => e.relance).map(e => e.effet);
+  assert.strictEqual(rel.length, 4);
+  assert.match(rel[0], /04P1 à 3 hexes ou moins du FBE \(14\.11\)/);
+  assert.match(rel[3], /déjà tiré \(14\.2\)/);
+  // O6 : bâtiment de deux hexes (O6-P6), sol et niveau 1 (14.32).
+  assert.deepStrictEqual(R.VPO[0].locations.map(L => L.hex + L.niveau), ['O60', 'O61', 'P60', 'P61']);
+});
+essai('S14.13 : exemple du board 7 (P2/V9 → P2, le plus près de l\'EBE)', () => {
+  // Numéro vers le nord, nord de la mission à gauche : FBE en bas, EBE en haut.
+  const R = R1('07', '7', 'gauche', 'nord'), J = J0();
+  S._essais.tirerVPO({id: 0, vpoTirage: {table: 'A6e'}}, desSuite(6, 4), J, R);
+  assert.deepStrictEqual(R.VPO.map(V => V.locations.map(L => L.hex).join(' ')), ['P2']);
+  assert.match(J.lignes.find(e => e.resultat === 'P2/V9').effet, /^14\.13 : P2, le plus près de l'EBE/);
+});
+essai('S4.1c-d : S? sur les VPO et le Concealment Terrain à 1 ou 2 hexes', () => {
+  const run = m => {
+    const R = R1('04'), J = J0();
+    S._essais.tirerVPO({id: 0, vpoTirage: {table: 'A6e'}}, desSuite(6, 2), J, R);   // 1 VPO : O6
+    S._essais.tirerSuspects({id: 0, suspects: {method: m}}, desFixe(1), J, R);
+    return R;
+  };
+  const c = run('4.1c'), d = run('4.1a+4.1d');
+  assert.ok(['O6', 'P6'].every(h => c.S.some(L => L.hex === h && L.vpo)));
+  const L = geo => R => R.S.filter(x => !x.vpo).map(x => x.hex);
+  const g = S._essais._geo(c), o6 = g.globale('04', 'O6'), p6 = g.globale('04', 'P6');
+  const dist = h => Math.min(g.portee(g.globale('04', h), o6), g.portee(g.globale('04', h), p6));
+  assert.ok(L()(c).length && L()(c).every(h => dist(h) === 1));
+  assert.ok(L()(d).some(h => dist(h) === 2));
+  // 4.1a+4.1d : un bâtiment du VPO reçoit deux S? (au plus deux par Location).
+  assert.ok(d.S.find(x => x.hex === 'O6' && x.niveau === 0).n === 2);
+});
+essai('S4.1 : au plus un S? par Location hors VPO (Mission 20)', () => {
+  const R = R1('04'), J = J0();
+  S._essais.tirerVPO({id: 0, vpoTirage: {table: 'A6e'}}, desSuite(6, 2), J, R);
+  S._essais.tirerSuspects({id: 0, suspects: {method: '4.1a+4.1b+4.1c', maxHorsVPO: 1}}, desFixe(1), J, R);
+  assert.ok(R.S.every(L => L.vpo ? L.n <= 2 : L.n === 1));
+  assert.ok(R.S.some(L => L.vpo && L.n === 2));
+});
+essai('S4.12 : board bâti, A9e par hex (drm −1 sur un board « v »), VPO relancé', () => {
+  const R = R1('21', 'v21'), J = J0();
+  // dr 3 → Final 2 (drm −1) → 1st Level : un S? au niveau 1 seulement.
+  S._essais.tirerSuspects({id: 0, suspects: {method: '4.1a'}}, desFixe(3), J, R);
+  assert.match(J.lignes.find(e => /bâti \?/.test(e.etape)).effet, /^table A9e/);
+  const a9e = J.lignes.filter(e => e.regle === '4.12' && e.de === 'dr');
+  assert.ok(a9e.length > 19 && a9e.every(e => e.drm === -1 && e.final === 2));
+  assert.ok(R.S.length && R.S.every(L => L.niveau === 1));
+  // dr 4 → Final 3 : aucune Location ; pour un VPO, relance jusqu'à un S?.
+  const Rv = R1('21', 'v21'), Jv = J0();
+  S._essais.tirerVPO({id: 0, vpoTirage: {table: 'A6e'}}, desSuite(6, 2), Jv, Rv);   // G7
+  S._essais.tirerSuspects({id: 0, suspects: {method: '4.1c'}}, desSuite(4, 4, 6), Jv, Rv);
+  assert.ok(Jv.lignes.some(e => e.relance && /relance \(VPO\)/.test(e.effet)));
+  assert.ok(Rv.S.some(L => L.vpo));
+});
+essai('S4.13 : board « w », S? dans les bois sur un dr impair seulement', () => {
+  const R = R1('32', 'w32'), J = J0();
+  S._essais.tirerSuspects({id: 0, suspects: {method: '4.1a+4.1b'}}, desSuite(1, 2, 1, 2, 1, 2, 1, 2, 1, 2, 1, 2, 1, 2, 1, 2, 1, 2, 1, 2), J, R);
+  const t13 = J.lignes.filter(e => e.regle === '4.13');
+  assert.ok(t13.length && t13.every(e => (e.final % 2 === 1) === (e.effet === 'S? posé')));
+  for(const e of t13.filter(e => e.effet === 'pas de S?')) assert.ok(!R.S.some(L => `Board 32 S? : ${L.hex} (bois)` === e.etape));
+});
+essai('Mission 16 : pas de FBE, ni 4.11 ni 14.11', () => {
+  const R = R1('04'), J = J0();
+  R.mapboards.pasDeFBE = true;
+  S._essais.tirerVPO({id: 0, vpoTirage: {table: 'A6e'}}, desSuite(6, 3), J, R);   // P1, à 1 hex du bord
+  assert.deepStrictEqual(R.VPO.map(V => V.resultat), ['P1']);
+  S._essais.tirerSuspects({id: 0, suspects: {method: '4.1a+4.1d'}}, desFixe(1), J, R);
+  assert.ok(['P1', 'S2', 'X1'].every(h => R.S.some(L => L.hex === h)));
+});
+essai('Terrain : rivière (sans les étangs) et LOS sur la rivière des boards 7, 8 et 40', () => {
+  for(const b of ['07', '08', '40']) assert.ok(TERR[b].riviere.split(' ').length > 60 && TERR[b].vueRiviere.length, b);
+  const r40 = TERR['40'].riviere.split(' ');
+  assert.ok(!r40.includes('G10') && !r40.includes('W10') && r40.includes('A4'));
+  assert.ok(!('riviere' in TERR['04']));
+});
+// Missions 17 et 18 : board de rivière à l'ouest, nord de la mission à
+// gauche de l'écran (FBE en bas, EBE en haut), board 1 non retourné.
+const Rriv = (autres, mis) => ({boards: [{rang: 1, nom: '07', numero: '7', colonne: 'rivière', alignement: 'nord'},
+  ...autres.map((nom, i) => ({rang: i + 2, nom, numero: String(+nom), colonne: 'Rural', alignement: 'nord'}))],
+  configuration: 'A', date: '9/39', aSaisir: [], VPO: [], mapboards: S_MIS[mis].mapboards});
+const S_MIS = require('../donnees/sasl-tables.js').SASL_MISSIONS;
+essai('Mission 18 : board de rivière, rive EBE, au plus 15 S? par priorité', () => {
+  const R = Rriv(['04', '19'], 18), J = J0();
+  S._essais.tirerSuspects(S_MIS[18], desFixe(2), J, R);
+  const rive = J.lignes.find(e => /rive EBE/.test(e.etape));
+  assert.match(rive.effet, /^reliés au bord haut du board/);
+  const eau = TERR['07'].riviere.split(' ');
+  assert.strictEqual(R.totalS, 15);
+  assert.ok(R.S.every(L => L.board === '07' && L.n === 1 && !eau.includes(L.hex)));
+  // Rien à l'ouest de la rivière : la rive EBE est autour des rangées 0-2.
+  assert.ok(R.S.every(L => +/\d+$/.exec(L.hex)[0] <= 3));
+  // Priorité : toute Location gardée vaut au moins chaque Location écartée.
+  const pr = J.lignes.find(e => /priorité/.test(e.etape));
+  assert.match(pr.resultat, /^15 S\? gardés sur \d+$/);
+  const crit = [...pr.effet.split(' — ')[0].matchAll(/\[(LOS|sans LOS), TEM \+(\d), (\d+) hex\]/g)].map(m => [m[1] === 'LOS' ? 1 : 0, +m[2], -m[3]]);
+  for(let i = 1; i < crit.length; i++) assert.ok(String(crit[i - 1]) === String(crit[i]) || crit[i - 1] >= crit[i] || crit[i - 1][0] > crit[i][0]
+    || crit[i - 1][0] === crit[i][0] && (crit[i - 1][1] > crit[i][1] || crit[i - 1][1] === crit[i][1] && crit[i - 1][2] >= crit[i][2]), String(crit));
+  assert.ok(R.aSaisir.some(x => /^S\? \(Mission 18\) : réserve hors carte \(MSR 2\)/.test(x)));
+});
+essai('Mission 17 : board de rivière, puis 4.1d au rayon {A6a} sur le board sans rivière', () => {
+  const R = Rriv(['04'], 17), J = J0();
+  // A6a dr 6 → 2 VPO par board ; board 7 : dr 6 DD3/Z8, dr 5 R1/V9 ; board 4 : dr 2 O6, puis d'autres.
+  S._essais.tirerVPO(S_MIS[17], desSuite(6, 6, 5, 6, 2, 4), J, R);
+  assert.deepStrictEqual(R.VPO.slice(0, 2).map(V => V.board + V.locations.map(L => L.hex)[0]), ['07DD3', '07R1']);
+  assert.ok(R.VPO.some(V => V.board === '04' && V.resultat === 'O6'));
+  // dr 1 : A6a → rayon 4.
+  S._essais.tirerSuspects(S_MIS[17], desFixe(1), J, R);
+  assert.match(J.lignes.find(e => e.etape === 'S? : rayon de 4.1d').resultat, /^rayon 4$/);
+  const sur07 = R.S.filter(L => L.board === '07'), sur04 = R.S.filter(L => L.board === '04');
+  assert.ok(sur07.length <= 15 && sur07.length > 0);
+  assert.ok(sur04.some(L => L.vpo && L.hex === 'O6'));
+  const g = S._essais._geo(R), o6 = g.globale('04', 'O6');
+  assert.ok(sur04.some(L => !L.vpo && g.portee(g.globale('04', L.hex), o6) >= 3));
+  assert.ok(!R.aSaisir.some(x => /non automatisé/.test(x)));
+});
+
+// ── Road Network (13.231), Missions 5 et 15.
+const {SASL_MISSIONS: MIS5} = require('../donnees/sasl-tables.js');
+const resumeBoards = (m, bs) => ({mapboards: MIS5[m].mapboards, configuration: 'A',
+  boards: bs.map(([nom, al]) => ({nom, numero: nom, alignement: al, alignementTexte: al}))});
+const journalEssai = () => ({lignes: [], ajouter(e){ this.lignes.push(e); return e; }});
+essai('Terrain : routes de bd04 (côtés traversés, sorties, pas de faux carrefour le long d\'un côté)', () => {
+  const {SASL_TERRAIN: TR} = require('../donnees/sasl-terrain.js');
+  const t = TR['04'], routes = t.routes.split(' ');
+  assert.deepStrictEqual(t.routeBord, {haut: 'I1 Q1 Y1', bas: 'I10 Q10 Y10', gauche: 'A5 A6', droite: 'GG5 GG6'});
+  for(const l of ['R2-S3', 'Q2-R2', 'X3-Y3', 'Y2-Y3', 'Y3-Z2', 'A6-B5', 'FF5-GG5']) assert.ok(routes.includes(l), l);
+  assert.ok(!routes.includes('A5-A6') && !routes.includes('GG5-GG6'));
+  // Y3 : T de routes ; FF5 : deux routes qui se rejoignent avant le bord.
+  assert.deepStrictEqual(t.carrefours.split(' '), ['Y3', 'FF5']);
+  // bd39 : la route de I1 s'arrête au bord, aucune route ne va du haut au bas.
+  assert.ok(!TR['39'].routes.split(' ').some(l => l.split('-').includes('I1')));
+});
+essai('13.231 : Road Network d\'un board (bd04), branches de même longueur, sens du board', () => {
+  const r = S._essais._reseauRoutier(resumeBoards(5, [['04', 'nord']]));
+  assert.ok(r.ok);
+  // Le plus court : Q1…Q10 ? non, la route de Q s'arrête ; Y10 → Y1 par la boucle de FF5.
+  const hexes = r.noeuds.map(n => n.locs[0].hex);
+  assert.ok(hexes.includes('FF5') && hexes.includes('Y1') && hexes.includes('Y10'));
+  assert.strictEqual(r.longueur, Math.max(...r.noeuds.map(n => n.d1)) + 1);
+  // Board retourné : le même Road Network.
+  assert.strictEqual(S._essais._reseauRoutier(resumeBoards(5, [['04', 'sud']])).longueur, r.longueur);
+  // bd39 : aucun, dans les deux sens.
+  for(const al of ['nord', 'sud']) assert.strictEqual(S._essais._reseauRoutier(resumeBoards(5, [['39', al]])).ok, false);
+});
+essai('13.2311 : bd40, pont de rivière d\'office dans une rangée de A9a (Q1-Q4, ou I1-I4 seul)', () => {
+  const r = S._essais._reseauRoutier(resumeBoards(5, [['40', 'nord']]));
+  assert.deepStrictEqual(r.ponts, [{board: '40', hexes: ['Q1', 'Q2', 'Q3', 'Q4'], riviere: true, col: 'Q'}]);
+  const rI = S._essais._reseauRoutier(resumeBoards(5, [['40', 'nord']]), {'40': ['I']});
+  assert.deepStrictEqual(rI.ponts.map(p => p.hexes.join(' ')), ['I1 I2 I3 I4']);
+  assert.ok(rI.longueur > r.longueur);
+});
+essai('13.2311 : tirerEau, pont d\'un hex du Road Network intact sans A9c, pont de rivière sans A9a', () => {
+  const R = resumeBoards(5, [['40', 'nord']]);
+  Object.assign(R, {aSaisir: [], vpo: null, reseau: {colonnes: {'40': ['Q']},
+    ponts: [{board: '40', hexes: ['C6'], riviere: false}, {board: '40', hexes: ['Q1', 'Q2', 'Q3', 'Q4'], riviere: true, col: 'Q'}]}});
+  const J = journalEssai();
+  // A9d dr 1 → Two-lane stone ; A9b dr 2 − 1 (4 hexes) → Two-lane stone.
+  S._essais.tirerEau(S.desImposes(S.lireDesImposes('1 2'), null), J, R, require('../donnees/sasl-terrain.js').SASL_TERRAIN);
+  assert.deepStrictEqual(R.eau[0].ponts, [{hex: 'C6', sur: 'Shallow Stream', intact: true, reseau: true, type: 'Two-lane stone'}]);
+  assert.deepStrictEqual(R.eau[0].riviere.ponts.map(p => [p.rangee, p.type, p.vasl.hexes]), [['Q', 'Two-lane stone', 'Q1-Q4']]);
+  assert.ok(J.lignes.some(e => e.regle === '13.2311' && /sans A9a/.test(e.effet)));
+  assert.ok(!J.lignes.some(e => /A9a|A9c/.test(e.table)));
+});
+essai('13.231 : Mission 5, board sans Road Network écarté, alignement inversé', () => {
+  // Board 1 : A8e DR 10 → Hills, A9 DR 10 − 1 → w39, dr 1 (nord) : aucun
+  // Road Network, ni en sens inverse → écarté ; A8e DR 6 → Farmland, A9
+  // DR 5 − 1 → 43, dr 1. Board 2 (dés au hasard, graine 11) : v24, dr 6 → inversé.
+  const g = gen({posture: 'offense', missionImposee: 5}, '2+2 3+3 2 1 5 5+5 5+5 1 3+3 2+3 1', suiteGraine(11));
+  const rn = g.journal.filter(e => /Road Network$/.test(e.etape));
+  assert.match(rn[0].effet, /board 39 écarté/);
+  assert.strictEqual(rn[0].relance, true);
+  assert.match(rn[2].effet, /alignement inversé, numéro vers le nord/);
+  const R = g.resume;
+  assert.deepStrictEqual(R.boards.slice(0, 2).map(b => [b.nom, b.alignement]), [['43', 'nord'], ['24', 'nord']]);
+  assert.match(R.boards[1].alignementTexte, /inversé, 13\.231/);
+  assert.ok(R.reseau.longueur > 30 && R.reseau.tours === Math.ceil(R.reseau.longueur / 5));
+  assert.ok(g.journal.some(e => e.etape === 'Road Network' && /÷ 5/.test(e.effet)));
+});
+essai('Mission 5 : S? autour des Intersections du Road Network (A6f), un par Location', () => {
+  for(const graine of [1, 2, 3, 4, 5]){
+    const g = gen({posture: 'offense', missionImposee: 5}, '', suiteGraine(graine));
+    const R = g.resume, geo = S._essais._geo(R);
+    assert.ok(!R.aSaisir.some(x => /non automatisé/.test(x)));
+    assert.ok(R.S.every(L => L.n === 1));
+    const rayons = g.journal.filter(e => /^Intersection .* : rayon$/.test(e.etape));
+    assert.strictEqual(rayons.length, R.reseau.carrefours.length);
+    // Chaque S? : un bâtiment ou un bois à portée d'une Intersection, ou l'Intersection elle-même.
+    const X = rayons.map(e => { const [, b, h] = /^Intersection (\d+)([A-Z]+\d+)/.exec(e.etape); return {p: geo.globale(b, h), r: +/\d+/.exec(e.resultat)[0]}; });
+    for(const L of R.S){
+      const p = geo.globale(L.board, L.hex);
+      assert.ok(X.some(x => geo.portee(x.p, p) <= x.r) || R.reseau.carrefours.includes(L.board + L.hex), `${graine} ${L.board}${L.hex}`);
+      assert.ok(geo.distFBE(p) > 3);
+    }
+  }
+});
+essai('Mission 15 : pont du Road Network près de l\'EBE, S? noirs et gris', () => {
+  for(const graine of [1, 2, 3, 4, 5]){
+    const g = gen({posture: 'offense', missionImposee: 15}, '', suiteGraine(graine));
+    const R = g.resume, geo = S._essais._geo(R), est = R.boards.slice(1).map(b => b.nom);
+    assert.ok(R.reseau.ponts.some(p => est.includes(p.board)), `graine ${graine}`);
+    // Ponts d'un hex du Road Network : intacts sans A9c.
+    for(const E of R.eau) for(const P of E.ponts.filter(x => x.reseau)) assert.strictEqual(P.intact, true);
+    const gris = R.S.filter(L => L.gris);
+    assert.ok(gris.length > 0);
+    const rang = new Map(R.reseau.hexes.map((h, i) => [h, i]));
+    for(const L of gris){
+      assert.ok(rang.has(L.board + L.hex));
+      const p = geo.globale(L.board, L.hex);
+      assert.ok(geo.distFBE(p) >= 6 && geo.distEBE(p) >= 6);
+    }
+    // Les S? de route noirs sont sur le Road Network, à l'ouest d'un pont.
+    for(const L of R.S.filter(x => !x.gris && x.terrain === 'route')) assert.ok(rang.has(L.board + L.hex));
+    assert.ok(R.S.filter(x => !x.gris).every(L => L.n <= 2));
+    assert.ok(g.journal.some(e => /Letter Chits/.test(e.etape)));
+    assert.ok(R.aSaisir.some(x => /S\? gris/.test(x)));
+    assert.ok(!R.aSaisir.some(x => /non automatisé/.test(x)));
+  }
+});
+essai('Mission 15 : sans pont du Road Network près de l\'EBE, relance du board le plus à l\'est', () => {
+  const g = gen({posture: 'offense', missionImposee: 15}, '', suiteGraine(1));
+  const p = g.journal.filter(e => e.etape === 'Pont du Road Network');
+  assert.ok(p.length > 1 && p[0].relance);
+  assert.match(p[0].effet, /le board 3 est retiré/);
+  assert.match(p[1].effet, /le board 2 est retiré|sur un des deux boards/);
+  assert.ok(!p[p.length - 1].relance);
+});
+// ── Missions 9 à 13 : réserve hors carte de S? (4.2).
+essai('Missions 9-13 : taille de la réserve (US# de la compagnie S18.5 ou de l\'achat × facteur), US# saisi à la main', () => {
+  const attendu = {9: 55, 10: 82, 11: 28, 12: 55, 13: 55};  // US# 55 ; 10 : × 1,5 FRD ; 11 : × ½ FRU
+  for(const [m, t] of Object.entries(attendu)){
+    const g = gen({posture: 'offense', missionImposee: +m, ob: {mode: 'compagnie'}}, '', suiteGraine(+m));
+    assert.strictEqual(g.resume.reserveS.total, t, `Mission ${m}`);
+    assert.strictEqual(g.resume.reserveS.restant, t);
+    assert.ok(!g.resume.aSaisir.some(x => /non automatisé/.test(x)), `Mission ${m}`);
+  }
+  const a = gen({posture: 'offense', missionImposee: 10, ob: {mode: 'achat', achat: [{unite: '4-6-7', n: 10}]}}, '', suiteGraine(3));
+  // 10 × 4-6-7 : 10 ÷ 4 = 2 leaders + un 7-0 ; US# 30 + 3 = 33 ; × 1,5 FRD = 49.
+  assert.deepStrictEqual([a.resume.ob.us, a.resume.reserveS.total], [33, 49]);
+  assert.ok(!a.resume.aSaisir.some(x => /réserve hors carte = US# total/.test(x)));
+  S.saisirUSReserve(a, 25);
+  assert.deepStrictEqual([a.resume.reserveS.total, a.resume.reserveS.restant], [37, 37]);  // 25 × 1,5 FRD
+  assert.ok(!a.resume.aSaisir.some(x => /réserve hors carte = US# total/.test(x)));
+  assert.throws(() => S.saisirUSReserve(a, 0), /US# invalide/);
+});
+essai('Mission 9 : entrée par l\'EBE (4.21), DR + 3 au tour 1, Letter Chits remis dans la tasse', () => {
+  const g = gen({posture: 'offense', missionImposee: 9, ob: {mode: 'compagnie'}}, '', suiteGraine(1));
+  const R = g.resume, est = R.boards[R.boards.length - 1], geo = S._essais._geo(R), ebe = geo.ebe;
+  const n0 = g.journal.length;
+  // Tour 1 : DR 1+2 + 3 = 6 S? ; chits G, G, A, GG, Q, B.
+  const r = S.entreeS(g, 1, S.desImposes(S.lireDesImposes('1+2 G G A GG Q B'), null));
+  assert.strictEqual(r.n, 6);
+  assert.strictEqual(R.reserveS.restant, 49);
+  assert.ok(r.entrees.every(e => e.board === est.nom && e.ecran === ebe));
+  // Le côté local du board tourné vers l'EBE : rangée 1 (0 pour une colonne impaire) ou 10.
+  const cote = ['haut', 'bas'].find(c => geo.ecranLocal(est.nom, c) === ebe);
+  assert.deepStrictEqual(r.entrees.map(e => e.hex), cote === 'haut' ? ['G1', 'G1', 'A1', 'GG1', 'Q1', 'B0'] : ['G10', 'G10', 'A10', 'GG10', 'Q10', 'B10']);
+  const l = g.journal[n0];
+  assert.deepStrictEqual([l.n, l.etape, l.drm, l.final, l.resultat], [n0 + 1, 'Tour 1 : S? de la réserve', 3, 6, '6 S?']);
+  // Tour 2 : DR sans drm ; au plus ce qui reste.
+  R.reserveS.restant = 2;
+  assert.strictEqual(S.entreeS(g, 2, S.desImposes(S.lireDesImposes('6+6 C D'), null)).n, 2);
+  assert.strictEqual(S.entreeS(g, 3, S.desImposes([], null)).n, 0);
+  assert.strictEqual(g.journal[g.journal.length - 1].resultat, 'réserve vide');
+});
+essai('Mission 13 : Letter Chits des rangées à 6 rangées ou moins du pont', () => {
+  for(const graine of [1, 2, 3]){
+    const g = gen({posture: 'offense', missionImposee: 13, ob: {mode: 'compagnie'}}, '', suiteGraine(graine));
+    const R = g.resume, rv = R.reserveS, P = R.eau[0].riviere.ponts[0], geo = S._essais._geo(R);
+    assert.strictEqual(rv.lettres.length, 13);
+    const c = geo.globale(R.boards[0].nom, P.rangee + '1')[0];
+    for(const x of rv.lettres) assert.ok(Math.abs(geo.globale(R.boards[1].nom, x + '1')[0] - c) <= 6);
+    assert.throws(() => S.entreeS(g, 1, S.desImposes(S.lireDesImposes('1+1 ' + (rv.lettres.includes('A') ? 'GG' : 'A')), null)), /hors de la tasse/);
+  }
+});
+essai('Mission 12 : bord au hasard par tour (MSR 6), 4.22 sur la largeur des boards, FBE fixé au 3e bord', () => {
+  const g = gen({posture: 'offense', missionImposee: 12, ob: {mode: 'compagnie'}}, '', suiteGraine(5));
+  const R = g.resume, geo = S._essais._geo(R);
+  // Tour 1 : DR 1+1 + 4 = 6 S? ; dr 5 relancé, dr 1 → nord ; 4.22 : six DR.
+  const r = S.entreeS(g, 1, S.desImposes(S.lireDesImposes('1+1 5 1 1+1 2+6 3+3 4+1 5+2 6+6'), null));
+  assert.strictEqual(r.n, 6);
+  assert.ok(r.entrees.every(e => e.bord === 'nord' && e.ecran === S.ecranDe('nord', geo.nordEcran)));
+  // Dé coloré 1-2 : board 1 ; 3-4 : board 2 ; 5-6 : board 3. Dé blanc + 2 : numéro, en colonne A ou GG.
+  assert.deepStrictEqual(r.entrees.map(e => e.board), [0, 0, 1, 1, 2, 2].map(i => R.boards[i].nom));
+  assert.deepStrictEqual(r.entrees.map(e => /\d+$/.exec(e.hex)[0]), ['3', '8', '5', '3', '4', '8']);
+  assert.ok(r.entrees.every(e => /^(A|GG)\d/.test(e.hex)));
+  assert.ok(g.journal.some(e => e.etape === 'Tour 1 : bord d\'entrée' && e.relance));
+  // Tours 2 et 3 : est puis sud → le FBE est l'ouest, exclu ensuite.
+  S.entreeS(g, 2, S.desImposes(S.lireDesImposes('1+1 2 A B C D E F'), null));
+  S.entreeS(g, 3, S.desImposes(S.lireDesImposes('1+1 3' + ' 1+1'.repeat(6)), null));
+  assert.strictEqual(R.reserveS.fbe, 'ouest');
+  assert.ok(R.aSaisir.some(x => /FBE fixé au bord ouest/.test(x)));
+  S.entreeS(g, 4, S.desImposes(S.lireDesImposes('1+1 4 2 A B C D E F'), null));
+  const l = g.journal.filter(e => e.etape === 'Tour 4 : bord d\'entrée');
+  assert.deepStrictEqual(l.map(e => [e.resultat, !!e.relance]), [['ouest', true], ['est', false]]);
+});
+essai('Réserve de S? : journal exporté, relu et rejoué (US# saisi, entrées des tours 1 et 2)', () => {
+  const g = gen({posture: 'offense', missionImposee: 11, ob: {mode: 'achat', achat: [{unite: '4-6-7', n: 10}]}}, '', suiteGraine(8));
+  S.saisirUSReserve(g, 21);
+  S.entreeS(g, 1, suiteGraine(99));
+  S.entreeS(g, 2, suiteGraine(98));
+  const j = S.lireJournal(S.versTexte(g));
+  assert.deepStrictEqual(S.actionsEnJeu(j.rangs), [{us: 21}, {tour: 1}, {tour: 2}]);
+  const h = S.genererMission(j.params, S.desImposes(j.des, null));
+  const pris = h.journal.filter(e => ['DR', 'dr', 'chit'].includes(e.de)).length;
+  const reste = S.desImposes(j.des.slice(pris), null);
+  for(const x of S.actionsEnJeu(j.rangs)) x.us ? S.saisirUSReserve(h, x.us) : S.entreeS(h, x.tour, reste);
+  assert.deepStrictEqual(S.comparer(j.rangs, h.journal), []);
+  assert.deepStrictEqual(h.resume.reserveS.entrees, g.resume.reserveS.entrees);
+});
+essai('Missions 4.1a-d, 17, 18, 5, 15 : S? placés, pas de « placement non automatisé »', () => {
+  for(const m of [1, 3, 4, 5, 6, 7, 15, 16, 17, 18, 20]){
+    const g = gen({posture: 'offense', missionImposee: m}, '', [5, 15].includes(m) ? suiteGraine(m) : suiteFixe());
+    assert.ok(!g.resume.aSaisir.some(x => /non automatisé/.test(x)), `Mission ${m}`);
+    assert.ok(Array.isArray(g.resume.S), `Mission ${m}`);
+    if([1, 3, 16, 20].includes(m)) assert.ok(g.journal.some(e => /nombre de VPO/.test(e.etape)), `Mission ${m}`);
+  }
+});
 console.log(`${n} essais réussis`);

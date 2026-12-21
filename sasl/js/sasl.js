@@ -98,6 +98,7 @@ function ouvrirSasl(){
           <div class="saslAide">BPV : A./G. National Capabilities Chart. Pas d'Assault Engineer, Sapper, Commando ni MOL.
             Les SW (H1.83) et le nombre de leaders (H1.8) se calculent à la génération.</div>
         </details>
+        ${_saslChoixA8Html()}
         <details class="saslTest"><summary>Mode test</summary>
           <label>Mission imposée <select class="saslMission"><option value="">— (A7)</option>${missions}</select></label>
           <label>Dés imposés <input type="text" class="saslDes" placeholder="ex. 2+3 2+2 1+1 5 3 1 6" spellcheck="false"></label>
@@ -120,6 +121,7 @@ function ouvrirSasl(){
       </div>
       <div class="saslEtat" role="status"></div>
       <div class="saslResume"></div>
+      <div class="saslReserve" hidden></div>
       <div class="saslRoster" hidden></div>
       <div class="saslJournal" hidden></div>
     </div>`;
@@ -225,7 +227,24 @@ function _saslParams(w){
   return {friendly: 'German', enemy: 'Poland', date: q('.saslDate').value,
           posture: q('input[name=saslPosture]:checked').value,
           missionImposee: q('.saslMission').value ? +q('.saslMission').value : null,
+          choixA8: [...w.querySelectorAll('.saslChoixA8 select')].map(x => x.value),
           ob: _saslOBParams(w)};
+}
+
+// Sous-tables de A8 laissées au choix du joueur (Mission 11 : A8c, A8d ou
+// A8e pour chaque board) : un choix par board, d'ouest en est. Il ne sert
+// que si A7 (ou le mode test) donne cette mission.
+function _saslChoixA8Html(){
+  const ms = Object.values(SASL_MISSIONS).filter(m => m.mapboards && m.mapboards.choixJoueur);
+  if(!ms.length) return '';
+  const rang = (i, n) => n === 1 ? 'board' : i === 0 ? 'board ouest' : i === n - 1 ? 'board est' : n === 3 ? 'board du centre' : `board ${i + 1}`;
+  return '<details class="saslChoixA8"><summary>Boards au choix du joueur</summary>' + ms.map(m => {
+    const mb = m.mapboards;
+    return `<div>Mission ${m.id} (${_esc(m.name)}), sous-table de A8 : `
+      + Array.from({length: mb.initialCount}, (_, i) => `<label>${rang(i, mb.initialCount)} <select data-mission="${m.id}" aria-label="Mission ${m.id}, ${rang(i, mb.initialCount)}">`
+        + mb.choixJoueur.map(t => `<option>${t}</option>`).join('') + '</select></label>').join(' ')
+      + '</div>';
+  }).join('') + '<div class="saslAide">A8c : Farmland, Rural ou Hills ; A8d : Village, Rural ou Farmland ; A8e : Village, Farmland, Rural ou Hills.</div></details>';
 }
 
 // La génération elle-même : dés de VASLweb, ou imposés (mode test, rejeu).
@@ -284,6 +303,16 @@ async function _saslRejouer(w, texte, nom){
   if(ancien) rapport(`SASL — rejeu de « ${nom} » : ${avis} ; les dés relus peuvent ne plus tomber aux mêmes étapes.`);
   const g = _saslLancer(w, j.params, j.des.length ? j.des : null);
   if(!g){ if(ancien) _saslEtat(w, `Rejeu de « ${nom} » : ${avis}, rejeu impossible.`); return; }
+  // Ce qui a été joué en partie (US# saisi, entrées de S?) : rejoué avec
+  // les dés qui restent après la génération.
+  const actions = saslMoteur.actionsEnJeu(j.rangs);
+  if(actions.length && !ancien){
+    const pris = g.journal.filter(e => ['DR', 'dr', 'chit'].includes(e.de)).length;
+    const reste = saslMoteur.desImposes(j.des.slice(pris), null);
+    try {
+      for(const x of actions) x.us ? saslMoteur.saisirUSReserve(g, x.us, _saslRapport) : saslMoteur.entreeS(g, x.tour, reste, _saslRapport);
+    } catch(e){ chatLog('❌ SASL rejeu : ' + e.message); }
+  }
   _sasl.derniere = g;
   _saslFicheInfo(g);
   _saslAfficher(w);
@@ -430,8 +459,9 @@ async function _saslPoserOB(w){
   _saslEtat(w, `OB posé : ${poses} pions ${ou}.` + (manque.length ? ' Manque : ' + manque.join(', ') : ''));
 }
 
-// Les S? de la mission (4.1e) : n pions Suspect de base (gpid 362) dans
-// chaque Location, au centre de son hex sur la carte LOS des boards posés.
+// Les S? de la mission (4.1) : n pions Suspect de base (gpid 362) dans
+// chaque Location, au centre de son hex sur la carte LOS des boards posés
+// (une Location en étage : pion dans l'hex, niveau à marquer à la main).
 async function _saslPoserS(w){
   const g = _sasl.derniere;
   if(!g || !g.resume.S) return;
@@ -457,9 +487,73 @@ async function _saslPoserS(w){
       poses++;
     }
   }
-  rapport(`SASL — S? (4.1e) : ${poses} S? posés en ${g.resume.S.length - absents.length} Locations`);
+  rapport(`SASL — S? (4.1) : ${poses} S? posés en ${g.resume.S.length - absents.length} Locations`);
   if(absents.length) chatLog('⚠️ SASL : hexes introuvables sur la carte : ' + absents.join(', '));
   _saslEtat(w, `${poses} S? posés.` + (absents.length ? ' Introuvables : ' + absents.join(', ') : ''));
+}
+
+// ── Réserve hors carte de S? (4.2, Missions 9 à 13) : au début de chaque
+// RPh ENEMY, « Entrée des S? » tire le nombre (DR + drm de la mission) et
+// l'hex de chaque S? (4.21 ou 4.22), écrit le tout au journal, puis pose
+// les pions Suspect juste hors carte, une demi-rangée d'hex au-delà du bord.
+function _saslReserveHtml(boite, g){
+  const rv = g && g.resume.reserveS;
+  boite.hidden = !rv;
+  if(!rv) return;
+  const tours = rv.entrees.map(e => e.tour), suivant = tours.length ? Math.max(...tours) + 1 : 1;
+  boite.innerHTML = `<fieldset><legend>Réserve de S? hors carte (4.2)</legend>`
+    + `<div>${rv.total === null ? '<b>US# à saisir</b>' : `<b>${rv.restant}</b> S? en réserve sur ${rv.total}`}`
+    + ` · à chaque RPh ENEMY : DR${rv.drm ? ' + ' + rv.drm : ''}${rv.drmTour1 !== null ? ` (DR + ${rv.drmTour1} au tour 1)` : ''}`
+    + ` · ${rv.bord === 'hasard' ? 'bord tiré au hasard (MSR 6)' + (rv.fbe ? `, FBE ${rv.fbe}` : '') : 'par l\'EBE'}`
+    + (rv.lettres ? ` · Letter Chits ${rv.lettres[0]}-${rv.lettres[rv.lettres.length - 1]}` : '') + '</div>'
+    + (rv.total === null ? `<label>US# total de l'OB de départ <input type="number" min="1" class="saslUS" style="width:5em"></label> <button type="button" class="saslUSOk">Valider</button> ` : '')
+    + `<label>Tour <input type="number" min="1" value="${suivant}" class="saslTour" style="width:4em"></label> `
+    + `<button type="button" class="saslEntree"${rv.restant === 0 ? ' disabled' : ''} title="Tire les S? qui entrent (DR, Letter Chits) et les pose juste hors carte">Entrée des S? (RPh ENEMY)</button>`
+    + (rv.entrees.length ? '<div class="saslAide">' + [...new Set(tours)].map(t => `tour ${t} : `
+        + rv.entrees.filter(e => e.tour === t).map(e => _esc(e.board + e.hex)).join(' ')).join('<br>') + '</div>' : '')
+    + '</fieldset>';
+  const w = boite.closest('#fenSasl');
+  const us = boite.querySelector('.saslUSOk');
+  if(us) us.addEventListener('click', () => {
+    const v = Math.floor(+boite.querySelector('.saslUS').value);
+    try { saslMoteur.saisirUSReserve(g, v, _saslRapport); } catch(e){ _saslEtat(w, e.message); return; }
+    _saslAfficher(w);
+    _saslEtat(w, `Réserve : ${g.resume.reserveS.total} S?.`);
+  });
+  boite.querySelector('.saslEntree').addEventListener('click', () => _saslEntreeS(w, Math.floor(+boite.querySelector('.saslTour').value)));
+}
+async function _saslEntreeS(w, tour){
+  const g = _sasl.derniere;
+  if(!g || !g.resume.reserveS) return;
+  if(_net){ chatLog('⚠️ SASL : pas pendant une partie à distance.'); return; }
+  let r;
+  try { r = saslMoteur.entreeS(g, tour, _saslDesVASL, _saslRapport); }
+  catch(e){ _saslEtat(w, 'Erreur : ' + e.message); return; }
+  _saslAfficher(w);
+  if(!r.n){ _saslEtat(w, `Tour ${tour} : aucun S? n'entre.`); return; }
+  const noms = g.resume.boards.map(b => b.nom);
+  const sur = _source && _losBoards && noms.every(n => _losBoards.some(b => b.name === n)) && _empriseBoards;
+  const slot = sur && slotPalette(ICONE_SASL.gpid), def = slot && developperDefinition(slot.cmd);
+  const {map: m} = sur && def ? await carteLOS() : {};
+  if(!m){
+    _saslEtat(w, `Tour ${tour} : ${r.n} S? — ${r.entrees.map(e => e.board + e.hex).join(' ')} (boards non posés : pions à poser à la main).`);
+    return;
+  }
+  const a = _empriseBoards, gauche = a.x / SC, haut = a.y / SC, droite = (a.x + a.w) / SC, bas = (a.y + a.h) / SC;
+  const absents = [];
+  let poses = 0;
+  for(const E of r.entrees){
+    const h = _hexParNomLOS(m, E.board + E.hex);
+    if(!h){ absents.push(E.board + E.hex); continue; }
+    const c = centreHexLOS(h);
+    const x = E.ecran === 'gauche' ? gauche - 28 : E.ecran === 'droite' ? droite + 28 : c.x;
+    const y = E.ecran === 'haut' ? haut - 32 : E.ecran === 'bas' ? bas + 32 : c.y;
+    executerTouche(poserTraits(def.T, def.S, Math.round(x), Math.round(y), null, 0), TOUCHE_MOUVEMENT);
+    poses++;
+  }
+  rapport(`SASL — tour ${tour} : ${poses} S? de la réserve posés hors carte (4.2)`);
+  if(absents.length) chatLog('⚠️ SASL : hexes introuvables sur la carte : ' + absents.join(', '));
+  _saslEtat(w, `Tour ${tour} : ${poses} S? posés hors carte.` + (absents.length ? ' Introuvables : ' + absents.join(', ') : ''));
 }
 
 function _saslExporter(fmt){
@@ -481,6 +575,7 @@ function _saslAfficher(w){
   if(!g){
     res.innerHTML = '<p class="saslVide">Aucune mission générée.</p>'; jou.innerHTML = '';
     w.querySelector('.saslRoster').hidden = true;
+    w.querySelector('.saslReserve').hidden = true;
     return;
   }
   const r = g.resume;
@@ -491,7 +586,8 @@ function _saslAfficher(w){
     ['Posture', _esc(r.posture)]];
   if(r.transcrite){
     lignes.push(
-      ['Attitude (ENEMY)', v(r.attitude)],
+      ['Attitude (ENEMY)', v(r.attitude) + (r.attitudeNote ? ` <i>(${_esc(r.attitudeNote)})</i>` : '')
+        + (r.note ? `<br><b>${_esc(r.note)}</b>` : '')],
       ['SAN', `ENEMY ${v(r.enemySAN)} · FRIENDLY ${v(r.friendlySAN)}`],
       ['ENEMY AC#', v(r.enemyAC)],
       ['RE Numbers', `ENEMY ${v(r.enemyRE)} · FRIENDLY ${v(r.friendlyRE)}`],
@@ -501,35 +597,46 @@ function _saslAfficher(w){
   if(r.transcrite){
     const mb = r.mapboards;
     lignes.push(
-      ['Boards', !mb ? v(undefined) : `table ${_esc(mb.table)}, configuration `
+      ['Boards', !mb ? v(undefined) : (mb.table ? `table ${_esc(mb.table)}, ` : '') + (mb.exc ? `<i>${_esc(mb.exc)}</i><br>` : '') + 'configuration '
         + (r.configuration !== undefined ? _esc(r.configuration) : mb.configurations.map(_esc).join(' ou ') + ' <i>(tirage à saisir)</i>')
+        + (mb.activation ? `<br>activation : ${_esc(mb.activation)}` : '')
         + (r.boards || []).map(b => `<br><b>${_esc(b.nom)}</b> (${_esc(b.colonne)}, A9 ${_esc(b.numero)}) — ${_esc(b.alignementTexte)}`).join('')],
       ['Cours d\'eau et ponts', !r.eau ? v(undefined) : r.eau.map(E => {
         const t = [];
         if(E.cours.length) t.push(`cours d'eau ${_esc(E.cours.join(' '))} <i>(profondeur et courant à saisir)</i>`);
-        for(const P of E.ponts) t.push(`pont ${_esc(P.hex)} : ${P.intact ? 'intact, ' + _esc(P.type) : 'détruit'}`);
+        for(const P of E.ponts) t.push(`pont ${_esc(P.hex)} : ${P.intact ? 'intact, ' + _esc(P.type) : 'détruit'}${P.reseau ? ' (Road Network, 13.2311)' : ''}`);
         if(E.riviere) t.push(E.riviere.ponts.length
           ? E.riviere.ponts.map(P => `rivière, pont ${_esc(P.vasl ? P.vasl.hexes : 'rangée ' + P.rangee)} : ${_esc(P.type)}`).join(' ; ')
           : 'rivière, aucun pont');
         return `<b>${_esc(E.board)}</b> — ` + (t.length ? t.join(' ; ') : 'ni cours d\'eau ni pont');
       }).join('<br>')],
       ['OB FRIENDLY', !r.ob ? v(undefined) : `${_esc(r.ob.nom)} <i>(${_esc(r.ob.source)}`
-        + (r.ob.mode === 'achat' ? `) : ${r.ob.depense} BPV, ${r.ob.equivalent} Équivalent squads</i><br>leaders <i>à saisir (H1.8)</i>`
+        + (r.ob.mode === 'achat' ? `) : ${r.ob.depense} BPV, ${r.ob.equivalent} Équivalent squads, US# ${r.ob.us === null || r.ob.us === undefined ? '?' : r.ob.us}</i><br>leaders `
+              + (r.ob.leaders.length ? r.ob.leaders.map(_esc).join(', ') + ' <i>(H1.8-.82)</i>' : '<i>aucun (H1.8)</i>')
                                  : `, au lieu de l'achat S15.1)</i><br>leaders ${r.ob.leaders.map(_esc).join(', ')}`)
         + '<br>' + r.ob.unites.map(u => `${u.n} × ${_esc(u.unite)}`).join(', ')],
       ['Météo et EC', !r.meteo ? v(undefined) : _esc(r.meteo.meteo + (r.meteo.brume ? ` (${r.meteo.brume})` : ''))
         + ` ; EC ${_esc(r.meteo.ec)} (DRM ${r.meteo.ecDrm > 0 ? '+' : ''}${r.meteo.ecDrm})`
         + (r.meteo.ecActif === false ? ' <i>— règles non actives, seul le DRM</i>' : '') + ' <i>(E3, B25.5 ; S12.3 à venir)</i>'],
       ['Vent', !r.vent ? v(undefined) : _esc(r.vent.force) + (r.vent.direction ? `, vers la direction ${r.vent.direction} (B.8)` : '')],
-      ['VPO', r.vpo ? _esc(JSON.stringify(r.vpo)) : 'aucun'],
-      ['S?', !r.suspects ? v(undefined) : `méthode ${_esc(r.suspects.method)}, au moins ${r.suspects.minimum}`
+      ...(r.reseau ? [['Road Network', `<b>${r.reseau.longueur} hexes</b> (13.231) → au moins <b>${r.reseau.tours} tours</b> (÷ 5, FRU)<br>`
+        + _esc(r.reseau.hexes.join(' '))
+        + (r.reseau.carrefours.length ? `<br>Intersections : ${_esc(r.reseau.carrefours.join(' '))}` : '')
+        + (r.reseau.ponts.length ? `<br>Ponts : ${_esc(r.reseau.ponts.map(p => p.board + (p.riviere ? `${p.hexes[0]}-${p.hexes[p.hexes.length - 1]} (rivière)` : p.hexes[0])).join(', '))}` : '')]] : []),
+      ['VPO', (r.vpo ? _esc(r.vpo) : 'aucun')
+        + (r.VPO && r.VPO.length ? '<br>' + r.VPO.map(V => `<b>${_esc(V.board + V.resultat)}</b>`
+          + (V.locations.length ? ' : ' + _esc(V.locations.map(L => L.board + L.hex + (L.niveau ? ' niv. ' + L.niveau : '')).join(' ')) : '')).join('<br>') : '')],
+      ['S?', !r.suspects ? v(undefined) : `méthode ${_esc(r.suspects.method)}`
+        + (r.suspects.minimum ? `, au moins ${r.suspects.minimum}` : '')
+        + (r.suspects.texte ? `<br>${_esc(r.suspects.texte)}` : '')
         + (r.placementsS && r.placementsS.length
           ? '<br>' + r.placementsS.map(P => `placement hex <b>${_esc(P.board + P.hex)}</b>, rayon ${P.rayon}`).join('<br>')
-            + (r.S ? `<br><b>${r.totalS} S?</b> : ` + r.S.map(L => _esc(L.board + L.hex) + (L.n > 1 ? ' ×' + L.n : '')).join(' ')
-                   : '<br><i>un S? par Location de Concealment Terrain éligible dans le rayon : à placer à la main</i>')
-          : '')],
+            + (r.S ? '' : '<br><i>un S? par Location de Concealment Terrain éligible dans le rayon : à placer à la main</i>')
+          : '')
+        + (r.S ? `<br><b>${r.totalS} S?</b> : ` + r.S.map(L => _esc(L.board + L.hex) + (L.niveau ? ` niv. ${L.niveau}` : '')
+          + (L.n > 1 ? ' ×' + L.n : '') + (L.gris ? ' <i>(gris)</i>' : '')).join(' ') : '')],
       ['Séquence', r.sequence ? _esc(`${r.sequence.suspectsFirst ? 'S? d\'abord ; ' : ''}FRIENDLY ${r.sequence.friendly} ; premier : ${r.sequence.firstMover}`) : v(undefined)],
-      ['Fin (12.7)', r.end ? _esc(`au moins ${r.end.minTurns} tours ; ${r.end.check}`) : v(undefined)],
+      ['Fin (12.7)', !r.end ? v(undefined) : _esc(r.end.texte || `au moins ${r.end.minTurns} tours ; ${r.end.check}`)],
       ['VP', r.vp ? r.vp.map(_esc).join('<br>') : v(undefined)],
       ['MSR', r.msr && r.msr.length ? r.msr.map(_esc).join('<br>') : 'aucune']);
   }
@@ -538,6 +645,7 @@ function _saslAfficher(w){
   if(r.aSaisir.length) lignes.push(['À saisir', r.aSaisir.map(_esc).join('<br>')]);
   res.innerHTML = '<table class="saslTable">' + lignes.map(([k, x]) => `<tr><th>${k}</th><td>${x}</td></tr>`).join('') + '</table>';
   _saslRoster(w.querySelector('.saslRoster'), ro);
+  _saslReserveHtml(w.querySelector('.saslReserve'), g);
   const C = saslMoteur.COLONNES;
   jou.innerHTML = '<table class="saslTable saslJ"><thead><tr>' + C.map(c => `<th>${_esc(c)}</th>`).join('') + '</tr></thead><tbody>'
     + g.journal.map(e => `<tr${e.relance ? ' class="relance"' : ''}>` + [e.n, e.etape, e.regle, e.table, e.de, e.cat,

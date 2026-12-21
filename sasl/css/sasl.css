@@ -34,3 +34,4 @@ body[data-terminal=tactile] .fenSasl{left:2vw;top:8vh;width:96vw;height:84vh}
 .fenSasl .saslRosterPion{position:absolute;width:48px;height:48px;transform:translate(-50%,-50%) scale(1.25);
   overflow:visible}
 .fenSasl .saslRosterPion .modelePion{transform:none}
+.fenSasl .saslChoixA8 label{margin-right:10px;white-space:nowrap}
