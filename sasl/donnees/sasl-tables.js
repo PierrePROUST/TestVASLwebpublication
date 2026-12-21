@@ -231,6 +231,8 @@ const SASL_PONTS_RIVIERE = {
 //   vpoTirage {table: 'A6x', boards?: [rangs d'ouest en est], note?} :
 //     nombre de VPO par board au dr sur A6x, place sur A10a (S14) ;
 //   suspects.maxHorsVPO (S? par Location hors VPO), suspects.note41,
+//     method 'riviere' (Missions 17, 18 : board de rivière, max S?,
+//     rayonA6 du 4.1d du board sans rivière, reserve à saisir),
 //     suspects.boardsA8e (4.1c sur les boards tirés sur A8e seulement) ;
 //   le reste (vpo, suspects.texte, sequence, end.texte, vp, msr) est du
 //   texte, montré dans le résumé.
@@ -671,7 +673,7 @@ const SASL_MISSIONS = {
       exc: "board ouest : board de rivière (7, 8 ou 40) tiré par un dr ; S13.6 NA (aucun pont), rivière Deep d'office ; board est : A8b, DRM −1 au DR de A9"},
     vpo: "Nombre {A6a} et place {A10a} des VPO ENEMY de chaque board ; valeur à la fin seulement {A10b}. Aussi, chaque fortification (Fortified Building Location comprise, B23.9) activée ({A5} et MSR 2) sur le board de rivière est un VPO ; aucun autre.",
     vpoTirage: {table: 'A6a', note: 'Mission 17 : chaque fortification activée sur le board de rivière est aussi un VPO'},
-    suspects: {method: 'mission', texte: "Board de rivière (côté EBE de la rivière seulement) : S? selon 4.1, cas a et b, au plus 15, par priorité : LOS sur un hex de rivière ; TEM le plus fort ; le plus près de la rivière. Board sans rivière : selon 4.1d (EXC : {A6a} donne le rayon, un seul jet pour tous les VPO)."},
+    suspects: {method: 'riviere', max: 15, rayonA6: 'a', texte: "Board de rivière (côté EBE de la rivière seulement) : S? selon 4.1, cas a et b, au plus 15, par priorité : LOS sur un hex de rivière ; TEM le plus fort ; le plus près de la rivière. Board sans rivière : selon 4.1d (EXC : {A6a} donne le rayon, un seul jet pour tous les VPO)."},
     sequence: {suspectsFirst: true, friendly: "VPO ENEMY et S? d'abord ; unités FRIENDLY posées ensuite du côté FBE de la rivière (bateaux échoués permis) ; toutes peuvent entrer par le FBE à partir du tour 1", entree: 'rive ouest', tourEntree: 1, firstMover: 'FRIENDLY'},
     end: {texte: 'Après la fin du Game Turn 10, puis de chaque Game Turn suivant : dr final ≤ 1, la mission finit ; drm −1 par Game Turn fini après le 10.'},
     vp: ['Chaque camp : Casualty VP gagnés', 'Chaque camp : VP {A10b} pour le Contrôle des VPO',
@@ -696,7 +698,7 @@ const SASL_MISSIONS = {
       configurations: ['A'], plans: {A: [{ouest: 0, nord: 0}, {ouest: 1, nord: 0}, {ouest: 2, nord: 0}]}, nordEcran: {A: 'gauche'},
       exc: "board ouest : board de rivière (7, 8 ou 40) tiré par un dr ; S13.6 NA (aucun pont), rivière Deep d'office ; boards est : A8c, DRM −1 au DR de A9"},
     vpo: 'Chaque fortification (Fortified Building Location comprise, B23.9) activée {A5} sur le board de rivière pendant la mission est un VPO ; aucun autre.',
-    suspects: {method: 'mission', texte: "Board de rivière (côté EBE de la rivière seulement) : S? selon 4.1, cas a et b, au plus 15, par priorité : LOS sur un hex de rivière ; TEM le plus fort ; le plus près de la rivière. "
+    suspects: {method: 'riviere', max: 15, reserve: "réserve hors carte (MSR 2) = US# total (A1.6) des unités FRIENDLY de l'OB de départ ; au début de la RPh ENEMY du tour 3 puis de chacune des suivantes, avec au moins un S? en réserve : DR + 2 = nombre de S? qui entrent pendant la MPh ENEMY le long de l'EBE (4.21)", texte: "Board de rivière (côté EBE de la rivière seulement) : S? selon 4.1, cas a et b, au plus 15, par priorité : LOS sur un hex de rivière ; TEM le plus fort ; le plus près de la rivière. "
       + "Réserve hors carte (MSR 2) = US# total (A1.6) des unités FRIENDLY de l'OB de départ ; au début de la RPh ENEMY du tour 3 puis de chacune des suivantes, avec au moins un S? en réserve : DR + 2 = nombre de S? qui entrent pendant la MPh ENEMY le long de l'EBE (4.21)."},
     sequence: {suspectsFirst: true, friendly: "S? d'abord ; unités FRIENDLY posées ensuite du côté FBE de la rivière (bateaux échoués permis) ; toutes peuvent entrer par le FBE à partir du tour 1", entree: 'rive ouest', tourEntree: 1, firstMover: 'FRIENDLY'},
     end: {texte: 'Après la fin du Game Turn 10, puis de chaque Game Turn suivant : dr final ≤ 1, la mission finit ; drm −1 par Game Turn fini après le 10.'},

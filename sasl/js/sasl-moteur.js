@@ -579,6 +579,7 @@ function tirerSuspects(mis, des, J, R){
   R.placementsS = [];
   if(su.method === '4.1e') return _suspects41e(su, des, J, R);
   if(_CAS_41[su.method]) return _suspects41(mis, su, _CAS_41[su.method], des, J, R);
+  if(su.method === 'riviere') return _suspectsRiviere(mis, su, des, J, R);
   J.ajouter({etape: 'S? placement', regle: `S4.1 (${su.method})`, table: '—', resultat: 'placement non automatisé', effet: 'à faire à la main'});
   R.aSaisir.push(`S? : placement non automatisé (${su.method}) — ${su.texte || 'voir la mission'}`);
 }
@@ -731,7 +732,7 @@ function _geo(R){
   for(let c = 0; c < W; c++) for(let r = 0; r < H[c % 2]; r++) hexes.push(_nomHex(c, r));
   // Caché dans le résumé (non énumérable : ni copié ni exporté).
   const geo = {TR, lay, place, globale, portee, distFBE: p => dist(p, hcFBE), distEBE: p => dist(p, hcEBE),
-    ebe, auBord, ecranLocal, enJeu, hexes, moitieNonGeree: !!R.moitie && !['gauche', 'droite'].includes(nordEcran)};
+    ebe, auBord, ecranLocal, enJeu, hexes, locale, nordEcran, moitieNonGeree: !!R.moitie && !['gauche', 'droite'].includes(nordEcran)};
   Object.defineProperty(R, '_geo', {value: geo, enumerable: false, configurable: true});
   return geo;
 }
@@ -856,8 +857,9 @@ function tirerVPO(mis, des, J, R){
       continue;
     }
     const lignes = col ? col.split(' ') : [], vus = new Set();
-    while(reste > 0){
-      if(vus.size >= 6 || vus.size >= lignes.length){
+    // Borne des relances (dés imposés qui redonnent toujours le même résultat).
+    for(let essai = 0; reste > 0; essai++){
+      if(vus.size >= 6 || vus.size >= lignes.length || essai >= 100){
         J.ajouter({etape: `Board ${b.nom} VPO`, regle: '14.2', table: 'A10a', resultat: 'aucun résultat possible', effet: `${reste} VPO manquant(s)`});
         R.aSaisir.push(`VPO : board ${b.nom}, ${reste} VPO introuvable(s) sur A10a (14.11, 14.2) — à désigner à la main`);
         break;
@@ -945,15 +947,18 @@ function _vpoFortress(mis, J, R){
 // pour un VPO jusqu'à au moins un S?. 4.13 : board « w », un dr par
 // Location de bois, S? sur un dr impair seulement. 4.14 : S? d'une
 // dépression en Crest (à faire à la main).
-function _suspects41(mis, su, cas, des, J, R){
+// opts (Missions 17 et 18) : boards (les boards traités), filtre(b, hex)
+// (les hexes permis, avant tout jet), rayon (de 4.1d), S (Locations déjà
+// posées), retour (rendre les Locations sans finir le placement).
+function _suspects41(mis, su, cas, des, J, R, opts = {}){
   const geo = _geo(R);
   if(geo.manque){
     J.ajouter({etape: 'S? placement', regle: `S4.1 (${su.method})`, table: '—', resultat: 'non placés', effet: geo.manque});
     R.aSaisir.push(`S? (${su.method}) : ${geo.manque} — à placer à la main (${su.texte})`);
     return;
   }
-  const boards = R.boards.filter(b => !su.boardsA8e || b.table === 'A8e');
-  const S = new Map(), a9e = new Map(), t413 = new Map(), batiBoard = {};
+  const boards = opts.boards || R.boards.filter(b => !su.boardsA8e || b.table === 'A8e');
+  const S = opts.S || new Map(), a9e = new Map(), t413 = new Map(), batiBoard = {};
   const cle = (board, hex, niveau) => geo.globale(board, hex).join(',') + '|' + niveau;
   // 4.12 : board bâti ? (bâtiments, chaque hex de rowhouse à part, et
   // Locations de décombres ; Mission 7 : toujours.)
@@ -1024,6 +1029,7 @@ function _suspects41(mis, su, cas, des, J, R){
     if(c === 'a') for(const b of boards){
       const I = _indexTerrain(b.nom), pris = [];
       for(const hex of [...I.bat.keys(), ...I.dec, ...I.lum]){
+        if(opts.filtre && !opts.filtre(b, hex)) continue;
         const niv = I.lum.has(hex) && !I.bat.has(hex) && !I.dec.has(hex) ? [0] : niveauxBati(b, hex, false);
         for(const n of niv) if(poser(b, hex, n, terrainDe(I, hex), false)) pris.push({board: b.nom, hex, niveau: n});
       }
@@ -1052,6 +1058,7 @@ function _suspects41(mis, su, cas, des, J, R){
           const ebe = activables && geo.auBord(b.nom, geo.ebe)
             && Object.entries(I.boisBord).some(([bord, s]) => s.has(hex) && geo.ecranLocal(b.nom, bord) === geo.ebe);
           if(groupe < 3 && !ebe) continue;
+          if(opts.filtre && !opts.filtre(b, hex)) continue;
           if(!ok413(b, hex)) continue;
           if(poser(b, hex, 0, terrainDe(I, hex), false)) pris.push({board: b.nom, hex, niveau: 0});
         }
@@ -1059,7 +1066,7 @@ function _suspects41(mis, su, cas, des, J, R){
       }
     }
     if(c === 'c' || c === 'd'){
-      const rayon = c === 'c' ? 1 : 2, saison = _saison(R);
+      const rayon = opts.rayon || (c === 'c' ? 1 : 2), saison = _saison(R);
       const vpos = (R.VPO || []).filter(V => boards.some(b => b.nom === V.board));
       if(!vpos.length){
         J.ajouter({etape: `S? (4.1${c})`, regle: `S4.1${c}`, table: '—', resultat: 'aucun VPO', effet: 'pas de S? de ce cas'});
@@ -1092,13 +1099,90 @@ function _suspects41(mis, su, cas, des, J, R){
             }
           }
         }
-        J.ajouter({etape: `VPO ${V.board}${V.resultat} : S? (4.1${c})`, regle: `S4.1${c}, 4.11-4.13`, table: '—',
+        J.ajouter({etape: `VPO ${V.board}${V.resultat} : S? (4.1${c}${opts.rayon ? ', rayon ' + rayon : ''})`, regle: `S4.1${c}, 4.11-4.13`, table: '—',
           resultat: `${pris.length} S?`, effet: pris.map(_locTexte).join(' ')});
       }
     }
   }
-  const liste = [...S.values()].sort((x, y) => x.board.localeCompare(y.board)
-    || _colRang(x.hex)[0] - _colRang(y.hex)[0] || _colRang(x.hex)[1] - _colRang(y.hex)[1] || x.niveau - y.niveau);
+  if(opts.retour) return [...S.values()].sort(_ordreLoc);
+  _finirS(R, [...S.values()], su, J);
+}
+const _ordreLoc = (x, y) => x.board.localeCompare(y.board)
+  || _colRang(x.hex)[0] - _colRang(y.hex)[0] || _colRang(x.hex)[1] - _colRang(y.hex)[1] || x.niveau - y.niveau;
+// ── Missions 17 et 18 : le board de rivière (board 1, tiré au dr). Sur la
+// rive EBE seulement (les hexes hors rivière reliés, sans passer la
+// rivière, au bord du board tourné vers l'est), les Locations de 4.1a et
+// 4.1b (avec 4.11-4.13) ; au plus su.max S?, un par Location, par priorité :
+// LOS sur un hex de rivière ; TEM le plus fort ; le plus près de la
+// rivière ; à égalité, l'ordre des hexes (convention). Mission 17, board
+// sans rivière : 4.1d, rayon {A6a} (un seul jet pour tous les VPO).
+// TEM (Direct Fire, chart B) : bâtiment de pierre +3, de bois +2,
+// décombres +2, bois +1, le reste 0.
+function _temLoc(I, L){
+  const dans = t => (I.cachettes[t] || '').split(' ').includes(L.hex);
+  if(dans('Stone Building')) return 3;
+  if(dans('Wooden Building') || I.bat.has(L.hex) || I.dec.has(L.hex) || I.lum.has(L.hex)) return 2;
+  if(dans('Woods') || dans('Light Woods')) return 1;
+  return 0;
+}
+function _suspectsRiviere(mis, su, des, J, R){
+  const geo = _geo(R);
+  const riv = R.boards.find(b => b.colonne === 'rivière');
+  const Tr = riv && !geo.manque ? geo.TR[riv.nom] : null;
+  if(!Tr || !Tr.riviere){
+    const pourquoi = geo.manque || 'board de rivière ou hexes de rivière inconnus';
+    J.ajouter({etape: 'S? placement', regle: `S4.1 (Mission ${mis.id})`, table: '—', resultat: 'non placés', effet: pourquoi});
+    R.aSaisir.push(`S? (Mission ${mis.id}) : ${pourquoi} — à placer à la main (${su.texte})`);
+    return;
+  }
+  const I = _indexTerrain(riv.nom), eau = new Set(Tr.riviere.split(' '));
+  // Rive EBE.
+  const est = ecranDe('est', geo.nordEcran), W = Tr.grille.largeur, H = Tr.grille.hauteurs;
+  const auBordEst = hex => {
+    const [c2, r2] = geo.locale(riv.nom, hex), c = _colRang(hex)[0];
+    return est === 'haut' ? r2 === 0 : est === 'bas' ? r2 === H[c % 2] - 1 : est === 'gauche' ? c2 === 0 : c2 === W - 1;
+  };
+  const terre = geo.hexes.filter(h => !eau.has(h));
+  const pos = new Map(terre.map(h => [geo.globale(riv.nom, h).join(','), h]));
+  const pile = terre.filter(auBordEst), rive = new Set(pile);
+  while(pile.length){
+    const [c, r] = geo.globale(riv.nom, pile.pop());
+    for(const dc of [-1, 0, 1]) for(const dr of [-1, 0, 1]){
+      const q = [c + dc, r + dr], x = pos.get(q.join(','));
+      if(x && !rive.has(x) && geo.portee([c, r], q) === 1){ rive.add(x); pile.push(x); }
+    }
+  }
+  J.ajouter({etape: `Board ${riv.nom} : rive EBE`, regle: `S4.1 (Mission ${mis.id})`, table: '—',
+    resultat: `${rive.size} hexes hors rivière`, effet: `reliés au bord ${est} du board sans passer la rivière (${eau.size} hexes de rivière)`});
+  // Candidates : 4.1a et 4.1b sur la rive EBE.
+  const cands = _suspects41(mis, su, ['a', 'b'], des, J, R, {boards: [riv], filtre: (b, hex) => rive.has(hex), retour: true});
+  const vue = new Set((Tr.vueRiviere || '').split(' ').filter(Boolean));
+  const eauG = [...eau].map(h => geo.globale(riv.nom, h));
+  const infos = cands.map(L => ({L, los: vue.has(L.niveau ? `${L.hex}:${L.niveau}` : L.hex), tem: _temLoc(I, L),
+    dist: Math.min(...eauG.map(q => geo.portee(geo.globale(L.board, L.hex), q)))}));
+  infos.sort((a, b) => (b.los - a.los) || (b.tem - a.tem) || (a.dist - b.dist));
+  const gardes = infos.slice(0, su.max), ecartes = infos.slice(su.max);
+  const crit = x => `${_locTexte(x.L)} [${x.los ? 'LOS' : 'sans LOS'}, TEM +${x.tem}, ${x.dist} hex]`;
+  J.ajouter({etape: `Board ${riv.nom} S? : priorité`, regle: `Mission ${mis.id}`, table: 'LOS rivière, TEM, distance', resultat: `${gardes.length} S? gardés sur ${infos.length}`,
+    effet: gardes.map(crit).join(' ; ') + (ecartes.length ? ` — écartés : ${ecartes.map(x => _locTexte(x.L)).join(' ')}` : '')});
+  const egalite = ecartes.length && gardes.length
+    && ['los', 'tem', 'dist'].every(k => ecartes[0][k] === gardes[gardes.length - 1][k]);
+  if(egalite) R.aSaisir.push(`S? (Mission ${mis.id}) : égalité de priorité à la ${su.max}e place, départagée par l'ordre des hexes (convention) — ${crit(gardes[gardes.length - 1])} contre ${crit(ecartes[0])}`);
+  const S = new Map();
+  for(const x of gardes){ x.L.n = 1; S.set(geo.globale(x.L.board, x.L.hex).join(',') + '|' + x.L.niveau, x.L); }
+  // Mission 17 : le board sans rivière, 4.1d au rayon {A6a}.
+  if(su.rayonA6){
+    const j = _jet(des, 'dr', CAT_S), l = ligne(_T.A6[su.rayonA6], j.final);
+    J.ajouter({etape: 'S? : rayon de 4.1d', regle: `Mission ${mis.id}`, table: `A6${su.rayonA6} [${_plage(l.cle)}]`, de: 'dr', cat: CAT_S,
+      bruts: j.bruts, final: j.final, resultat: `rayon ${l.valeur}`, effet: 'un seul jet pour tous les VPO du board sans rivière'});
+    _suspects41(mis, su, ['d'], des, J, R, {boards: R.boards.filter(b => b !== riv), rayon: l.valeur, S, retour: true});
+  }
+  _finirS(R, [...S.values()], su, J);
+  if(su.reserve) R.aSaisir.push(`S? (Mission ${mis.id}) : ${su.reserve}`);
+}
+// Fin du placement : la liste des S?, le total, ce qui reste à la main.
+function _finirS(R, locations, su, J){
+  const liste = locations.slice().sort(_ordreLoc);
   R.S = liste.map(({board, hex, niveau, terrain, n, vpo}) => ({board, hex, niveau, terrain, n, vpo}));
   R.totalS = liste.reduce((t, L) => t + L.n, 0);
   J.ajouter({etape: 'S? : total', regle: `S4.1 (${su.method})`, table: '—', resultat: `${R.totalS} S? en ${liste.length} Location(s)`});
@@ -1435,7 +1519,7 @@ const _cellules = e => [e.n, e.etape, e.regle, e.table, e.de, e.cat, e.bruts.joi
 // Version du générateur : à augmenter quand les jets changent (tables,
 // ordre, étapes). 1 : A7 et paramètres ; 2 : + configuration, boards et
 // alignement (étape 2). Un journal sans « generateur= » est de la version 1.
-const GENERATEUR = 9;   // 3 : ponts et cours d'eau (13.4-13.6) ; 4 : OB FRIENDLY ; 5 : S? 4.1e (A6d, chits, A6f) ; 6 : S? posés, total ≥ 15 ou tout refaire ; 7 : météo, EC, vent ; 8 : les 21 missions ; 9 : VPO (S14, A10a) et S? 4.1a-d
+const GENERATEUR = 10;  // 3 : ponts et cours d'eau (13.4-13.6) ; 4 : OB FRIENDLY ; 5 : S? 4.1e (A6d, chits, A6f) ; 6 : S? posés, total ≥ 15 ou tout refaire ; 7 : météo, EC, vent ; 8 : les 21 missions ; 9 : VPO (S14, A10a) et S? 4.1a-d ; 10 : S? des Missions 17 et 18
 const _entete = p => `# SASL v1 ; generateur=${GENERATEUR} ; friendly=${p.friendly} ; enemy=${p.enemy} ; date=${p.date} ; posture=${p.postureDemandee || p.posture}`
   + (p.missionImposee ? ` ; mission=${p.missionImposee}` : '')
   + (p.choixA8 && p.choixA8.length ? ` ; choixA8=${p.choixA8.join(',')}` : '')

@@ -230,3 +230,17 @@ A10a et A10b sont transcrites depuis la page 8 des tables. Les Locations sont lu
 17. **Mission 20** : le FBE de 4.11 est celui de la disposition (bord ouest), pas le bord extérieur des overlays d'océan (« à saisir »).
 18. **VPO avant l'OB** : les VPO sont tirés à la pose des boards (14.1), juste après les cours d'eau et les ponts, avant la météo. Les S? viennent après l'OB, comme pour 4.1e.
 19. Le **générateur passe à la version 9**. Un journal d'une mission avec VPO, écrit par une version antérieure, n'a plus les mêmes jets.
+
+## Missions 17 et 18 : S? du board de rivière — faits le 21/12/2026
+
+1. **Rivière** : sur les boards 7, 8 et 40, c'est le plus grand groupe d'hexes « Water » voisins. Les étangs ne comptent pas (board 40 : G10, O4, O10, W10, X9).
+2. **Rive EBE** : les hexes hors rivière reliés, sans passer la rivière, au bord du board de rivière tourné vers l'est (vers les autres boards). Une île n'en fait pas partie.
+3. **« LOS sur un hex de rivière »** : la LOS de VASL (sans pions), de la Location (étages compris) au centre d'un hex de rivière, sur le board de rivière seul.
+4. **TEM** (Direct Fire, chart B) : bâtiment de pierre +3 ; bâtiment de bois, décombres, lumberyard +2 ; bois +1 ; broussailles 0. Un étage a le TEM de son bâtiment.
+5. **« Le plus près de la rivière »** : la portée jusqu'au plus proche hex de rivière.
+6. **Égalité** à la 15e place après les trois critères : départagée par l'ordre des hexes (colonne, rangée, niveau), et signalée dans « À saisir ». Faut-il plutôt un dr, ou le choix du joueur ?
+7. **4.12 et 4.13** s'appliquent sur la rive EBE (les boards 8 et 40 sont bâtis, cf. 4.12 plus haut : A9e avant la priorité).
+8. **Au plus 15** : un S? par Location (pas deux, même quand une Location relève de 4.1a et de 4.1b).
+9. **Mission 17, board sans rivière** : 4.1d avec le rayon {A6a} (un dr pour tous les VPO), autour des VPO de ce board seulement. Les VPO du board de rivière (A10a) ne donnent pas de S? de plus.
+10. **Mission 18** : la réserve hors carte (MSR 2) reste à la main (« À saisir »), comme les autres réserves.
+11. Le **générateur passe à la version 10**.

@@ -127,7 +127,7 @@ ENEMY Allied Minor polonais, en 9/39 ou 10/39. Le joueur choisit la posture
 
    Mission 6 : le VPO est la Fortress de la moitié en jeu.
 
-   **S? 4.1a à 4.1d** (Missions 1, 3, 4, 6, 7, 16, 20) :
+   **S? 4.1a à 4.1d** (Missions 1, 3, 4, 6, 7, 16, 20 ; 17 et 18 ci-dessous) :
    - (a) un S? dans chaque Location de bâtiment (étages compris, sans toit
      ni cave), de décombres et de lumberyard ;
    - (b) un dr pair/impair par board. Un S? dans chaque Location de bois
@@ -145,6 +145,18 @@ ENEMY Allied Minor polonais, en 9/39 ou 10/39. Le joueur choisit la posture
      un S?. La Mission 7 utilise A9e partout ;
    - 4.13 : sur un board « w », un dr par Location de bois ; le S? n'est
      posé que sur un dr impair.
+
+   **Missions 17 et 18, board de rivière** : seulement sur la rive EBE
+   (les hexes hors rivière reliés, sans passer la rivière, au bord du board
+   tourné vers l'est). Les Locations de 4.1a et 4.1b (avec 4.11-4.13), au
+   plus 15, un S? chacune, gardées par priorité :
+   - LOS sur un hex de rivière (moteur LOS de VASL, calculé d'avance) ;
+   - puis le TEM le plus fort (pierre +3, bois/décombres +2, bois +1) ;
+   - puis la plus proche de la rivière ;
+   - à égalité, l'ordre des hexes, signalé dans « À saisir ».
+
+   Mission 17, board sans rivière : 4.1d, avec un rayon tiré une fois sur
+   {A6a}. Mission 18 : la réserve hors carte (MSR 2) va dans « À saisir ».
 
    À faire à la main (« À saisir ») : le niveau des S? en étage (le pion
    est posé dans l'hex), le Crest des S? en dépression (4.14), les S?
@@ -196,7 +208,7 @@ joueur ») ; le choix est écrit en tête du journal et sert au rejeu.
 
 Les S? sont placés pour les méthodes 4.1a à 4.1e. Les autres méthodes
 (réserve hors carte, Human Wave, colonne, placements propres à une
-mission comme les Missions 5, 15, 17 et 18) vont dans « À saisir », avec
+mission comme les Missions 5 et 15) vont dans « À saisir », avec
 le texte de la mission. Les VPO tirés sur A10a et leurs Locations sont
 dans le résumé. VP, MSR et fin y sont montrés comme du texte. Les conventions où le livret ne
 chiffre pas un dr sont dans `DOUTES.md`. Les documents de travail, les
@@ -209,7 +221,7 @@ doutes et les choix à confirmer sont dans `sasl/analyses/` (`DOUTES.md`).
 | `sasl/js/sasl.js` | Bouton, panneau, dés de VASLweb, chat |
 | `sasl/outils/test-sasl.js` | Essais sous Node à dés imposés (`node sasl/outils/test-sasl.js`, avec ceux de l'indépendance de l'ajout) |
 | `sasl/donnees/sasl-ob.js` | OB SASL du Chapitre S : compagnies 18.5, leaders 17.81/18.3, remplacements |
-| `sasl/donnees/sasl-terrain.js` | Boards de A9, lus dans les données LOS de VASL (généré) : cours d'eau, ponts d'un hex, grille, hexes de Concealment Terrain ; bâtiments et leurs étages, décombres, lumberyards, bois reliés, niveaux, dépressions (S4.1a-d, S14) |
+| `sasl/donnees/sasl-terrain.js` | Boards de A9, lus dans les données LOS de VASL (généré) : cours d'eau, ponts d'un hex, grille, hexes de Concealment Terrain ; bâtiments et leurs étages, décombres, lumberyards, bois reliés, niveaux, dépressions (S4.1a-d, S14) ; rivière et LOS sur la rivière des boards 7, 8, 40 (Missions 17, 18) |
 | `sasl/outils/sasl-terrain.js` | Génère `sasl/donnees/sasl-terrain.js` (Playwright, VASLweb servi en local) |
 | `sasl/fichiers.js` | Liste des fichiers de l'ajout (VASLweb.html, sw.js) |
 | `sasl/css/sasl.css` | Styles du panneau |

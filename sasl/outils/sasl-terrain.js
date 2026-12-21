@@ -26,7 +26,8 @@ for(const b of T.A9a.boards) noms.add(S.nomBoardVASL(b));
   const pg = await nav.newPage();
   await pg.goto(base + '/VASLweb.html');
   await pg.waitForFunction(() => typeof construireCarteLOS === 'function');
-  const res = await pg.evaluate(async noms => {
+  const rivieres = T.A9a.boards.map(S.nomBoardVASL);
+  const res = await pg.evaluate(async ([noms, rivieres]) => {
     const out = {};
     const xml = await textePartage();
     for(const nom of noms){
@@ -101,12 +102,56 @@ for(const b of T.A9a.boards) noms.add(S.nomBoardVASL(b));
         if(estBois(t) && !bois.includes(nom)) bois.push(nom);
       }
       for(const k of Object.keys(boisBord)) boisBord[k] = boisBord[k].join(' ');
+      // Missions 17 et 18 (board de rivière seulement) : hexes de rivière
+      // (Water au centre, le plus grand groupe) et Locations de bâtiment/décombres/bois (étages
+      // compris, sans toit) qui ont une LOS sur au moins un hex de rivière.
+      let riviere = null, vueRiviere = null;
+      if(rivieres.includes(nom)){
+        const eau = [], vue = [];
+        for(const col of m.getHexGrid()) for(const h of col)
+          if(h && h.centerLocation.getTerrain().getName() === 'Water') eau.push(h);
+        // La rivière : le plus grand groupe d'hexes Water voisins (sans les étangs).
+        const groupe = new Map();
+        for(const h of eau){
+          if(groupe.has(h)) continue;
+          const g = [h], pile = [h];
+          groupe.set(h, g);
+          while(pile.length){
+            const x = pile.pop();
+            for(let k = 0; k < 6; k++){
+              const a = m.getAdjacentHex(x, k);
+              if(a && eau.includes(a) && !groupe.has(a)){ groupe.set(a, g); g.push(a); pile.push(a); }
+            }
+          }
+        }
+        const fleuve = [...new Set(groupe.values())].sort((a, b) => b.length - a.length)[0] || [];
+        eau.splice(0, eau.length, ...eau.filter(h => fleuve.includes(h)));
+        const cand = new Set([...batiments.map(x => x.split(':')[0]), ...decombres, ...lumberyards, ...bois]);
+        for(const col of m.getHexGrid()) for(const h of col){
+          if(!h || !cand.has(h.getName())) continue;
+          const c = h.getHexCenter(), proches = eau.slice().sort((a, b) =>
+            Math.hypot(a.getHexCenter().x - c.x, a.getHexCenter().y - c.y) - Math.hypot(b.getHexCenter().x - c.x, b.getHexCenter().y - c.y));
+          let niv = 0;
+          for(let l = h.centerLocation; l && !l.getTerrain().isRooftop(); l = l.getUpLocation(), niv++){
+            const ok = proches.some(e => {
+              const r = new LosResult();
+              try { m.LOS(l, false, e.centerLocation, false, r, LOS_SANS_PIONS); } catch(err){ return false; }
+              return !r.isBlocked();
+            });
+            if(ok) vue.push(niv ? `${h.getName()}:${niv}` : h.getName());
+            if(!h.centerLocation.getTerrain().isBuilding()) break;
+          }
+        }
+        riviere = eau.map(h => h.getName()).join(' ');
+        vueRiviere = vue.join(' ');
+      }
       out[nom] = {cours, ponts, grille, cachettes, batiments: batiments.join(' '), decombres: decombres.join(' '),
         lumberyards: lumberyards.join(' '), bois: bois.join(' '), liensBois: liensBois.join(' '), boisBord,
         liensBat: liensBat.join(' '), murs: murs.join(' '), depressions: depressions.join(' '), niveaux: niveaux.join(' ')};
+      if(riviere !== null) Object.assign(out[nom], {riviere, vueRiviere});
     }
     return out;
-  }, [...noms].sort());
+  }, [[...noms].sort(), rivieres]);
   await nav.close();
   const lignes = Object.entries(res).map(([n, x]) => `  '${n}': ${JSON.stringify(x)}`);
   const sortie = `// GÉNÉRÉ par sasl/outils/sasl-terrain.js — ne pas modifier à la main.
@@ -124,7 +169,10 @@ for(const b of T.A9a.boards) noms.add(S.nomBoardVASL(b));
 // côté), boisBord (hexes de bois dont le dessin passe le bord du board :
 // haut = rangée 0, gauche = colonne A) ; liensBat (deux hexes du même
 // bâtiment), murs (séparés par un mur de rowhouse) ; depressions (4.14) ;
-// niveaux (hex:niveau de base, s'il n'est pas 0 ; 14.33).
+// niveaux (hex:niveau de base, s'il n'est pas 0 ; 14.33) ; boards de
+// rivière (A9a) : riviere (hexes Water du plus grand groupe), vueRiviere (Locations de
+// bâtiment/décombres/bois, hex ou hex:niveau, avec une LOS sur la rivière ;
+// Missions 17 et 18).
 const SASL_TERRAIN = {
 ${lignes.join(',\n')}
 };

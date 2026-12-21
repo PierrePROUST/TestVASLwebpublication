@@ -388,7 +388,7 @@ essai('OB → pions VASL (ob-reference.js : buildFile de VASL)', () => {
   assert.deepStrictEqual(p['leader 9-2'], [1, '2431', 'geL92']);
   assert.deepStrictEqual(piles.filter(x => x.sw).map(x => x.libelle), ['HMG', 'MMG', 'LMG', '50mm MTR', 'ATR']);
 });
-essai('Journal : générateur 9 (VPO, S? 4.1a-d)', () => assert.strictEqual(S.GENERATEUR, 9));
+essai('Journal : générateur 10 (S? des Missions 17 et 18)', () => assert.strictEqual(S.GENERATEUR, 10));
 
 // ── S15.1 : achat de 130 BPV (Chapter H).
 essai('Achat : BPV (National Capabilities Chart) et limites H1.11 / H1.212', () => {
@@ -834,8 +834,54 @@ essai('Mission 16 : pas de FBE, ni 4.11 ni 14.11', () => {
   S._essais.tirerSuspects({id: 0, suspects: {method: '4.1a+4.1d'}}, desFixe(1), J, R);
   assert.ok(['P1', 'S2', 'X1'].every(h => R.S.some(L => L.hex === h)));
 });
-essai('Missions 4.1a-d : S? placés, pas de « placement non automatisé »', () => {
-  for(const m of [1, 3, 4, 6, 7, 16, 20]){
+essai('Terrain : rivière (sans les étangs) et LOS sur la rivière des boards 7, 8 et 40', () => {
+  for(const b of ['07', '08', '40']) assert.ok(TERR[b].riviere.split(' ').length > 60 && TERR[b].vueRiviere.length, b);
+  const r40 = TERR['40'].riviere.split(' ');
+  assert.ok(!r40.includes('G10') && !r40.includes('W10') && r40.includes('A4'));
+  assert.ok(!('riviere' in TERR['04']));
+});
+// Missions 17 et 18 : board de rivière à l'ouest, nord de la mission à
+// gauche de l'écran (FBE en bas, EBE en haut), board 1 non retourné.
+const Rriv = (autres, mis) => ({boards: [{rang: 1, nom: '07', numero: '7', colonne: 'rivière', alignement: 'nord'},
+  ...autres.map((nom, i) => ({rang: i + 2, nom, numero: String(+nom), colonne: 'Rural', alignement: 'nord'}))],
+  configuration: 'A', date: '9/39', aSaisir: [], VPO: [], mapboards: S_MIS[mis].mapboards});
+const S_MIS = require('../donnees/sasl-tables.js').SASL_MISSIONS;
+essai('Mission 18 : board de rivière, rive EBE, au plus 15 S? par priorité', () => {
+  const R = Rriv(['04', '19'], 18), J = J0();
+  S._essais.tirerSuspects(S_MIS[18], desFixe(2), J, R);
+  const rive = J.lignes.find(e => /rive EBE/.test(e.etape));
+  assert.match(rive.effet, /^reliés au bord haut du board/);
+  const eau = TERR['07'].riviere.split(' ');
+  assert.strictEqual(R.totalS, 15);
+  assert.ok(R.S.every(L => L.board === '07' && L.n === 1 && !eau.includes(L.hex)));
+  // Rien à l'ouest de la rivière : la rive EBE est autour des rangées 0-2.
+  assert.ok(R.S.every(L => +/\d+$/.exec(L.hex)[0] <= 3));
+  // Priorité : toute Location gardée vaut au moins chaque Location écartée.
+  const pr = J.lignes.find(e => /priorité/.test(e.etape));
+  assert.match(pr.resultat, /^15 S\? gardés sur \d+$/);
+  const crit = [...pr.effet.split(' — ')[0].matchAll(/\[(LOS|sans LOS), TEM \+(\d), (\d+) hex\]/g)].map(m => [m[1] === 'LOS' ? 1 : 0, +m[2], -m[3]]);
+  for(let i = 1; i < crit.length; i++) assert.ok(String(crit[i - 1]) === String(crit[i]) || crit[i - 1] >= crit[i] || crit[i - 1][0] > crit[i][0]
+    || crit[i - 1][0] === crit[i][0] && (crit[i - 1][1] > crit[i][1] || crit[i - 1][1] === crit[i][1] && crit[i - 1][2] >= crit[i][2]), String(crit));
+  assert.ok(R.aSaisir.some(x => /^S\? \(Mission 18\) : réserve hors carte \(MSR 2\)/.test(x)));
+});
+essai('Mission 17 : board de rivière, puis 4.1d au rayon {A6a} sur le board sans rivière', () => {
+  const R = Rriv(['04'], 17), J = J0();
+  // A6a dr 6 → 2 VPO par board ; board 7 : dr 6 DD3/Z8, dr 5 R1/V9 ; board 4 : dr 2 O6, puis d'autres.
+  S._essais.tirerVPO(S_MIS[17], desSuite(6, 6, 5, 6, 2, 4), J, R);
+  assert.deepStrictEqual(R.VPO.slice(0, 2).map(V => V.board + V.locations.map(L => L.hex)[0]), ['07DD3', '07R1']);
+  assert.ok(R.VPO.some(V => V.board === '04' && V.resultat === 'O6'));
+  // dr 1 : A6a → rayon 4.
+  S._essais.tirerSuspects(S_MIS[17], desFixe(1), J, R);
+  assert.match(J.lignes.find(e => e.etape === 'S? : rayon de 4.1d').resultat, /^rayon 4$/);
+  const sur07 = R.S.filter(L => L.board === '07'), sur04 = R.S.filter(L => L.board === '04');
+  assert.ok(sur07.length <= 15 && sur07.length > 0);
+  assert.ok(sur04.some(L => L.vpo && L.hex === 'O6'));
+  const g = S._essais._geo(R), o6 = g.globale('04', 'O6');
+  assert.ok(sur04.some(L => !L.vpo && g.portee(g.globale('04', L.hex), o6) >= 3));
+  assert.ok(!R.aSaisir.some(x => /non automatisé/.test(x)));
+});
+essai('Missions 4.1a-d, 17, 18 : S? placés, pas de « placement non automatisé »', () => {
+  for(const m of [1, 3, 4, 6, 7, 16, 17, 18, 20]){
     const g = gen({posture: 'offense', missionImposee: m}, '');
     assert.ok(!g.resume.aSaisir.some(x => /non automatisé/.test(x)), `Mission ${m}`);
     assert.ok(Array.isArray(g.resume.S), `Mission ${m}`);
