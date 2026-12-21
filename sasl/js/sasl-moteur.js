@@ -233,6 +233,8 @@ function _generer(p, des, J){
   if(mis && mis.mapboards){
     tirerBoards(mis, des, J, R, p.boardsVASL || _BOARDS(), p.choixA8);
     tirerEau(des, J, R, p.terrainBoards || _TERRAIN());
+    // VPO (S14.1 : à la pose de chaque board).
+    tirerVPO(mis, des, J, R);
   }
   // Météo (E3) puis EC (B25.5), avant la pose et les achats.
   if(mis) tirerMeteo(p, des, J, R);
@@ -560,22 +562,27 @@ function achatOB(p, J, R){
   R.aSaisir.push(`OB FRIENDLY : leaders (H1.8 : ${eq} Équivalent squads ÷ LG de A25, reste → un 7-0) — LG et qualité à saisir`);
 }
 
-// ── S? : placement S4.1e (Mission 2). Par board : dr sur A6d → nombre de
-// Letter Chits ; les chits tirés sans remise (lettres A à GG, comme le pion
-// Letter Chit de VASL, gpid 359) ; pour chaque chit, dr + 2 → numéro de
-// coordonnée (« placement hex ») puis dr sur A6f → rayon. Le choix des
-// Locations (Concealment Terrain, 4.11-.14) n'est pas transcrit : à saisir.
+// ── S? : placement S4.1. 4.1e (Mission 2) : par board, dr sur A6d →
+// nombre de Letter Chits ; les chits tirés sans remise (lettres A à GG,
+// comme le pion Letter Chit de VASL, gpid 359) ; pour chaque chit,
+// dr + 2 → numéro de coordonnée (« placement hex ») puis dr sur A6f →
+// rayon. 4.1a-d : voir _suspects41.
 const LETTRES = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T',
                  'U', 'V', 'W', 'X', 'Y', 'Z', 'AA', 'BB', 'CC', 'DD', 'EE', 'FF', 'GG'];
 const CAT_S = 'Other';
+// Méthode de la mission → cas de S4.1 (« A9e », Mission 7 : 4.1a, la
+// table A9e pour chaque bâtiment, 4.12, quel que soit le board).
+const _CAS_41 = {'4.1a': ['a'], '4.1a+4.1b+4.1c': ['a', 'b', 'c'], '4.1c': ['c'], '4.1a+4.1b': ['a', 'b'], '4.1a+4.1c': ['a', 'c'],
+  '4.1a+4.1d': ['a', 'd'], 'A9e': ['a']};
 function tirerSuspects(mis, des, J, R){
   const su = mis.suspects;
   R.placementsS = [];
-  if(su.method !== '4.1e'){
-    J.ajouter({etape: 'S? placement', regle: `S4.1 (${su.method})`, table: '—', resultat: 'placement non automatisé', effet: 'à faire à la main'});
-    R.aSaisir.push(`S? : placement non automatisé (${su.method}) — ${su.texte || 'voir la mission'}`);
-    return;
-  }
+  if(su.method === '4.1e') return _suspects41e(su, des, J, R);
+  if(_CAS_41[su.method]) return _suspects41(mis, su, _CAS_41[su.method], des, J, R);
+  J.ajouter({etape: 'S? placement', regle: `S4.1 (${su.method})`, table: '—', resultat: 'placement non automatisé', effet: 'à faire à la main'});
+  R.aSaisir.push(`S? : placement non automatisé (${su.method}) — ${su.texte || 'voir la mission'}`);
+}
+function _suspects41e(su, des, J, R){
   const geo = _geoSuspects(R);
   for(const [t, oui] of Object.entries(geo.saison || {}))
     J.ajouter({etape: `S? : ${t}`, regle: 'S4.1e, B25.5', table: 'terrain de saison du mois (Scenario Aid Card)', resultat: oui ? 'en saison' : 'hors saison',
@@ -642,22 +649,25 @@ function _tirage41e(des, J, R){
   return placements;
 }
 
-// ── Géométrie des S? : la grille de VASL (sasl/donnees/sasl-terrain.js)
-// mise à la place de chaque board dans la disposition de la mission
-// (_boardsGrille : colonne et rangée à l'écran, board retourné ou non).
-// Les boards sont en paysage : la colonne globale suit les lettres, la
-// rangée globale les numéros. Deux boards voisins partagent leur rangée de
-// demi-hexes (B10 de l'un = B0 de l'autre) ou leur colonne (GG = A) ; un
-// board retourné (180°) inverse colonnes et rangées. La portée est celle
-// de VASL (LosMap.range).
+// ── Géométrie des S? et des VPO : la grille de VASL
+// (sasl/donnees/sasl-terrain.js) mise à la place de chaque board dans la
+// disposition de la mission (_boardsGrille : colonne et rangée à l'écran,
+// board retourné ou non). Les boards sont en paysage : la colonne globale
+// suit les lettres, la rangée globale les numéros. Deux boards voisins
+// partagent leur rangée de demi-hexes (B10 de l'un = B0 de l'autre) ou
+// leur colonne (GG = A) ; un board retourné (180°) inverse colonnes et
+// rangées. La portée est celle de VASL (LosMap.range).
 function _colRang(nom){
   const m = /^([A-Z])(\1*)(\d+)$/.exec(nom);
   if(!m) throw new Error('hex illisible : ' + nom);
   const col = m[1].charCodeAt(0) - 65 + 26 * m[2].length;
   return [col, +m[3] - (col % 2 === 0 ? 1 : 0)];
 }
+const _nomHex = (c, r) => LETTRES[c] + (r + (c % 2 === 0 ? 1 : 0));
 const _hexGrille = (c, r) => ({getColumnNumber: () => c, getRowNumber: () => r});
-function _geoSuspects(R){
+const _OPP_ECRAN = {haut: 'bas', bas: 'haut', gauche: 'droite', droite: 'gauche'};
+function _geo(R){
+  if(R._geo) return R._geo;
   const TR = _TERRAIN();
   const sans = R.boards.filter(b => !TR[b.nom] || !TR[b.nom].grille).map(b => b.nom);
   if(sans.length) return {manque: `terrain des boards ${sans.join(', ')} non lu (sasl/outils/sasl-terrain.js)`};
@@ -671,40 +681,82 @@ function _geoSuspects(R){
   // hors carte à gauche du FBE garde sa parité).
   const place = {};
   lay.boards.forEach(b => { place[b.nom] = b; });
-  const globale = (board, nom) => {
+  const locale = (board, nom) => {
     const [c, r] = _colRang(nom), b = place[board];
-    const c2 = b.reversed ? W - 1 - c : c, r2 = b.reversed ? H[c % 2] - 1 - r : r;
+    return [b.reversed ? W - 1 - c : c, b.reversed ? H[c % 2] - 1 - r : r];
+  };
+  const globale = (board, nom) => {
+    const [c2, r2] = locale(board, nom), b = place[board];
     return [2 + b.col * pasC + c2, b.row * pasR + r2];
   };
-  // Hexes hors carte entiers le long du FBE (4.11) : la colonne ou la
-  // rangée juste au-delà du bord des boards qui le touchent.
+  // Hexes hors carte entiers le long d'un bord de la carte (4.11, 14.11 ;
+  // EBE : 14.13) : la colonne ou la rangée juste au-delà des boards qui
+  // le touchent.
   const maxCol = Math.max(...lay.boards.map(b => b.col)), maxRow = Math.max(...lay.boards.map(b => b.row));
-  const horsCarte = [];
-  for(const b of lay.boards){
-    const c0 = 2 + b.col * pasC, r0 = b.row * pasR;
-    if(lay.fbe === 'bas' && b.row === maxRow || lay.fbe === 'haut' && b.row === 0)
-      for(let c = c0; c < c0 + W; c++) horsCarte.push([c, lay.fbe === 'haut' ? r0 - 1 : r0 + H[c % 2]]);
-    if(lay.fbe === 'gauche' && b.col === 0 || lay.fbe === 'droite' && b.col === maxCol){
-      const c = lay.fbe === 'gauche' ? c0 - 1 : c0 + W;
-      for(let r = r0; r < r0 + H[c % 2]; r++) horsCarte.push([c, r]);
+  const auBord = (board, cote) => {
+    const b = place[board];
+    return cote === 'haut' ? b.row === 0 : cote === 'bas' ? b.row === maxRow : cote === 'gauche' ? b.col === 0 : b.col === maxCol;
+  };
+  const horsCarte = cote => {
+    const hc = [];
+    for(const b of lay.boards){
+      if(!auBord(b.nom, cote)) continue;
+      const c0 = 2 + b.col * pasC, r0 = b.row * pasR;
+      if(cote === 'haut' || cote === 'bas')
+        for(let c = c0; c < c0 + W; c++) hc.push([c, cote === 'haut' ? r0 - 1 : r0 + H[c % 2]]);
+      else {
+        const c = cote === 'gauche' ? c0 - 1 : c0 + W;
+        for(let r = r0; r < r0 + H[c % 2]; r++) hc.push([c, r]);
+      }
+    }
+    return hc;
+  };
+  const LM = _LOSMAP(), portee = (a, b) => LM.range(_hexGrille(...a), _hexGrille(...b), g0.config);
+  // Mission sans FBE (16) : ni 4.11 ni 14.11.
+  const hcFBE = R.mapboards && R.mapboards.pasDeFBE ? [] : horsCarte(lay.fbe), ebe = _OPP_ECRAN[lay.fbe], hcEBE = horsCarte(ebe);
+  const dist = (p, hc) => hc.length ? Math.min(...hc.map(h => portee(p, h))) : Infinity;
+  // Bord local d'un board (haut = rangée 0, gauche = colonne A) → bord de l'écran.
+  const ecranLocal = (board, bord) => place[board].reversed ? _OPP_ECRAN[bord] : bord;
+  // Moitié de la carte en jeu (Mission 6) : rangée Q exclue ; nord de la
+  // mission à gauche ou à droite de l'écran (colonnes A-P ou R-GG).
+  const mb = R.mapboards || {}, nordEcran = mb.nordEcran && R.configuration !== undefined ? mb.nordEcran[R.configuration] : null;
+  const enJeu = (board, hex) => {
+    if(!R.moitie || !['gauche', 'droite'].includes(nordEcran)) return true;
+    const c2 = locale(board, hex)[0];
+    if(c2 === 16) return false;
+    return (c2 < 16) === ((R.moitie === 'nord') === (nordEcran === 'gauche'));
+  };
+  // Tous les hexes d'un board, avec leur nom.
+  const hexes = [];
+  for(let c = 0; c < W; c++) for(let r = 0; r < H[c % 2]; r++) hexes.push(_nomHex(c, r));
+  // Caché dans le résumé (non énumérable : ni copié ni exporté).
+  const geo = {TR, lay, place, globale, portee, distFBE: p => dist(p, hcFBE), distEBE: p => dist(p, hcEBE),
+    ebe, auBord, ecranLocal, enJeu, hexes, moitieNonGeree: !!R.moitie && !['gauche', 'droite'].includes(nordEcran)};
+  Object.defineProperty(R, '_geo', {value: geo, enumerable: false, configurable: true});
+  return geo;
+}
+// 4.1e : le Concealment Terrain (en saison, B25.5) de tous les boards.
+function _geoSuspects(R){
+  const g = _geo(R);
+  if(g.manque) return g;
+  const saison = _saison(R);
+  const lieux = new Map();
+  for(const b of R.boards) for(const [terrain, hexes] of Object.entries(g.TR[b.nom].cachettes || {})){
+    if(saison[terrain] === false) continue;
+    for(const hex of hexes.split(' ')){
+      const p = g.globale(b.nom, hex), cle = p.join(',');
+      if(lieux.has(cle)) continue;
+      lieux.set(cle, {board: b.nom, hex, terrain, p, fbe: g.distFBE(p)});
     }
   }
-  const LM = _LOSMAP(), portee = (a, b) => LM.range(_hexGrille(...a), _hexGrille(...b), g0.config);
-  // Terrain de saison (B25.5) : Grain compte seulement en saison.
+  return {...g, lieux, saison};
+}
+// Terrain de saison (B25.5) : Grain compte seulement en saison.
+function _saison(R){
   const C = _T_CONC(), codes = (_ASL().B25_5.saison[mois(R.date) % 12 || 12] || '').split(' ');
   const saison = {};
   for(const [t, code] of Object.entries(C.saison || {})) saison[t] = codes.includes(code);
-  const lieux = new Map();
-  for(const b of R.boards) for(const [terrain, hexes] of Object.entries(TR[b.nom].cachettes || {})){
-    if(saison[terrain] === false) continue;
-    for(const hex of hexes.split(' ')){
-      const p = globale(b.nom, hex), cle = p.join(',');
-      if(lieux.has(cle)) continue;
-      const fbe = Math.min(...horsCarte.map(h => portee(p, h)));
-      lieux.set(cle, {board: b.nom, hex, terrain, p, fbe});
-    }
-  }
-  return {lieux, globale, portee, saison};
+  return saison;
 }
 // Un S? par Location éligible dans le rayon de chaque placement hex, au
 // plus 2 par Location ; rien à 3 hexes ou moins d'un hex hors carte entier
@@ -723,7 +775,338 @@ function _poserSuspects(geo, placements, J){
       resultat: `${pris.length} S?`, effet: pris.join(' ')});
   }
   return [...n].map(([cle, k]) => ({...geo.lieux.get(cle), n: k}))
-    .map(({board, hex, terrain, n}) => ({board, hex, terrain, n}));
+    .map(({board, hex, terrain, n}) => ({board, hex, terrain, n, niveau: 0}));
+}
+
+// ── Terrain d'un board pour S4.1a-d et 14 (sasl-terrain.js, lu une fois).
+const _idxTerrain = new Map();
+function _indexTerrain(nom){
+  if(_idxTerrain.has(nom)) return _idxTerrain.get(nom);
+  const t = _TERRAIN()[nom] || {};
+  const liste = s => (s || '').split(' ').filter(Boolean);
+  const paires = s => liste(s).map(x => { const [h, n] = x.split(':'); return [h, +(n || 1)]; });
+  const liens = s => liste(s).map(x => x.split('-'));
+  const C = t.cachettes || {};
+  const I = {
+    bat: new Map(paires(t.batiments)), dec: new Set(liste(t.decombres)), lum: new Set(liste(t.lumberyards)),
+    bois: liste(t.bois), liensBois: liens(t.liensBois), liensBat: liens(t.liensBat), murs: liens(t.murs),
+    niveaux: new Map(liste(t.niveaux).map(x => { const [h, n] = x.split(':'); return [h, +n]; })),
+    dep: new Set(liste(t.depressions)),
+    boisBord: Object.fromEntries(Object.entries(t.boisBord || {}).map(([k, v]) => [k, new Set(liste(v))])),
+    // 4.13 : « woods whole/half hex » (bois, bois de pins, bois clair ; pas les broussailles).
+    woods: new Set([...liste(C.Woods), ...liste(C['Light Woods'])]),
+    cachettes: C, connu: !!t.batiments || t.batiments === ''
+  };
+  // Bâtiments (14.32 : un bâtiment de rowhouses est un seul bâtiment) ;
+  // pour 4.12, chaque hex de rowhouse est un bâtiment à part.
+  I.batVPO = _composantes([...I.bat.keys()], [...I.liensBat, ...I.murs]);
+  I.bat412 = _composantes([...I.bat.keys()], I.liensBat);
+  _idxTerrain.set(nom, I);
+  return I;
+}
+// Composantes connexes : nœud → liste des nœuds de sa composante.
+function _composantes(noeuds, liens){
+  const par = new Map(noeuds.map(n => [n, n]));
+  const f = x => { while(par.get(x) !== x){ par.set(x, par.get(par.get(x))); x = par.get(x); } return x; };
+  for(const [a, b] of liens) if(par.has(a) && par.has(b)) par.set(f(a), f(b));
+  const g = new Map(), de = new Map();
+  for(const n of noeuds){ const r = f(n); if(!g.has(r)) g.set(r, []); g.get(r).push(n); }
+  for(const l of g.values()) for(const n of l) de.set(n, l);
+  return de;
+}
+const _NIVEAUX_A9E = [[0, 1], [0], [1], [], 'tous', [2], [0, 2]];
+const _NOM_NIV = n => n === 0 ? 'sol' : `niveau ${n}`;
+const _locTexte = L => `${L.board}${L.hex}` + (L.niveau ? ` (${_NOM_NIV(L.niveau)})` : '');
+
+// ── VPO (S14) : un dr {A10a} par VPO, dans la colonne du board ; chaque
+// VPO différent (14.2) ; relancé si une de ses Locations est à 3 hexes ou
+// moins d'un hex hors carte entier le long du FBE (14.11) ; « X/Y » : celui
+// le plus près de l'EBE (14.13) ; un pont intact de plusieurs hexes est
+// d'office le premier VPO (14.12). Locations du VPO : tout le bâtiment
+// (14.32, étages compris, sans toit ni cave), les deux hexes d'un VPO
+// jumeau (14.31), le sommet de colline et ses hexes adjacents du même
+// niveau (14.33).
+function tirerVPO(mis, des, J, R){
+  const vt = mis.vpoTirage;
+  R.VPO = [];
+  if(mis.fortress) return _vpoFortress(mis, J, R);
+  if(!vt || !R.boards) return;
+  const geo = _geo(R);
+  if(geo.manque) R.aSaisir.push(`VPO : ${geo.manque} — 14.11 et 14.13 non vérifiés, Locations des VPO à marquer à la main`);
+  for(const b of R.boards){
+    if(vt.boards && !vt.boards.includes(b.rang)) continue;
+    const jn = _jet(des, 'dr', 'Other');
+    const ln = ligne(_T.A6[vt.table.slice(2)], jn.final);
+    J.ajouter({etape: `Board ${b.nom} : nombre de VPO`, regle: '14.1 (mission)', table: `${vt.table} [${_plage(ln.cle)}]`, de: 'dr', cat: 'Other',
+      bruts: jn.bruts, final: jn.final, resultat: `${ln.valeur} VPO`});
+    let reste = ln.valeur;
+    // 14.12 : pont de rivière intact de plusieurs hexes.
+    const E = (R.eau || []).find(e => e.board === b.nom);
+    for(const P of (E && E.riviere ? E.riviere.ponts : [])){
+      if(!reste || !P.vasl || !(P.vasl.longueur > 1)) continue;
+      reste--;
+      R.VPO.push({board: b.nom, resultat: `pont ${P.vasl.hexes}`, pont: true, locations: []});
+      J.ajouter({etape: `Board ${b.nom} VPO : pont`, regle: '14.12', table: '—', resultat: `pont ${P.vasl.hexes}`,
+        effet: 'premier VPO du board (sans dr) ; Locations du pont et des deux hexes de terre adjacents'});
+      R.aSaisir.push(`VPO pont ${b.nom} ${P.vasl.hexes} (14.12) : Locations à marquer ; S? (4.1c-d) autour du pont à placer à la main`);
+    }
+    const col = (_T.A10a.boards || {})[String(+b.nom)];
+    if(reste && !col){
+      R.aSaisir.push(`VPO : board ${b.nom} absent de A10a — ${reste} VPO à désigner à la main`);
+      continue;
+    }
+    const lignes = col ? col.split(' ') : [], vus = new Set();
+    while(reste > 0){
+      if(vus.size >= 6 || vus.size >= lignes.length){
+        J.ajouter({etape: `Board ${b.nom} VPO`, regle: '14.2', table: 'A10a', resultat: 'aucun résultat possible', effet: `${reste} VPO manquant(s)`});
+        R.aSaisir.push(`VPO : board ${b.nom}, ${reste} VPO introuvable(s) sur A10a (14.11, 14.2) — à désigner à la main`);
+        break;
+      }
+      const j = _jet(des, 'dr', 'Other');
+      const res = lignes[j.final - 1];
+      const e = J.ajouter({etape: `Board ${b.nom} VPO`, regle: '14.2', table: `A10a, board ${+b.nom}`, de: 'dr', cat: 'Other',
+        bruts: j.bruts, final: j.final, resultat: res});
+      if(R.VPO.some(v => v.board === b.nom && v.resultat === res)){
+        e.effet = 'relance : déjà tiré (14.2)'; e.relance = true; vus.add(res); continue;
+      }
+      vus.add(res);
+      const V = _vpoLocations(b.nom, res, geo);
+      if(V.note) e.effet = V.note;
+      if(V.fbe){ e.effet = (e.effet ? e.effet + ' ; ' : '') + `relance : ${V.fbe} à 3 hexes ou moins du FBE (14.11)`; e.relance = true; continue; }
+      e.effet = (e.effet ? e.effet + ' ; ' : '') + `VPO : ${V.locations.map(_locTexte).join(' ') || res}`;
+      R.VPO.push({board: b.nom, resultat: res, locations: V.locations});
+      reste--;
+    }
+  }
+  if(vt.note) R.aSaisir.push(`VPO : ${vt.note}`);
+}
+function _vpoLocations(board, res, geo){
+  const I = _indexTerrain(board), out = {locations: []};
+  let hexes = res.split('-');
+  if(res.includes('/')){
+    const [a, c] = res.split('/');
+    if(geo.manque){ hexes = [a]; out.note = `14.13 : ${a} pris (EBE non calculé)`; }
+    else {
+      const da = geo.distEBE(geo.globale(board, a)), dc = geo.distEBE(geo.globale(board, c));
+      hexes = [dc < da ? c : a];
+      out.note = `14.13 : ${hexes[0]}, le plus près de l'EBE (${a} à ${da}, ${c} à ${dc})`;
+    }
+  }
+  const vus = new Set(), add = (hex, niveau) => {
+    const k = hex + '|' + niveau;
+    if(!vus.has(k)){ vus.add(k); out.locations.push({board, hex, niveau, vpo: true}); }
+  };
+  for(const h of hexes){
+    if(I.bat.has(h)){
+      for(const x of I.batVPO.get(h)) for(let n = 0; n < I.bat.get(x); n++) add(x, n);
+    } else if((I.niveaux.get(h) || 0) > 0 && !geo.manque){
+      // 14.33 : sommet de colline, hexes adjacents du même niveau.
+      const nv = I.niveaux.get(h), p = geo.globale(board, h);
+      add(h, 0);
+      for(const x of geo.hexes)
+        if(x !== h && (I.niveaux.get(x) || 0) === nv && !I.bat.has(x) && geo.portee(p, geo.globale(board, x)) === 1) add(x, 0);
+    } else add(h, 0);
+  }
+  out.locations.sort((a, b) => _colRang(a.hex)[0] - _colRang(b.hex)[0] || _colRang(a.hex)[1] - _colRang(b.hex)[1] || a.niveau - b.niveau);
+  if(!geo.manque){
+    const pres = out.locations.find(L => geo.distFBE(geo.globale(board, L.hex)) <= 3);
+    if(pres) out.fbe = board + pres.hex;
+  }
+  return out;
+}
+// Mission 6 : le VPO est la « Fortress » de la moitié en jeu.
+function _vpoFortress(mis, J, R){
+  if(!R.fortress) return;
+  const geo = _geo(R), b = R.fortress.board;
+  let hex = null;
+  if(!geo.manque && !geo.moitieNonGeree) hex = R.fortress.hexes.find(h => geo.enJeu(b, h)) || null;
+  if(!hex){ R.aSaisir.push('VPO : Fortress de la moitié en jeu à choisir à la main'); return; }
+  const V = _vpoLocations(b, hex, geo);
+  R.VPO.push({board: b, resultat: hex, locations: V.locations, fortress: true});
+  J.ajouter({etape: 'VPO : Fortress', regle: '14.32 (mission)', table: `Mission ${mis.id}`, resultat: `${b}${hex}`,
+    effet: `dans la moitié ${R.moitie} ; Locations : ${V.locations.map(_locTexte).join(' ')}`});
+}
+
+// ── S? 4.1a-d (+ 4.11-4.14). Au plus deux S? par Location (au plus un
+// hors VPO si la mission le dit, Mission 20) ; jamais à 3 hexes ou moins
+// d'un hex hors carte entier le long du FBE (4.11) ; seulement dans la
+// moitié en jeu (Mission 6).
+// (a) chaque Location de bâtiment (étages compris, sans toit ni cave), de
+//     décombres, de lumberyard ;
+// (b) un dr pair/impair par board ; chaque Location de bois/broussailles
+//     de coordonnée de cette parité (0 pair), dans un groupe d'au moins
+//     trois Locations de bois/broussailles reliées (le dessin passe le côté
+//     d'hex), ou dont le dessin passe l'EBE si des boards peuvent y être
+//     activés ;
+// (c) chaque Location de VPO (quel que soit le terrain) et chaque Location
+//     de Concealment Terrain ADJACENTE ; (d) idem, à 2 hexes ou moins.
+// 4.12 : board de 19 bâtiments/Locations de décombres ou plus, un dr {A9e}
+// par hex de bâtiment/décombres (drm −1 sur un board « v ») ; relancé
+// pour un VPO jusqu'à au moins un S?. 4.13 : board « w », un dr par
+// Location de bois, S? sur un dr impair seulement. 4.14 : S? d'une
+// dépression en Crest (à faire à la main).
+function _suspects41(mis, su, cas, des, J, R){
+  const geo = _geo(R);
+  if(geo.manque){
+    J.ajouter({etape: 'S? placement', regle: `S4.1 (${su.method})`, table: '—', resultat: 'non placés', effet: geo.manque});
+    R.aSaisir.push(`S? (${su.method}) : ${geo.manque} — à placer à la main (${su.texte})`);
+    return;
+  }
+  const boards = R.boards.filter(b => !su.boardsA8e || b.table === 'A8e');
+  const S = new Map(), a9e = new Map(), t413 = new Map(), batiBoard = {};
+  const cle = (board, hex, niveau) => geo.globale(board, hex).join(',') + '|' + niveau;
+  // 4.12 : board bâti ? (bâtiments, chaque hex de rowhouse à part, et
+  // Locations de décombres ; Mission 7 : toujours.)
+  const bati = b => {
+    if(b.nom in batiBoard) return batiBoard[b.nom];
+    const I = _indexTerrain(b.nom);
+    const n = new Set([...I.bat412.values()]).size + I.dec.size;
+    const oui = su.method === 'A9e' || n >= 19;
+    J.ajouter({etape: `Board ${b.nom} : bâti ?`, regle: '4.12', table: '—', resultat: `${n} bâtiments/Locations de décombres`,
+      effet: oui ? `table A9e pour chaque hex de bâtiment/décombres${su.method === 'A9e' ? ' (Mission ' + mis.id + ')' : ''}` : 'moins de 19 : pas de A9e'});
+    return batiBoard[b.nom] = oui;
+  };
+  // Niveaux d'un hex de bâtiment/décombres qui reçoivent un S?.
+  const niveauxBati = (b, hex, vpo) => {
+    const I = _indexTerrain(b.nom), n = I.bat.get(hex) || 1;
+    const tous = [...Array(n).keys()];
+    if(!bati(b)) return tous;
+    const k = geo.globale(b.nom, hex).join(',');
+    let niv = a9e.get(k);
+    for(let essai = 0; niv === undefined || vpo && !niv.length; essai++){
+      if(essai >= 50) throw new Error(`A9e : ${b.nom}${hex}, trop de relances`);
+      const drm = _typeBoard(b.numero) === 'v' ? -1 : 0;
+      const j = _jet(des, 'dr', CAT_S, drm);
+      const l = ligne(_T.A9e.lignes, j.final);
+      const r = _NIVEAUX_A9E[_T.A9e.lignes.indexOf(_T.A9e.lignes.find(x => x[0] === l.cle))];
+      niv = (r === 'tous' ? tous : r).filter(x => x < n);
+      const vide = !niv.length;
+      J.ajouter({etape: `Board ${b.nom} S? : ${hex}`, regle: '4.12', table: `A9e [${_plage(l.cle)}]`, de: 'dr', cat: CAT_S,
+        bruts: j.bruts, drm, drmOrigine: drm ? 'board v' : '', final: j.final, resultat: l.valeur,
+        effet: vide ? (vpo ? 'aucune Location : relance (VPO)' : 'aucune Location de ce bâtiment : pas de S?') : niv.map(_NOM_NIV).join(', '),
+        relance: vide && vpo});
+      a9e.set(k, niv);
+    }
+    return niv;
+  };
+  // 4.13 : un dr par Location de bois d'un board « w ».
+  const ok413 = (b, hex) => {
+    if(_typeBoard(b.numero) !== 'w' || !_indexTerrain(b.nom).woods.has(hex)) return true;
+    const k = cle(b.nom, hex, 0);
+    if(!t413.has(k)){
+      const j = _jet(des, 'dr', CAT_S);
+      t413.set(k, j.final % 2 === 1);
+      J.ajouter({etape: `Board ${b.nom} S? : ${hex} (bois)`, regle: '4.13', table: 'dr impair', de: 'dr', cat: CAT_S,
+        bruts: j.bruts, final: j.final, resultat: j.final % 2 ? 'impair' : 'pair', effet: j.final % 2 ? 'S? posé' : 'pas de S?'});
+    }
+    return t413.get(k);
+  };
+  const vpoCles = new Set();
+  for(const V of R.VPO || []) for(const L of V.locations) vpoCles.add(cle(L.board, L.hex, L.niveau));
+  // Pose d'un S? ; faux si la Location n'en reçoit pas (4.11, moitié, maximum).
+  const poser = (b, hex, niveau, terrain, vpo) => {
+    if(!geo.enJeu(b.nom, hex)) return false;
+    const p = geo.globale(b.nom, hex);
+    if(geo.distFBE(p) <= 3) return false;
+    const k = cle(b.nom, hex, niveau);
+    const L = S.get(k) || {board: b.nom, hex, niveau, terrain, n: 0, vpo: vpoCles.has(k)};
+    const max = su.maxHorsVPO && !L.vpo ? su.maxHorsVPO : 2;
+    if(L.n >= max) return false;
+    L.n++; S.set(k, L);
+    return true;
+  };
+  const terrainDe = (I, hex) => I.bat.has(hex) ? 'bâtiment' : I.dec.has(hex) ? 'décombres' : I.lum.has(hex) ? 'lumberyard'
+    : Object.keys(I.cachettes).find(t => I.cachettes[t].split(' ').includes(hex)) || 'autre';
+  const journal = (b, c, regle, pris) => J.ajouter({etape: `Board ${b.nom} S? (4.1${c})`, regle, table: '—',
+    resultat: `${pris.length} S?`, effet: pris.map(_locTexte).join(' ')});
+
+  for(const c of cas){
+    if(c === 'a') for(const b of boards){
+      const I = _indexTerrain(b.nom), pris = [];
+      for(const hex of [...I.bat.keys(), ...I.dec, ...I.lum]){
+        const niv = I.lum.has(hex) && !I.bat.has(hex) && !I.dec.has(hex) ? [0] : niveauxBati(b, hex, false);
+        for(const n of niv) if(poser(b, hex, n, terrainDe(I, hex), false)) pris.push({board: b.nom, hex, niveau: n});
+      }
+      journal(b, 'a', 'S4.1a, 4.11-4.12', pris);
+    }
+    if(c === 'b'){
+      // Groupes de bois/broussailles reliés, sur toute la carte (un
+      // demi-hex partagé par deux boards est un seul hex).
+      const noeuds = [], liens = [];
+      for(const b of R.boards){
+        const I = _indexTerrain(b.nom), g = h => geo.globale(b.nom, h).join(',');
+        noeuds.push(...I.bois.map(g));
+        liens.push(...I.liensBois.map(([x, y]) => [g(x), g(y)]));
+      }
+      const comp = _composantes([...new Set(noeuds)], liens);
+      const activables = !!(R.mapboards && R.mapboards.activationDuringPlay);
+      for(const b of boards){
+        const I = _indexTerrain(b.nom), pris = [];
+        const j = _jet(des, 'dr', CAT_S);
+        const pair = j.final % 2 === 0;
+        J.ajouter({etape: `Board ${b.nom} S? : coordonnées des bois`, regle: 'S4.1b', table: 'dr pair/impair', de: 'dr', cat: CAT_S,
+          bruts: j.bruts, final: j.final, resultat: pair ? 'paires (0 compris)' : 'impaires'});
+        for(const hex of I.bois){
+          if((+/\d+$/.exec(hex)[0] % 2 === 0) !== pair) continue;
+          const groupe = comp.get(geo.globale(b.nom, hex).join(',')).length;
+          const ebe = activables && geo.auBord(b.nom, geo.ebe)
+            && Object.entries(I.boisBord).some(([bord, s]) => s.has(hex) && geo.ecranLocal(b.nom, bord) === geo.ebe);
+          if(groupe < 3 && !ebe) continue;
+          if(!ok413(b, hex)) continue;
+          if(poser(b, hex, 0, terrainDe(I, hex), false)) pris.push({board: b.nom, hex, niveau: 0});
+        }
+        journal(b, 'b', 'S4.1b, 4.11, 4.13', pris);
+      }
+    }
+    if(c === 'c' || c === 'd'){
+      const rayon = c === 'c' ? 1 : 2, saison = _saison(R);
+      const vpos = (R.VPO || []).filter(V => boards.some(b => b.nom === V.board));
+      if(!vpos.length){
+        J.ajouter({etape: `S? (4.1${c})`, regle: `S4.1${c}`, table: '—', resultat: 'aucun VPO', effet: 'pas de S? de ce cas'});
+        continue;
+      }
+      for(const V of vpos){
+        const b = R.boards.find(x => x.nom === V.board), I = _indexTerrain(b.nom), pris = [];
+        if(V.pont){ journal(b, c, `S4.1${c} (pont : à la main)`, pris); continue; }
+        // Les Locations du VPO, quel que soit le terrain (4.12 pour un bâtiment).
+        const hexesV = [...new Set(V.locations.map(L => L.hex))];
+        for(const hex of hexesV){
+          const nivV = V.locations.filter(L => L.hex === hex).map(L => L.niveau);
+          const niv = I.bat.has(hex) || I.dec.has(hex) ? niveauxBati(b, hex, true).filter(n => nivV.includes(n)) : nivV;
+          for(const n of niv) if(poser(b, hex, n, terrainDe(I, hex), true)) pris.push({board: b.nom, hex, niveau: n});
+        }
+        // Le Concealment Terrain à portée (tous les boards, en saison).
+        const pts = hexesV.map(h => geo.globale(b.nom, h));
+        const vus = new Set(pts.map(p => p.join(',')));
+        for(const b2 of boards){
+          const I2 = _indexTerrain(b2.nom);
+          for(const [terrain, liste] of Object.entries(I2.cachettes)){
+            if(saison[terrain] === false) continue;
+            for(const hex of liste.split(' ')){
+              const p = geo.globale(b2.nom, hex), k = p.join(',');
+              if(vus.has(k) || !pts.some(q => geo.portee(p, q) <= rayon)) continue;
+              vus.add(k);
+              if(!ok413(b2, hex)) continue;
+              const niv = I2.bat.has(hex) || I2.dec.has(hex) ? niveauxBati(b2, hex, false) : [0];
+              for(const n of niv) if(poser(b2, hex, n, terrain, false)) pris.push({board: b2.nom, hex, niveau: n});
+            }
+          }
+        }
+        J.ajouter({etape: `VPO ${V.board}${V.resultat} : S? (4.1${c})`, regle: `S4.1${c}, 4.11-4.13`, table: '—',
+          resultat: `${pris.length} S?`, effet: pris.map(_locTexte).join(' ')});
+      }
+    }
+  }
+  const liste = [...S.values()].sort((x, y) => x.board.localeCompare(y.board)
+    || _colRang(x.hex)[0] - _colRang(y.hex)[0] || _colRang(x.hex)[1] - _colRang(y.hex)[1] || x.niveau - y.niveau);
+  R.S = liste.map(({board, hex, niveau, terrain, n, vpo}) => ({board, hex, niveau, terrain, n, vpo}));
+  R.totalS = liste.reduce((t, L) => t + L.n, 0);
+  J.ajouter({etape: 'S? : total', regle: `S4.1 (${su.method})`, table: '—', resultat: `${R.totalS} S? en ${liste.length} Location(s)`});
+  const etages = liste.filter(L => L.niveau > 0);
+  if(etages.length) R.aSaisir.push(`S? en étage (pions posés dans l'hex, niveau à marquer) : ${etages.map(_locTexte).join(' ')}`);
+  const crest = liste.filter(L => _indexTerrain(L.board).dep.has(L.hex));
+  if(crest.length) R.aSaisir.push(`S? en dépression, en Crest (4.14, B20.9 ; côtés vers le FBE à choisir) : ${crest.map(_locTexte).join(' ')}`);
+  if(su.note41) R.aSaisir.push(`S? : ${su.note41}`);
 }
 
 // Nom de nationalité dans ob-reference.js (OB_REF.vasl, OB_REF.leaders ; OB_REF.sw).
@@ -893,7 +1276,7 @@ function tirerBoards(mis, des, J, R, dispo, choixA8){
       if(!dispo.includes(nom)){ fin.effet = `relance : board ${nom} absent de VASL (13.22)`; fin.relance = true; continue; }
       if(enJeu.has(nom)){ fin.effet = `relance : board ${nom} déjà en jeu (13.22, 13.3)`; fin.relance = true; continue; }
       fin.effet = `board ${nom}`;
-      b = {rang: i, colonne: col, numero: cell, nom};
+      b = {rang: i, colonne: col, numero: cell, nom, table: sp.colonne ? null : sp.table};
     }
     if(!b) throw new Error(`Board ${i} : trop de relances (13.22)`);
     enJeu.add(b.nom);
@@ -1052,7 +1435,7 @@ const _cellules = e => [e.n, e.etape, e.regle, e.table, e.de, e.cat, e.bruts.joi
 // Version du générateur : à augmenter quand les jets changent (tables,
 // ordre, étapes). 1 : A7 et paramètres ; 2 : + configuration, boards et
 // alignement (étape 2). Un journal sans « generateur= » est de la version 1.
-const GENERATEUR = 8;   // 3 : ponts et cours d'eau (13.4-13.6) ; 4 : OB FRIENDLY ; 5 : S? 4.1e (A6d, chits, A6f) ; 6 : S? posés, total ≥ 15 ou tout refaire ; 7 : météo, EC, vent ; 8 : les 21 missions
+const GENERATEUR = 9;   // 3 : ponts et cours d'eau (13.4-13.6) ; 4 : OB FRIENDLY ; 5 : S? 4.1e (A6d, chits, A6f) ; 6 : S? posés, total ≥ 15 ou tout refaire ; 7 : météo, EC, vent ; 8 : les 21 missions ; 9 : VPO (S14, A10a) et S? 4.1a-d
 const _entete = p => `# SASL v1 ; generateur=${GENERATEUR} ; friendly=${p.friendly} ; enemy=${p.enemy} ; date=${p.date} ; posture=${p.postureDemandee || p.posture}`
   + (p.missionImposee ? ` ; mission=${p.missionImposee}` : '')
   + (p.choixA8 && p.choixA8.length ? ` ; choixA8=${p.choixA8.join(',')}` : '')
@@ -1166,7 +1549,9 @@ function comparer(a, b){
   return diffs;
 }
 
-return {borne, ligne, mois, elr, dansPeriode, piecesOB, coutAchat, equivalentSquads, LETTRES, choisirMission, genererMission, placementsRoster, ficheInfo, nomBoardVASL, boardsPourBoardSwapper, versTexte, versCSV, lireJournal,
+// Pour les essais : S14 et S4.1a-d sur un résumé fait à la main.
+const _essais = {tirerVPO, tirerSuspects, _geo};
+return {_essais, borne, ligne, mois, elr, dansPeriode, piecesOB, coutAchat, equivalentSquads, LETTRES, choisirMission, genererMission, placementsRoster, ficheInfo, nomBoardVASL, boardsPourBoardSwapper, versTexte, versCSV, lireJournal,
         lireDesImposes, desImposes, comparer, GENERATEUR, ecranDe, COLONNES, POSTURES, DATES_V1};
 })();
 if(typeof module === 'object' && module.exports) module.exports = saslMoteur;

@@ -96,6 +96,61 @@ const SASL_TABLES = {
               '3': 'voir 13.6 et 14.12',
               '*': 'voir 13.7-.71 pour le PTO Terrain'}},
 
+  // A10a VPO Determination Table (S14.2) : un dr par VPO, colonne du
+  // board (numéro A9 sans préfixe c/v/w). « X-Y » : VPO jumeau (14.31,
+  // les deux hexes) ; « X/Y » : board de rivière (*), ne garder que celui
+  // le plus près de l'EBE (14.13). Boards 52 à 64 : colonnes vides.
+  A10a: {source: 'Tables, A10a (Solitaire Tables p. 8)', riviere: ['7', '8', '40'],
+    boards: {
+      '1': 'G6 K5 L6 U3 X4 BB4',
+      '2': 'J4 O5 T1 V8-W7 U7 BB5',
+      '3': 'E3 I7 M2 R6 S3 W6',
+      '4': 'I5 O6 P1 S2-T3 X1 X8-Y9',
+      '5': 'H3 O5 R1 S5 Y8-Z9 EE2',
+      '6': 'J8 K2 N4 P9-R9 Y6 CC5',
+      '7': 'F2/D7 J1/K9 L2/P10 P2/V9 R1/V9 DD3/Z8',
+      '8': 'B1/C9 F3/H9 J2/O8 N2/R9 T1/W6 CC2/AA6',
+      '9': 'H4-I6 M4 O5 S6 Y6 EE4',
+      '10': 'G8-H6 L3 Q7-R6 W8 Z6 AA5',
+      '11': 'G4 I6 O7 Q3-S4 Z1-AA2 DD8',
+      '12': 'E9 P3 R6 S5 U5 AA7-CC7',
+      '13': 'E6 I8-K6 R1 Q7-T7 Y8-AA9 BB5-CC5',
+      '14': 'C1 I9 L5-L7 S9 W6 Y3',
+      '15': 'G9 H5 N5 R8 S5 Y6',
+      '16': 'C7 L6 O3 T9 Y2 EE2',
+      '17': 'C3 I8 P2-P4 S4-S6 W4 Z7-DD6',
+      '18': 'D5 K3 R5 R9 X5-Y7 BB7-DD7',
+      '19': 'C3 I8 K7 O9 X6 CC4',
+      '20': 'C7 H3 O3 P8 U3 Z3',
+      '21': 'B2 G7 J4 R4 Z2 EE4',
+      '22': 'F4 P8 R7 V2 W8 DD7',
+      '23': 'F3 G6-H4 N9-P7 Y7 X3-BB5 CC8',
+      '24': 'F6 M4 M6 R4 T6 U4',
+      '32': 'C1 C3-C4 F4 N8 S6 W5',
+      '33': 'B5 I10 P8 R6 R8-S8 Y1',
+      '34': 'G10-H9 P5 Q6 V5 Y1 AA5',
+      '35': 'E6 K2 P6 Z2 AA4 CC5',
+      '36': 'F5 K6 Q6 V5 Z5 CC4',
+      '37': 'E6 K5 O7 R3 X5 FF4',
+      '38': 'D7 E6 J8 N2 Y5 BB2',
+      '39': 'B7 H1 P5 P9 R3 Y1',
+      '40': 'C2/C6 H1/N6 N0/O8 R1/Q8 U1/W4 EE1/CC8',
+      '41': 'G8 J2 O8 S5 V6 FF3',
+      '42': 'F3 H5 I3 U8 V2 DD4',
+      '43': 'B3 M5 N9 O7 P1 EE5',
+      '44': 'D3 L5 M3 S7 Y3 BB8',
+      '45': 'D5 I5 O4 T6 W2 EE4',
+      '46': 'D3 J6 M4 Z5 EE8 FF3',
+      '47': 'E3 I5 K8 R2 CC4 EE2',
+      '48': 'B4 I2 P4 R5 X2 Z9',
+      '49': 'E8 H3 P6 W9 Y3 DD8',
+      '50': 'C5 I8 M5 T5 X6 EE5',
+      '51': 'B2 H4 P6 T2 Z8 EE2'
+    }},
+  // A10b VPO Value Table (S14.4), Final dr, à la fin de la mission.
+  A10b: {source: 'Tables, A10b', drm: [{si: 'bâtiment de pierre à étages', drm: -1}, {si: 'seul VPO du board', drm: -1},
+    {si: 'board à 3 VPO ou plus', drm: 1}],
+    lignes: [['le0', 6], ['1', 5], ['2-3', 4], ['4-5', 3], ['6', 2], ['ge7', 1]]},
   // A9e Built-Up Map S? Placement (S4.12), Final dr ; drm -1 sur un board « v ».
   A9e: {source: 'Tables, A9e', drm: [{si: 'board v', drm: -1}],
     lignes: [['le0', 'Ground + 1st Level'], ['1', 'Ground'], ['2', '1st Level'], ['3', 'aucun'],
@@ -172,6 +227,11 @@ const SASL_PONTS_RIVIERE = {
 //     exclureTypes (boards relancés) ; riviere 'sans pont' (13.6 NA) ;
 //     pontMission (pont de la MSR, à la place de A9a/A9b) ; moitie (dr
 //     de la moitié en jeu) ;
+//   mapboards.pasDeFBE (Mission 16 : 4.11 et 14.11 sans objet) ;
+//   vpoTirage {table: 'A6x', boards?: [rangs d'ouest en est], note?} :
+//     nombre de VPO par board au dr sur A6x, place sur A10a (S14) ;
+//   suspects.maxHorsVPO (S? par Location hors VPO), suspects.note41,
+//     suspects.boardsA8e (4.1c sur les boards tirés sur A8e seulement) ;
 //   le reste (vpo, suspects.texte, sequence, end.texte, vp, msr) est du
 //   texte, montré dans le résumé.
 const SASL_MISSIONS = {
@@ -226,6 +286,7 @@ const SASL_MISSIONS = {
         + "d'un hex entier du board possible : dr ; si le dr final dépasse la portée de l'unité jusqu'au plus proche hex entier, le board est activé {A8a}. "
         + "drm +1 par niveau d'élévation de l'unité au-dessus du niveau 0."},
     vpo: "Sur chaque board posé (l'initial compris) : nombre {A6c} et place {A10a} des VPO ENEMY ; valeur à la fin seulement {A10b}.",
+    vpoTirage: {table: 'A6c'},
     suspects: {method: '4.1a+4.1b+4.1c', texte: 'S? selon 4.1, cas a, b et c, au début (avant la pose FRIENDLY hors carte) et à chaque board activé.'},
     sequence: {suspectsFirst: true, friendly: "VPO ENEMY {A10a} et S? d'abord sur le board initial ; FRIENDLY hors carte, entrée par le FBE à partir du tour 1",
       entree: 'FBE', tourEntree: 1, firstMover: 'FRIENDLY'},
@@ -251,6 +312,7 @@ const SASL_MISSIONS = {
         + "(nouveau FBE) ; véhicules immobiles et armes non possédées perdus sans VP ; Sniper replacé (A14.2) ; aucune limite. "
         + "Noter les VPO d'un board retiré pour leur valeur finale {A10b}."},
     vpo: "Sur chaque board sauf le board FRIENDLY : nombre {A6h} et place {A10a} des VPO ENEMY ; valeur à la fin seulement {A10b}.",
+    vpoTirage: {table: 'A6h', boards: [2]},
     suspects: {method: '4.1c', texte: 'S? selon 4.1c sur chaque board tiré sur A8e (seulement).', boardsA8e: true},
     sequence: {suspectsFirst: true, friendly: "VPO ENEMY et S? d'abord ; FRIENDLY posé sur le board le plus à l'ouest, toutes ses unités peuvent être Concealed",
       entree: 'board ouest', firstMover: 'FRIENDLY'},
@@ -397,6 +459,7 @@ const SASL_MISSIONS = {
       configurations: ['A'], plans: {A: [{ouest: 0, nord: 0}, {ouest: 1, nord: 0}, {ouest: 2, nord: 0}]}, nordEcran: {A: 'gauche'},
       exc: "dr ≤ 2 : le board le plus à l'ouest (seul) est tiré sur A8b ; DRM −1 à chaque DR de A9"},
     vpo: "Avant la pose, un dr {A6e} pour chacun des deux boards les plus à l'ouest : nombre de VPO sous Contrôle FRIENDLY {A10a} ; valeur à la fin seulement {A10b}.",
+    vpoTirage: {table: 'A6e', boards: [1, 2]},
     suspects: {method: 'reserve', texte: "Réserve hors carte de S? = US# total (A1.6) de toutes les unités FRIENDLY de l'OB de départ. Au début de chaque RPh ENEMY avec au moins un S? en réserve : DR (DR + 3 au tour 1) = nombre de S? qui entrent pendant la MPh ENEMY le long de l'EBE (4.21)."},
     sequence: {suspectsFirst: false, friendly: "unités et fortifications FRIENDLY posées sur les deux boards les plus à l'ouest ; autant d'unités que voulu hors carte (MSR 2-4)", entree: 'sur carte', firstMover: 'ENEMY'},
     end: {texte: 'Fin du Game Turn 7, puis de chaque Game Turn suivant : dr ≤ 1, la mission finit ; drm −1 par Game Turn complet après le 7.'},
@@ -472,6 +535,7 @@ const SASL_MISSIONS = {
       configurations: ['A'], plans: {A: [{ouest: 0, nord: 0}, {ouest: 1, nord: 0}, {ouest: 2, nord: 0}]}, nordEcran: {A: 'gauche'},
       exc: "board du centre : colonne Village de A9 ; les deux autres : colonne Farmland ; DRM −1 à chaque DR de A9 ; après l'alignement, le joueur peut changer le sens nord-sud d'un board ; le nord du schéma est « ? » (le FBE est fixé en jeu, MSR 6)"},
     vpo: "Avant la pose, dr {A6a} : nombre de VPO sous Contrôle FRIENDLY {A10a} sur le board du centre (seul) ; relancer un VPO qui n'est pas entièrement dans la zone de pose FRIENDLY ; valeur doublée, fixée à la fin.",
+    vpoTirage: {table: 'A6a', boards: [2], note: 'Mission 12 : relancer {A10a} un VPO qui n\'est pas entièrement dans la zone de pose FRIENDLY (non vérifié)'},
     suspects: {method: 'reserve', texte: "Réserve hors carte de S? = US# total (A1.6) des unités FRIENDLY de l'OB de départ (sans les unités des MSR 3 et 4). Au début de chaque RPh ENEMY avec au moins un S? en réserve : DR + 4 = nombre de S? qui entrent pendant la MPh ENEMY par un bord tiré au hasard (MSR 6)."},
     sequence: {suspectsFirst: false, friendly: "unités et fortifications FRIENDLY d'abord sur le board du centre et dans les hexes des deux autres à 4 hexes ou moins d'un hex entier/demi-hex du centre (EXC : jamais en rangées A-D et DD-GG)", entree: 'sur carte', firstMover: 'ENEMY'},
     end: {texte: 'Fin du Game Turn 8, puis de chaque Game Turn suivant : dr ≤ 1, la mission finit ; drm −1 par Game Turn complet après le 8.'},
@@ -527,6 +591,7 @@ const SASL_MISSIONS = {
       configurations: ['A'], plans: {A: [{ouest: 0, nord: 0}, {ouest: 1, nord: 0}, {ouest: 2, nord: 0}]}, nordEcran: {A: 'gauche'},
       exc: "dr ≤ 4 : le board le plus à l'ouest (seul) est tiré sur A8b ; DRM −1 à chaque DR de A9"},
     vpo: "Avant la pose, dr {A6b} pour le board le plus à l'ouest (seul) : nombre de VPO sous Contrôle FRIENDLY {A10a} ; valeur à la fin seulement {A10b}.",
+    vpoTirage: {table: 'A6b', boards: [1]},
     suspects: {method: 'humanWave', texte: "Au tour 1, une Human Wave ENEMY entre (4.31) par l'EBE. Puis, au début de chaque RPh ENEMY (jusqu'à cinq Human Waves non-RE entrées) : Wave Entry dr ; final ≤ 6, une autre Human Wave entre à la MPh de ce Player Turn par l'EBE ; drm +1 par Human Wave non-RE déjà entrée."},
     sequence: {suspectsFirst: false, friendly: "unités et fortifications FRIENDLY posées sur les deux boards les plus à l'ouest ; autant d'unités que voulu hors carte (MSR 2-4)", entree: 'sur carte', firstMover: 'ENEMY'},
     end: {texte: 'Fin du Game Turn 10, puis de chaque Game Turn suivant : dr ≤ 2, la mission finit.'},
@@ -572,12 +637,13 @@ const SASL_MISSIONS = {
       enemyAC:    {die: 'dr', rows: [['le4', 3], ['ge5', 4]]},
       enemyRE:    {die: 'dr', rows: [['le3', '5/6'], ['ge4', '4/5']]},
       friendlyRE: {die: 'dr', rows: [['le2', '4/5'], ['ge3', '3/4']]}},
-    mapboards: {table: 'A8d', configurations: ['A', 'B'], initialCount: 2, activationDuringPlay: false, exclureTypes: ['w'],
+    mapboards: {pasDeFBE: true, table: 'A8d', configurations: ['A', 'B'], initialCount: 2, activationDuringPlay: false, exclureTypes: ['w'],
       exc: "config B: numéro vers l'est sur dr<=3 ; relancer tout board « w » (Woods)", alignementParConfig: {B: 'est'},
       configDr: [['1-3', 'A'], ['4-6', 'B']], configDrConvention: true,
       plans: {A: [{ouest: 0, nord: 0}, {ouest: 1, nord: 0}], B: [{ouest: 0, nord: 0}, {ouest: 0, nord: 1}]},
       nordEcran: {A: 'gauche', B: 'haut'}},
     vpo: 'Nombre {A6c} et place {A10a} des VPO ENEMY de chaque board ; valeur à la fin seulement {A10b}.',
+    vpoTirage: {table: 'A6c'},
     suspects: {method: '4.1a+4.1d', texte: 'S? selon 4.1, cas a et d.'},
     sequence: {suspectsFirst: true, friendly: "VPO ENEMY, Drop Points FRIENDLY (s'il y a lieu) et S? sur les deux boards ; les unités FRIENDLY entrent par parachutage (E9) et/ou planeur (E8), au choix (MSR 2), à partir du tour 1",
       entree: 'aérienne', tourEntree: 1, firstMover: 'FRIENDLY'},
@@ -604,6 +670,7 @@ const SASL_MISSIONS = {
       configurations: ['A'], plans: {A: [{ouest: 0, nord: 0}, {ouest: 1, nord: 0}]}, nordEcran: {A: 'gauche'},
       exc: "board ouest : board de rivière (7, 8 ou 40) tiré par un dr ; S13.6 NA (aucun pont), rivière Deep d'office ; board est : A8b, DRM −1 au DR de A9"},
     vpo: "Nombre {A6a} et place {A10a} des VPO ENEMY de chaque board ; valeur à la fin seulement {A10b}. Aussi, chaque fortification (Fortified Building Location comprise, B23.9) activée ({A5} et MSR 2) sur le board de rivière est un VPO ; aucun autre.",
+    vpoTirage: {table: 'A6a', note: 'Mission 17 : chaque fortification activée sur le board de rivière est aussi un VPO'},
     suspects: {method: 'mission', texte: "Board de rivière (côté EBE de la rivière seulement) : S? selon 4.1, cas a et b, au plus 15, par priorité : LOS sur un hex de rivière ; TEM le plus fort ; le plus près de la rivière. Board sans rivière : selon 4.1d (EXC : {A6a} donne le rayon, un seul jet pour tous les VPO)."},
     sequence: {suspectsFirst: true, friendly: "VPO ENEMY et S? d'abord ; unités FRIENDLY posées ensuite du côté FBE de la rivière (bateaux échoués permis) ; toutes peuvent entrer par le FBE à partir du tour 1", entree: 'rive ouest', tourEntree: 1, firstMover: 'FRIENDLY'},
     end: {texte: 'Après la fin du Game Turn 10, puis de chaque Game Turn suivant : dr final ≤ 1, la mission finit ; drm −1 par Game Turn fini après le 10.'},
@@ -681,7 +748,8 @@ const SASL_MISSIONS = {
       plans: {A: [{ouest: 0, nord: 0}, {ouest: 1, nord: 0}], B: [{ouest: 0, nord: 0}, {ouest: 0, nord: 1}]},
       nordEcran: {A: 'gauche', B: 'haut'}},
     vpo: 'Nombre {A6a} et place {A10a} des VPO ENEMY de chaque board ; valeur à la fin seulement {A10b}.',
-    suspects: {method: '4.1a+4.1b+4.1c', texte: "S? selon 4.1, cas a, b et c, sur chaque board (au plus un S? par Location hors VPO). Pour S4.11, le FBE est le bord extérieur des overlays d'océan ; des S? peuvent être adjacents aux hexes de plage."},
+    vpoTirage: {table: 'A6a'},
+    suspects: {method: '4.1a+4.1b+4.1c', maxHorsVPO: 1, note41: 'Mission 20 : FBE = bord extérieur des overlays d\'océan (4.11) — S? à 3 hexes ou moins de ce bord à retirer à la main', texte: "S? selon 4.1, cas a, b et c, sur chaque board (au plus un S? par Location hors VPO). Pour S4.11, le FBE est le bord extérieur des overlays d'océan ; des S? peuvent être adjacents aux hexes de plage."},
     sequence: {suspectsFirst: true, friendly: "VPO ENEMY et S? d'abord sur les deux boards ; unités FRIENDLY embarquées dans des hexes OCEAN (MSR 4), à 9 hexes ou plus de la plage", entree: 'océan', firstMover: 'FRIENDLY'},
     end: {texte: 'Fin du Game Turn 13, puis de chaque Game Turn suivant : dr ≤ 2, la mission finit.'},
     vp: ['Chaque camp : VP {A10b} pour le Contrôle des VPO', 'Chaque camp : 1 VP pour le Contrôle de chaque fortification activée pendant la mission',

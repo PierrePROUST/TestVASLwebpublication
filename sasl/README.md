@@ -111,6 +111,44 @@ ENEMY Allied Minor polonais, en 9/39 ou 10/39. Le joueur choisit la posture
    hexes, sur les boards posés. Ne sont pas appliqués, et sont signalés
    dans « À saisir » : 4.12 à 4.14, la Location OG derrière un mur ou une
    haie, les étages des bâtiments (seul le sol compte), la NOTE 4.1e.
+
+   **VPO** (S14), à la pose des boards, pour les missions qui les tirent
+   (1, 3, 9, 12, 14, 16, 17, 20) :
+   - un dr sur la table A6 de la mission donne le nombre de VPO du board ;
+   - un pont de rivière intact de plusieurs hexes est d'office le premier
+     VPO (14.12) ;
+   - un dr par VPO sur **A10a** (colonne du board). Il est relancé s'il est
+     déjà tiré (14.2), ou si une de ses Locations est à 3 hexes ou moins
+     d'un hex hors carte entier le long du FBE (14.11). Pour « X/Y » (board
+     de rivière), l'hex le plus près de l'EBE est gardé (14.13) ;
+   - les Locations du VPO : tout le bâtiment, étages compris (14.32), les
+     deux hexes d'un VPO jumeau (14.31), un sommet de colline et ses hexes
+     adjacents du même niveau (14.33).
+
+   Mission 6 : le VPO est la Fortress de la moitié en jeu.
+
+   **S? 4.1a à 4.1d** (Missions 1, 3, 4, 6, 7, 16, 20) :
+   - (a) un S? dans chaque Location de bâtiment (étages compris, sans toit
+     ni cave), de décombres et de lumberyard ;
+   - (b) un dr pair/impair par board. Un S? dans chaque Location de bois
+     ou de broussailles de cette parité, si elle est dans un groupe d'au
+     moins trois Locations reliées. Elle est aussi prise si son dessin
+     passe l'EBE et que des boards peuvent y être activés ;
+   - (c) un S? dans chaque Location de VPO, et un dans chaque Location de
+     Concealment Terrain adjacente. (d) : la même chose à 2 hexes ou moins ;
+   - au plus 2 S? par Location (1 hors VPO dans la Mission 20). Jamais à
+     3 hexes ou moins du FBE (4.11), et seulement dans la moitié en jeu
+     (Mission 6) ;
+   - 4.12 : sur un board de 19 bâtiments ou Locations de décombres ou plus,
+     un dr A9e par hex de bâtiment ou de décombres (drm −1 sur un board
+     « v »). Pour un VPO, le dr est relancé jusqu'à ce qu'il donne au moins
+     un S?. La Mission 7 utilise A9e partout ;
+   - 4.13 : sur un board « w », un dr par Location de bois ; le S? n'est
+     posé que sur un dr impair.
+
+   À faire à la main (« À saisir ») : le niveau des S? en étage (le pion
+   est posé dans l'hex), le Crest des S? en dépression (4.14), les S?
+   autour d'un VPO de pont.
 7. **Météo, EC, vent** (tables de l'eASLRB, `js/donnees/asl-tables.js`, en
    attendant S12.3) :
    - météo E3 (DR, colonne de la saison du mois), puis EC B25.5 (dr + drm du
@@ -156,21 +194,22 @@ Quand la mission laisse la sous-table de A8 au choix du joueur (Mission
 11), le panneau la demande pour chaque board (« Boards au choix du
 joueur ») ; le choix est écrit en tête du journal et sert au rejeu.
 
-Les S? ne sont placés que pour la méthode 4.1e (Mission 2). Les autres
-méthodes (4.1a-d, réserve hors carte, Human Wave, colonne…) vont dans
-« À saisir », avec le texte de la mission. VPO, VP, MSR et fin sont
-montrés dans le résumé comme du texte. Les conventions où le livret ne
+Les S? sont placés pour les méthodes 4.1a à 4.1e. Les autres méthodes
+(réserve hors carte, Human Wave, colonne, placements propres à une
+mission comme les Missions 5, 15, 17 et 18) vont dans « À saisir », avec
+le texte de la mission. Les VPO tirés sur A10a et leurs Locations sont
+dans le résumé. VP, MSR et fin y sont montrés comme du texte. Les conventions où le livret ne
 chiffre pas un dr sont dans `DOUTES.md`. Les documents de travail, les
 doutes et les choix à confirmer sont dans `sasl/analyses/` (`DOUTES.md`).
 
 | Fichier | Rôle |
 |---|---|
-| `sasl/donnees/sasl-tables.js` | Tables A6, A7, A8, A9, A9e, ELR et les 21 missions, saisies comme données |
+| `sasl/donnees/sasl-tables.js` | Tables A6, A7, A8, A9, A9e, A10a, A10b, ELR et les 21 missions, saisies comme données |
 | `sasl/js/sasl-moteur.js` | Génération (fonctions pures), export, relecture d'un journal, dés imposés |
 | `sasl/js/sasl.js` | Bouton, panneau, dés de VASLweb, chat |
 | `sasl/outils/test-sasl.js` | Essais sous Node à dés imposés (`node sasl/outils/test-sasl.js`, avec ceux de l'indépendance de l'ajout) |
 | `sasl/donnees/sasl-ob.js` | OB SASL du Chapitre S : compagnies 18.5, leaders 17.81/18.3, remplacements |
-| `sasl/donnees/sasl-terrain.js` | Boards de A9, lus dans les données LOS de VASL (généré) : cours d'eau, ponts d'un hex, grille, hexes de Concealment Terrain |
+| `sasl/donnees/sasl-terrain.js` | Boards de A9, lus dans les données LOS de VASL (généré) : cours d'eau, ponts d'un hex, grille, hexes de Concealment Terrain ; bâtiments et leurs étages, décombres, lumberyards, bois reliés, niveaux, dépressions (S4.1a-d, S14) |
 | `sasl/outils/sasl-terrain.js` | Génère `sasl/donnees/sasl-terrain.js` (Playwright, VASLweb servi en local) |
 | `sasl/fichiers.js` | Liste des fichiers de l'ajout (VASLweb.html, sw.js) |
 | `sasl/css/sasl.css` | Styles du panneau |

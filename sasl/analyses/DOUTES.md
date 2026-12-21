@@ -206,3 +206,27 @@ Choix de lecture à confirmer :
 13. **Mission 16** : un board « w » est relancé comme un board absent de VASL (même journal).
 14. Le **générateur passe à la version 8**. Un journal de la Mission 2 se rejoue à l'identique. Un journal d'une autre mission, écrit par une version antérieure, n'a pas les mêmes jets.
 15. **Boobytrap Level** : seules les Missions 2, 4 et 7 en ont une table. Sans table, VASLweb compte « aucun piège ». Faut-il plutôt tirer sur la table d'une autre mission ?
+
+## VPO (S14) et S? 4.1a-d — faits le 21/12/2026 (Chapitre S et tables « ASL Solitaire Table » p. 8)
+
+A10a et A10b sont transcrites depuis la page 8 des tables. Les Locations sont lues dans les données LOS de VASL (`sasl/outils/sasl-terrain.js`). Ces choix sont à confirmer :
+
+1. **Location de bâtiment** : le sol et chaque étage de VASL, sans le toit ni la cave. VASL ne fait pas d'étage pour un « Wooden Building » ou un « Stone Building » sans niveau.
+2. **Même bâtiment** : deux hexes de bâtiment voisins dont le côté commun est dessiné en bâtiment. Pour un VPO (14.32), un mur de rowhouse ne sépare pas. Pour 4.12, chaque hex de rowhouse est un bâtiment à part.
+3. **4.12, « ≥ 19 rubble-Locations/buildings »** : compté en bâtiments, plus les hexes de décombres. Sont alors bâtis les boards 1, 3, 8, 10, 12, 20 à 24, 41, 42, 45, 46, 48, 49 et 51 (le board 10 avec 26, le 42 avec 19). Faut-il plutôt compter les hexes, ou ne compter que les boards « c » et « v » ?
+4. **4.12, A9e** : un dr par hex de bâtiment ou de décombres, valable pour tous les cas (a, c, d). Pour un VPO, le dr est relancé jusqu'à ce qu'il donne au moins un S? (même si le hex avait déjà reçu « aucun » en 4.1a).
+5. **4.13** : appliqué aux bois, bois de pins et bois clair (pas aux broussailles). Il vaut pour les cas b, c et d, sauf pour une Location de VPO (« regardless of terrain »).
+6. **4.1b, « connected »** : le dessin du bois ou des broussailles passe le côté d'hex. C'est lu sur les pixels de VASL au milieu du côté et de part et d'autre, en ignorant murs et haies. Les groupes se comptent sur toute la carte (un demi-hex partagé entre deux boards compte une fois).
+7. **4.1b, EBE** : une Location dont le dessin passe le bord EBE de la carte est prise même sans groupe de trois, si la mission peut activer des boards (`activationDuringPlay`).
+8. **4.1c-d** : le Concealment Terrain est le même que pour 4.1e (en rouge dans le chart B ; le Grain seulement en saison). Pour un bâtiment, il comprend tous ses étages. La portée part de chaque hex du VPO. 4.11 vaut aussi pour les Locations du VPO.
+9. **14.33, colline** : un VPO hors bâtiment, de niveau de base supérieur à 0, s'étend aux hexes adjacents de même niveau, hors bâtiments. Cela donne l'exemple du board 2 (O5 → N5, O5, P5).
+10. **14.31, « X-Y »** : les deux hexes nommés seulement (L5-L7 : L5 et L7), plus leurs bâtiments.
+11. **14.12, pont de plusieurs hexes** : il est compté comme le premier VPO. Ses Locations et les S? autour sont à faire à la main.
+12. **Mission 3** : VPO et S? sur le board 2 seulement (le board 1, tiré sur A8a, est le board FRIENDLY).
+13. **Mission 6** : la Fortress est celle de la moitié en jeu (nord de la mission à gauche de l'écran : colonnes A-P ou R-GG selon le sens du board ; Q exclue). Les S? ne vont que dans cette moitié, sur les deux boards.
+14. **Mission 7** (« S? placés avec la table A9e ») : 4.1a avec A9e pour chaque bâtiment, que le board compte 19 bâtiments ou non.
+15. **Mission 12** : la relance d'un VPO hors de la zone de pose FRIENDLY n'est pas vérifiée (« à saisir »).
+16. **Mission 16** : pas de FBE (MSR), donc ni 4.11 ni 14.11.
+17. **Mission 20** : le FBE de 4.11 est celui de la disposition (bord ouest), pas le bord extérieur des overlays d'océan (« à saisir »).
+18. **VPO avant l'OB** : les VPO sont tirés à la pose des boards (14.1), juste après les cours d'eau et les ponts, avant la météo. Les S? viennent après l'OB, comme pour 4.1e.
+19. Le **générateur passe à la version 9**. Un journal d'une mission avec VPO, écrit par une version antérieure, n'a plus les mêmes jets.

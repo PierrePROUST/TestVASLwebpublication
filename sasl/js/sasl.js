@@ -448,8 +448,9 @@ async function _saslPoserOB(w){
   _saslEtat(w, `OB posé : ${poses} pions ${ou}.` + (manque.length ? ' Manque : ' + manque.join(', ') : ''));
 }
 
-// Les S? de la mission (4.1e) : n pions Suspect de base (gpid 362) dans
-// chaque Location, au centre de son hex sur la carte LOS des boards posés.
+// Les S? de la mission (4.1) : n pions Suspect de base (gpid 362) dans
+// chaque Location, au centre de son hex sur la carte LOS des boards posés
+// (une Location en étage : pion dans l'hex, niveau à marquer à la main).
 async function _saslPoserS(w){
   const g = _sasl.derniere;
   if(!g || !g.resume.S) return;
@@ -475,7 +476,7 @@ async function _saslPoserS(w){
       poses++;
     }
   }
-  rapport(`SASL — S? (4.1e) : ${poses} S? posés en ${g.resume.S.length - absents.length} Locations`);
+  rapport(`SASL — S? (4.1) : ${poses} S? posés en ${g.resume.S.length - absents.length} Locations`);
   if(absents.length) chatLog('⚠️ SASL : hexes introuvables sur la carte : ' + absents.join(', '));
   _saslEtat(w, `${poses} S? posés.` + (absents.length ? ' Introuvables : ' + absents.join(', ') : ''));
 }
@@ -541,15 +542,18 @@ function _saslAfficher(w){
         + ` ; EC ${_esc(r.meteo.ec)} (DRM ${r.meteo.ecDrm > 0 ? '+' : ''}${r.meteo.ecDrm})`
         + (r.meteo.ecActif === false ? ' <i>— règles non actives, seul le DRM</i>' : '') + ' <i>(E3, B25.5 ; S12.3 à venir)</i>'],
       ['Vent', !r.vent ? v(undefined) : _esc(r.vent.force) + (r.vent.direction ? `, vers la direction ${r.vent.direction} (B.8)` : '')],
-      ['VPO', r.vpo ? _esc(r.vpo) : 'aucun'],
+      ['VPO', (r.vpo ? _esc(r.vpo) : 'aucun')
+        + (r.VPO && r.VPO.length ? '<br>' + r.VPO.map(V => `<b>${_esc(V.board + V.resultat)}</b>`
+          + (V.locations.length ? ' : ' + _esc(V.locations.map(L => L.board + L.hex + (L.niveau ? ' niv. ' + L.niveau : '')).join(' ')) : '')).join('<br>') : '')],
       ['S?', !r.suspects ? v(undefined) : `méthode ${_esc(r.suspects.method)}`
         + (r.suspects.minimum ? `, au moins ${r.suspects.minimum}` : '')
         + (r.suspects.texte ? `<br>${_esc(r.suspects.texte)}` : '')
         + (r.placementsS && r.placementsS.length
           ? '<br>' + r.placementsS.map(P => `placement hex <b>${_esc(P.board + P.hex)}</b>, rayon ${P.rayon}`).join('<br>')
-            + (r.S ? `<br><b>${r.totalS} S?</b> : ` + r.S.map(L => _esc(L.board + L.hex) + (L.n > 1 ? ' ×' + L.n : '')).join(' ')
-                   : '<br><i>un S? par Location de Concealment Terrain éligible dans le rayon : à placer à la main</i>')
-          : '')],
+            + (r.S ? '' : '<br><i>un S? par Location de Concealment Terrain éligible dans le rayon : à placer à la main</i>')
+          : '')
+        + (r.S ? `<br><b>${r.totalS} S?</b> : ` + r.S.map(L => _esc(L.board + L.hex) + (L.niveau ? ` niv. ${L.niveau}` : '')
+          + (L.n > 1 ? ' ×' + L.n : '')).join(' ') : '')],
       ['Séquence', r.sequence ? _esc(`${r.sequence.suspectsFirst ? 'S? d\'abord ; ' : ''}FRIENDLY ${r.sequence.friendly} ; premier : ${r.sequence.firstMover}`) : v(undefined)],
       ['Fin (12.7)', !r.end ? v(undefined) : _esc(r.end.texte || `au moins ${r.end.minTurns} tours ; ${r.end.check}`)],
       ['VP', r.vp ? r.vp.map(_esc).join('<br>') : v(undefined)],

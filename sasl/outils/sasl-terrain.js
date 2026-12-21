@@ -50,7 +50,60 @@ for(const b of T.A9a.boards) noms.add(S.nomBoardVASL(b));
         }
       }
       for(const k of Object.keys(cachettes)) cachettes[k] = cachettes[k].join(' ');
-      out[nom] = {cours, ponts, grille, cachettes};
+      // S4.1a-d : bâtiments (Locations au sol et en étage, sans toit ni
+      // cave), décombres, lumberyards, bois/broussailles et leurs liens.
+      const BOIS = ['Woods', 'Forest', 'Pine Woods', 'Light Woods', 'Brush'];
+      const estBois = t => !!t && BOIS.includes(t.getName());
+      const batiments = [], decombres = [], lumberyards = [], bois = [], depressions = [], niveaux = [];
+      const liensBat = [], murs = [], liensBois = [], boisBord = {haut: [], bas: [], gauche: [], droite: []};
+      const pt = (a, b, k) => ({x: Math.trunc(a.x + (b.x - a.x) * k), y: Math.trunc(a.y + (b.y - a.y) * k)});
+      const lire = p => m.onMap(p.x, p.y) ? m.getGridTerrain(p.x, p.y) : null;
+      // Le dessin du bois passe le côté d'hex : les points du milieu du
+      // côté et un peu de part et d'autre (murs et haies ignorés) sont
+      // tous du bois ou des broussailles.
+      const traverse = pts => {
+        const ts = pts.map(lire).filter(t => t && !t.isHexsideTerrain());
+        return ts.length > 0 && ts.every(estBois);
+      };
+      const W = m.getHexGrid().length;
+      for(const col of m.getHexGrid()) for(const h of col){
+        if(!h) continue;
+        const c = h.centerLocation, t = c.getTerrain(), n = t.getName(), nom = h.getName();
+        if(t.isBuilding()){
+          let k = 1;
+          for(let l = c.getUpLocation(); l; l = l.getUpLocation()) if(!l.getTerrain().isRooftop()) k++;
+          batiments.push(k > 1 ? `${nom}:${k}` : nom);
+        }
+        if(/Rubble/.test(n)) decombres.push(nom);
+        if(n === 'Lumberyard') lumberyards.push(nom);
+        if(c.getDepressionTerrain()) depressions.push(nom);
+        if(h.getBaseLevelofHex()) niveaux.push(`${nom}:${h.getBaseLevelofHex()}`);
+        for(let x = 0; x < 6; x++){
+          const a = m.getAdjacentHex(h, x), e = h.getHexsideLocation(x).getEdgeCenterPoint(), cA = h.getHexCenter();
+          if(!a){
+            if(estBois(t) && e && traverse([e, pt(e, cA, 0.15)])){
+              const bord = x === 0 ? 'haut' : x === 3 ? 'bas' : x === 1 || x === 2 ? (h.getColumnNumber() === W - 1 ? 'droite' : null)
+                : (h.getColumnNumber() === 0 ? 'gauche' : null);
+              if(bord && !boisBord[bord].includes(nom)) boisBord[bord].push(nom);
+            }
+            continue;
+          }
+          // Chaque lien une fois, depuis l'hex de plus petit indice.
+          if(a.getColumnNumber() < h.getColumnNumber() || a.getColumnNumber() === h.getColumnNumber() && a.getRowNumber() < h.getRowNumber()) continue;
+          const ta = a.centerLocation.getTerrain(), lien = `${nom}-${a.getName()}`;
+          if(t.isBuilding() && ta.isBuilding()){
+            const s = h.getHexsideLocation(x).getTerrain();
+            if(s && s.isBuilding()) liensBat.push(lien);
+            else if(s && s.isRowhouseFactoryWallOrBreach()) murs.push(lien);
+          }
+          if(estBois(t) && estBois(ta) && e && traverse([e, pt(e, cA, 0.15), pt(e, a.getHexCenter(), 0.15)])) liensBois.push(lien);
+        }
+        if(estBois(t) && !bois.includes(nom)) bois.push(nom);
+      }
+      for(const k of Object.keys(boisBord)) boisBord[k] = boisBord[k].join(' ');
+      out[nom] = {cours, ponts, grille, cachettes, batiments: batiments.join(' '), decombres: decombres.join(' '),
+        lumberyards: lumberyards.join(' '), bois: bois.join(' '), liensBois: liensBois.join(' '), boisBord,
+        liensBat: liensBat.join(' '), murs: murs.join(' '), depressions: depressions.join(' '), niveaux: niveaux.join(' ')};
     }
     return out;
   }, [...noms].sort());
@@ -65,6 +118,13 @@ for(const b of T.A9a.boards) noms.add(S.nomBoardVASL(b));
 // d'hexes des colonnes paires (A, C…) et impaires (B, D…).
 // cachettes : hexes dont le terrain du centre est du Concealment Terrain
 // (SASL_CONCEALMENT, sasl/donnees/sasl-tables.js), par ligne du chart B.
+// S4.1a-d : batiments (hex, ou hex:n s'il a n Locations, étages compris,
+// sans toit ni cave), decombres, lumberyards ; bois (bois et broussailles
+// au centre), liensBois (hexes voisins dont le dessin du bois passe le
+// côté), boisBord (hexes de bois dont le dessin passe le bord du board :
+// haut = rangée 0, gauche = colonne A) ; liensBat (deux hexes du même
+// bâtiment), murs (séparés par un mur de rowhouse) ; depressions (4.14) ;
+// niveaux (hex:niveau de base, s'il n'est pas 0 ; 14.33).
 const SASL_TERRAIN = {
 ${lignes.join(',\n')}
 };

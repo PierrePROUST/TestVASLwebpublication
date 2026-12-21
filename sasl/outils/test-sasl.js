@@ -388,7 +388,7 @@ essai('OB → pions VASL (ob-reference.js : buildFile de VASL)', () => {
   assert.deepStrictEqual(p['leader 9-2'], [1, '2431', 'geL92']);
   assert.deepStrictEqual(piles.filter(x => x.sw).map(x => x.libelle), ['HMG', 'MMG', 'LMG', '50mm MTR', 'ATR']);
 });
-essai('Journal : générateur 8 (les 21 missions)', () => assert.strictEqual(S.GENERATEUR, 8));
+essai('Journal : générateur 9 (VPO, S? 4.1a-d)', () => assert.strictEqual(S.GENERATEUR, 9));
 
 // ── S15.1 : achat de 130 BPV (Chapter H).
 essai('Achat : BPV (National Capabilities Chart) et limites H1.11 / H1.212', () => {
@@ -457,7 +457,7 @@ essai('S? 4.1e : un S? par Location de Concealment Terrain dans le rayon, au plu
   assert.ok(!/40[A-Z]+(8|9|10)\b/.test(q6.effet));
   assert.deepStrictEqual(g.resume.placementsS, [{board: '40', hex: 'CC3', rayon: 3}, {board: '49', hex: 'A3', rayon: 3}]);
   assert.strictEqual(g.resume.totalS, 17);
-  assert.deepStrictEqual(g.resume.S.slice(0, 2), [{board: '40', hex: 'AA1', terrain: 'Marsh [Mudflat]', n: 1}, {board: '40', hex: 'DD3', terrain: 'Marsh [Mudflat]', n: 1}]);
+  assert.deepStrictEqual(g.resume.S.slice(0, 2), [{board: '40', hex: 'AA1', terrain: 'Marsh [Mudflat]', n: 1, niveau: 0}, {board: '40', hex: 'DD3', terrain: 'Marsh [Mudflat]', n: 1, niveau: 0}]);
   assert.ok(g.resume.S.every(x => x.n >= 1 && x.n <= 2));
   assert.ok(g.resume.aSaisir.some(x => /4\.12 \(A9e\) non appliqué/.test(x)), 'board 49 bâti (v)');
 });
@@ -618,6 +618,10 @@ essai('Mission 6 : A8b à l\'ouest, colonne City à l\'est, moitié en jeu, Fort
   assert.strictEqual(g.journal.find(e => e.etape === 'Board 2 colonne').effet, 'colonne City de A9 imposée, sans A8');
   assert.strictEqual(R.moitie, 'sud');
   assert.deepStrictEqual(R.fortress, {board: '21', hexes: ['G7', 'Z6']});
+  // VPO : la Fortress de la moitié sud, tout le bâtiment (14.32, rowhouses comprises).
+  assert.strictEqual(R.VPO.length, 1);
+  assert.ok(R.VPO[0].fortress && R.VPO[0].locations.some(L => L.hex === R.VPO[0].resultat));
+  assert.ok(R.S.length && R.S.every(L => L.n <= 2));
 });
 essai('Mission 5 : DRM −1 à chaque DR de A9, trois boards en rangée', () => {
   const g = gen({posture: 'offense', missionImposee: 5}, '');
@@ -688,5 +692,154 @@ essai('Mission 11 : sous-table de A8 choisie par board, gardée au journal et re
 essai('Missions sans placement 4.1e : texte de la mission dans « à saisir »', () => {
   const g = gen({posture: 'offense', missionImposee: 9}, '');
   assert.ok(g.resume.aSaisir.some(x => /^S\? : placement non automatisé \(reserve\) — Réserve hors carte/.test(x)));
+});
+// ── S14 (VPO) et S4.1a-d sur un résumé fait à la main : un board, nord de
+// la mission à droite de l'écran (FBE en haut : rangée 1 du board, comme
+// dans les exemples de S4.11), numéro vers le sud (board non retourné).
+const {SASL_TERRAIN: TERR} = require('../donnees/sasl-terrain.js');
+const J0 = () => ({lignes: [], ajouter(e){ this.lignes.push(e); return e; }});
+const R1 = (nom, numero = String(+nom), nordEcran = 'droite', alignement = 'sud') => ({
+  boards: [{rang: 1, nom, numero, alignement, alignementTexte: alignement}], configuration: 'A', date: '9/39', aSaisir: [], VPO: [],
+  mapboards: {plans: {A: [{ouest: 0, nord: 0}]}, nordEcran: {A: nordEcran}}});
+const desSuite = (...v) => { const f = v.slice(); return {dr: () => [f.length ? f.shift() : 1], DR: () => [1, 1]}; };
+const desFixe = x => ({dr: () => [x], DR: () => [x, x]});
+essai('A10a : 44 boards, six résultats chacun, hexes du board', () => {
+  const B = T.A10a.boards;
+  assert.strictEqual(Object.keys(B).length, 44);
+  assert.strictEqual(B['2'].split(' ')[3], 'V8-W7');
+  assert.strictEqual(B['7'].split(' ')[3], 'P2/V9');
+  assert.strictEqual(B['51'], 'B2 H4 P6 T2 Z8 EE2');
+  for(const [b, v] of Object.entries(B)){
+    const g = TERR[b.padStart(2, '0')].grille, hexes = v.split(' ');
+    assert.strictEqual(hexes.length, 6, b);
+    for(const h of hexes.flatMap(x => x.split(/[-\/]/))){
+      const m = /^([A-Z]+)(\d+)$/.exec(h), c = m[1].length === 1 ? m[1].charCodeAt(0) - 65 : 26 + m[1].charCodeAt(0) - 65;
+      const max = g.hauteurs[c % 2] - (c % 2 === 0 ? 0 : 1);
+      assert.ok(c < g.largeur && +m[2] >= (c % 2 === 0 ? 1 : 0) && +m[2] <= max, `${b}${h}`);
+    }
+  }
+});
+essai('Terrain : bâtiments à étages, bois reliés, niveaux', () => {
+  assert.ok(TERR['21'].batiments.split(' ').includes('B2:3'));       // Wooden Building, 2 Level : sol + 2
+  assert.ok(TERR['04'].liensBois.split(' ').includes('G1-H0'));
+  assert.ok(TERR['02'].niveaux.split(' ').includes('O5:3'));
+  assert.ok(TERR['51'].lumberyards.split(' ').includes('W3'));
+});
+essai('S4.11 : exemple du board 4 (FBE de A1 à GG1)', () => {
+  const R = R1('04'), J = J0();
+  S._essais.tirerSuspects({id: 0, suspects: {method: '4.1a+4.1b'}}, desFixe(2), J, R);
+  assert.strictEqual(S._essais._geo(R).lay.fbe, 'haut');
+  const bat = R.S.filter(L => L.terrain === 'bâtiment').map(L => L.hex);
+  for(const h of ['P1', 'S2', 'X1']) assert.ok(!bat.includes(h), h);
+  assert.ok(bat.includes('T3'));
+  assert.ok(R.S.every(L => L.n === 1));
+});
+essai('S4.1a : chaque Location de bâtiment, étages compris', () => {
+  const R = R1('04'), J = J0();
+  S._essais.tirerSuspects({id: 0, suspects: {method: '4.1a+4.1b'}}, desFixe(2), J, R);
+  // O6 : Wooden Building, 1 Level → sol et niveau 1.
+  assert.deepStrictEqual(R.S.filter(L => L.hex === 'O6').map(L => L.niveau), [0, 1]);
+  assert.ok(R.aSaisir.some(x => /^S\? en étage .*04O6 \(niveau 1\)/.test(x)));
+});
+essai('S4.1b : parité du dr, groupes d\'au moins trois bois reliés', () => {
+  const R = R1('04'), J = J0();
+  S._essais.tirerSuspects({id: 0, suspects: {method: '4.1a+4.1b'}}, desFixe(2), J, R);
+  const bois = R.S.filter(L => !['bâtiment', 'décombres', 'lumberyard'].includes(L.terrain)).map(L => L.hex);
+  assert.ok(bois.length && bois.every(h => +/\d+$/.exec(h)[0] % 2 === 0));   // dr 2 : pair (0 compris)
+  assert.ok(bois.includes('H4') === false);   // H4 n'est pas du bois sur le board 4
+  assert.ok(!bois.includes('A4'));   // bois isolé
+  assert.ok(bois.includes('H6') || bois.includes('I6'));   // groupe H5-H6-I5-I6
+  const J2 = J0(), R2 = R1('04');
+  S._essais.tirerSuspects({id: 0, suspects: {method: '4.1a+4.1b'}}, desFixe(1), J2, R2);
+  assert.ok(R2.S.filter(L => L.terrain === 'Woods').every(L => +/\d+$/.exec(L.hex)[0] % 2 === 1));
+});
+essai('S14.33 : exemple du board 2 (O5 → N5, O5, P5) ; VPO jumeau (14.31)', () => {
+  const R = R1('02'), J = J0();
+  // A6e dr 1 → 2 VPO ; A10a dr 2 → O5 ; dr 4 → V8-W7.
+  S._essais.tirerVPO({id: 0, vpoTirage: {table: 'A6e'}}, desSuite(1, 2, 4), J, R);
+  assert.deepStrictEqual(R.VPO.map(V => [V.resultat, V.locations.map(L => L.hex).join(' ')]),
+    [['O5', 'N5 O5 P5'], ['V8-W7', 'V8 W7']]);
+});
+essai('S14.2, 14.11 : VPO relancé s\'il est déjà tiré ou trop près du FBE', () => {
+  const R = R1('04'), J = J0();
+  // A6c dr 1 → 3 VPO ; A10a dr 3 → P1 (à 1 hex du FBE) ; dr 5 → X1 (idem) ;
+  // dr 4 → S2-T3 (S2 trop près) ; dr 2 → O6 ; dr 2 → O6 (déjà tiré) ; dr 6 → X8-Y9 ; dr 1 → I5.
+  S._essais.tirerVPO({id: 0, vpoTirage: {table: 'A6c'}}, desSuite(1, 3, 5, 4, 2, 2, 6, 1), J, R);
+  assert.deepStrictEqual(R.VPO.map(V => V.resultat), ['O6', 'X8-Y9', 'I5']);
+  const rel = J.lignes.filter(e => e.relance).map(e => e.effet);
+  assert.strictEqual(rel.length, 4);
+  assert.match(rel[0], /04P1 à 3 hexes ou moins du FBE \(14\.11\)/);
+  assert.match(rel[3], /déjà tiré \(14\.2\)/);
+  // O6 : bâtiment de deux hexes (O6-P6), sol et niveau 1 (14.32).
+  assert.deepStrictEqual(R.VPO[0].locations.map(L => L.hex + L.niveau), ['O60', 'O61', 'P60', 'P61']);
+});
+essai('S14.13 : exemple du board 7 (P2/V9 → P2, le plus près de l\'EBE)', () => {
+  // Numéro vers le nord, nord de la mission à gauche : FBE en bas, EBE en haut.
+  const R = R1('07', '7', 'gauche', 'nord'), J = J0();
+  S._essais.tirerVPO({id: 0, vpoTirage: {table: 'A6e'}}, desSuite(6, 4), J, R);
+  assert.deepStrictEqual(R.VPO.map(V => V.locations.map(L => L.hex).join(' ')), ['P2']);
+  assert.match(J.lignes.find(e => e.resultat === 'P2/V9').effet, /^14\.13 : P2, le plus près de l'EBE/);
+});
+essai('S4.1c-d : S? sur les VPO et le Concealment Terrain à 1 ou 2 hexes', () => {
+  const run = m => {
+    const R = R1('04'), J = J0();
+    S._essais.tirerVPO({id: 0, vpoTirage: {table: 'A6e'}}, desSuite(6, 2), J, R);   // 1 VPO : O6
+    S._essais.tirerSuspects({id: 0, suspects: {method: m}}, desFixe(1), J, R);
+    return R;
+  };
+  const c = run('4.1c'), d = run('4.1a+4.1d');
+  assert.ok(['O6', 'P6'].every(h => c.S.some(L => L.hex === h && L.vpo)));
+  const L = geo => R => R.S.filter(x => !x.vpo).map(x => x.hex);
+  const g = S._essais._geo(c), o6 = g.globale('04', 'O6'), p6 = g.globale('04', 'P6');
+  const dist = h => Math.min(g.portee(g.globale('04', h), o6), g.portee(g.globale('04', h), p6));
+  assert.ok(L()(c).length && L()(c).every(h => dist(h) === 1));
+  assert.ok(L()(d).some(h => dist(h) === 2));
+  // 4.1a+4.1d : un bâtiment du VPO reçoit deux S? (au plus deux par Location).
+  assert.ok(d.S.find(x => x.hex === 'O6' && x.niveau === 0).n === 2);
+});
+essai('S4.1 : au plus un S? par Location hors VPO (Mission 20)', () => {
+  const R = R1('04'), J = J0();
+  S._essais.tirerVPO({id: 0, vpoTirage: {table: 'A6e'}}, desSuite(6, 2), J, R);
+  S._essais.tirerSuspects({id: 0, suspects: {method: '4.1a+4.1b+4.1c', maxHorsVPO: 1}}, desFixe(1), J, R);
+  assert.ok(R.S.every(L => L.vpo ? L.n <= 2 : L.n === 1));
+  assert.ok(R.S.some(L => L.vpo && L.n === 2));
+});
+essai('S4.12 : board bâti, A9e par hex (drm −1 sur un board « v »), VPO relancé', () => {
+  const R = R1('21', 'v21'), J = J0();
+  // dr 3 → Final 2 (drm −1) → 1st Level : un S? au niveau 1 seulement.
+  S._essais.tirerSuspects({id: 0, suspects: {method: '4.1a'}}, desFixe(3), J, R);
+  assert.match(J.lignes.find(e => /bâti \?/.test(e.etape)).effet, /^table A9e/);
+  const a9e = J.lignes.filter(e => e.regle === '4.12' && e.de === 'dr');
+  assert.ok(a9e.length > 19 && a9e.every(e => e.drm === -1 && e.final === 2));
+  assert.ok(R.S.length && R.S.every(L => L.niveau === 1));
+  // dr 4 → Final 3 : aucune Location ; pour un VPO, relance jusqu'à un S?.
+  const Rv = R1('21', 'v21'), Jv = J0();
+  S._essais.tirerVPO({id: 0, vpoTirage: {table: 'A6e'}}, desSuite(6, 2), Jv, Rv);   // G7
+  S._essais.tirerSuspects({id: 0, suspects: {method: '4.1c'}}, desSuite(4, 4, 6), Jv, Rv);
+  assert.ok(Jv.lignes.some(e => e.relance && /relance \(VPO\)/.test(e.effet)));
+  assert.ok(Rv.S.some(L => L.vpo));
+});
+essai('S4.13 : board « w », S? dans les bois sur un dr impair seulement', () => {
+  const R = R1('32', 'w32'), J = J0();
+  S._essais.tirerSuspects({id: 0, suspects: {method: '4.1a+4.1b'}}, desSuite(1, 2, 1, 2, 1, 2, 1, 2, 1, 2, 1, 2, 1, 2, 1, 2, 1, 2, 1, 2), J, R);
+  const t13 = J.lignes.filter(e => e.regle === '4.13');
+  assert.ok(t13.length && t13.every(e => (e.final % 2 === 1) === (e.effet === 'S? posé')));
+  for(const e of t13.filter(e => e.effet === 'pas de S?')) assert.ok(!R.S.some(L => `Board 32 S? : ${L.hex} (bois)` === e.etape));
+});
+essai('Mission 16 : pas de FBE, ni 4.11 ni 14.11', () => {
+  const R = R1('04'), J = J0();
+  R.mapboards.pasDeFBE = true;
+  S._essais.tirerVPO({id: 0, vpoTirage: {table: 'A6e'}}, desSuite(6, 3), J, R);   // P1, à 1 hex du bord
+  assert.deepStrictEqual(R.VPO.map(V => V.resultat), ['P1']);
+  S._essais.tirerSuspects({id: 0, suspects: {method: '4.1a+4.1d'}}, desFixe(1), J, R);
+  assert.ok(['P1', 'S2', 'X1'].every(h => R.S.some(L => L.hex === h)));
+});
+essai('Missions 4.1a-d : S? placés, pas de « placement non automatisé »', () => {
+  for(const m of [1, 3, 4, 6, 7, 16, 20]){
+    const g = gen({posture: 'offense', missionImposee: m}, '');
+    assert.ok(!g.resume.aSaisir.some(x => /non automatisé/.test(x)), `Mission ${m}`);
+    assert.ok(Array.isArray(g.resume.S), `Mission ${m}`);
+    if([1, 3, 16, 20].includes(m)) assert.ok(g.journal.some(e => /nombre de VPO/.test(e.etape)), `Mission ${m}`);
+  }
 });
 console.log(`${n} essais réussis`);
