@@ -33,8 +33,8 @@ Règle suivie : ne rien inventer. Chaque point ci-dessous a reçu une solution p
 | Courant | Current 292, un par board de rivière |
 | Vent | Wind Dir 285, au-dessus du coin haut gauche de la carte |
 
-### À confirmer
-1. **Board 33, exemple imprimé** : le programme donne 12 S?, et la réponse en attendait 11 (14 au lieu de 13 en septembre). Le S? en plus est en **Q8** : un mur sépare Q7 et Q8, sur le dessin et dans les données de VASL, et Q8 est OG dans le rayon. La règle écrite est gardée. Faut-il exclure Q8, et par quel critère ? U9, aussi un hex de route, est dans la liste attendue.
+### Confirmé par Pierre (22/12/2026)
+1. **Board 33, exemple imprimé** : le programme donne 12 S?, et la réponse en attendait 11 (14 au lieu de 13 en septembre). Le S? en plus est en **Q8** : un mur sépare Q7 et Q8, sur le dessin et dans les données de VASL, et Q8 est OG dans le rayon. **Q8 est gardé** : 12 S? (14 en septembre) est le bon résultat.
 2. **Hex de route** : il compte comme OG pour la Location derrière un mur ou une haie.
 3. **Rayon** : quand la NOTE 4.1e fait changer de chit, le rayon A6f est gardé.
 4. **45C9** : au sol seulement (le dessin a un point entouré de noir, pas un carré blanc d'escalier).

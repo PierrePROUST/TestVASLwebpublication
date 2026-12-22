@@ -518,7 +518,7 @@ const chits41e = (R, liste, des = desFixe(1)) => {
 };
 const R33 = (nordEcran, date) => Object.assign(R1('33', '33', nordEcran, nordEcran === 'gauche' ? 'nord' : 'sud'), {date});
 essai('S4.1e : exemple imprimé du board 33 (FBE côté rangée 1, Q6 rayon 1, S8 rayon 2), étages, OG derrière un mur, un S? par Location', () => {
-  // La liste de la fiche du 21/12/2026 a 11 S? ; Q8 (mur entre Q7 et Q8, sur
+  // La liste de la fiche du 21/12/2026 a 11 S? ; Q8, gardé par Pierre le 22/12/2026 (mur entre Q7 et Q8, sur
   // le dessin et dans les données LOS) s'y ajoute par la règle elle-même.
   const oct = chits41e(R33('droite', '10/39'), [['Q6', 1], ['S8', 2]]);
   const fiche = ['P5', 'P6', 'Q7', 'R6', 'R6/1', 'R7', 'R7/1', 'R8', 'S8', 'U8', 'U9'];
