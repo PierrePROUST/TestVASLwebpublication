@@ -119,7 +119,7 @@ Ce sont des listes ordonnées de critères. Exemple, A3a DR 6 : « tout le FP su
 
 ## 4. Moteur : boucle d'un tour (niveau 2)
 Fichiers : `sasl/engine.js`, `sasl/criteria.js`, `sasl/tables/*.json`, `sasl/vasl_activation_ranges.js`, `sasl/panel.js`.
-1. **Début de tour** : DR de vent = DR de RE (S2.2). Si ≥ les RE Numbers, jet sur G9 (ENEMY) ou sur la table FRIENDLY.
+1. **Début de tour** : DR de vent = DR de RE (S2.2). Si le DR est **égal à l'un des deux RE Numbers** du camp, et si au moins une unité ENEMY a déjà été activée, jet sur G9 (ENEMY) ou sur la table FRIENDLY.
 2. **Pendant chaque phase FRIENDLY** : à chaque mouvement d'un pion, `activationCheck()` (port de SASLActivationChecker + conditions G1 avec le DRM IFT final calculé par le moteur LOS/IFT existant). Si les conditions sont remplies : dr `ENEMY AC`, puis `ENEMY Other` DR sur A1, puis G2, G3, G4… On remplace le S? par les pions générés (`addPieceFromDB` avec les gpid VASL), et on applique le tir obligatoire (S5.3) ou le tir défensif (S5.5).
 3. **Phases ENEMY** : pour chaque unité activée, l'ordre de détermination (S6.1) donne les actions automatiques (S6.3), puis un DR `ENEMY Action` sur A2a/A2b. Ensuite :
    - Fire → choix de la cible via A3, puis `ENEMY IFT` ;

@@ -9,7 +9,9 @@ const SASL_OB = {
 
   // 15.1 : hors campagne, le FRIENDLY achète 130 BPV de MMC d'infanterie
   // (méthode DYO du Chapitre H, règles H1.2-.26, H1.28, H1.74-.83).
-  achatHorsCampagne: {source: 'S15.1', bpv: 130,
+  // masques : squads que le panneau cache d'abord (peu de sens en 1939,
+  // choix de Pierre) ; la case « Tous les squads » les montre.
+  achatHorsCampagne: {source: 'S15.1', bpv: 130, masques: ['5-4-8', '5-3-7'],
     regles: ['H1.2-.26', 'H1.28', 'H1.74-.83'],
     note: 'MMC d\'infanterie seulement ; véhicules et Guns FRIENDLY seulement par MSR ou RE'},
 

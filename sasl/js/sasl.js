@@ -61,6 +61,26 @@ function basculerSasl(){
   ouvrirSasl();
 }
 
+// Table d'achat (S15.1) : par type de squad, un nombre sans option et un
+// nombre avec options. Les squads peu courants en 1939 sont masqués ; le HS
+// commun à deux types est sur la ligne du type proposé.
+const _SASL_OPTIONS = [['ae', 'AE', 'Assault Engineers (H1.22)'], ['sapper', 'Sap', 'Sappers (H1.23)'], ['commando', 'Cdo', 'Commandos (H1.24)']];
+function _saslAchatTable(){
+  const D = DYO_INFANTERIE.German.squads, G = DYO_INFANTERIE.regles, masques = SASL_OB.achatHorsCampagne.masques;
+  const nb = (x, quoi, max, plus) => `<input type="number" min="0" max="${max}" value="0" data-unite="${x}"${plus || ''} aria-label="Nombre de ${quoi}">`;
+  const porteHS = x => D.find(y => y.hs === x.hs && !masques.includes(y.squad)) || D.find(y => y.hs === x.hs);
+  return '<table class="saslTable saslAchat"><thead><tr><th>Classe</th><th>Squad</th><th>BPV</th><th>Nb</th><th>Nb avec options</th>'
+    + '<th>HS</th><th>BPV</th><th>Nb (≤ 1)</th></tr></thead><tbody>'
+    + D.map(x => `<tr${masques.includes(x.squad) ? ' class="saslMasque" hidden' : ''}><td>${x.classe}</td><td>${x.squad}</td><td>${x.bpv}</td>`
+      + `<td>${nb(x.squad, x.squad, G.maxParType)}</td>`
+      + `<td class="saslOptions">${nb(x.squad, x.squad + ' avec options', G.maxParType, ' data-options="1"')} `
+      + _SASL_OPTIONS.filter(([k]) => !G.options[k].elite || x.classe === 'E')
+        .map(([k, c, nom]) => `<label title="${nom}, BPV × ${G.options[k].x}"><input type="checkbox" data-option="${k}">${c}</label>`).join(' ') + '</td>'
+      + `<td>${x.hs}</td><td>${x.bpvHS}</td>`
+      + (porteHS(x) === x ? `<td>${nb(x.hs, 'HS ' + x.hs, G.maxHSParType)}</td>` : `<td class="saslVide">(ligne ${porteHS(x).squad})</td>`)
+      + '</tr>').join('') + '</tbody></table>';
+}
+
 function ouvrirSasl(){
   const w = document.createElement('div');
   w.id = 'fenSasl';
@@ -86,16 +106,15 @@ function ouvrirSasl(){
             <label><input type="radio" name="saslOB" value="achat" checked> Achat de ${SASL_OB.achatHorsCampagne.bpv} BPV (S15.1)</label>
             <label><input type="radio" name="saslOB" value="compagnie"> Compagnie (S18.5)</label>
           </span>
-          <table class="saslTable saslAchat"><thead><tr><th>Classe</th><th>Squad</th><th>BPV</th><th>Nb</th><th>HS</th><th>BPV</th><th>Nb (≤ 1)</th></tr></thead><tbody>${
-            DYO_INFANTERIE.German.squads.map((x, i) => `<tr><td>${x.classe}</td><td>${x.squad}</td><td>${x.bpv}</td>`
-              + `<td><input type="number" min="0" max="${DYO_INFANTERIE.regles.maxParType}" value="0" data-unite="${x.squad}" aria-label="Nombre de ${x.squad}"></td>`
-              + `<td>${x.hs}</td><td>${x.bpvHS}</td>`
-              + (DYO_INFANTERIE.German.squads.findIndex(y => y.hs === x.hs) === i
-                ? `<td><input type="number" min="0" max="${DYO_INFANTERIE.regles.maxHSParType}" value="0" data-unite="${x.hs}" aria-label="Nombre de HS ${x.hs}"></td>`
-                : '<td class="saslVide">(ci-dessus)</td>') + '</tr>').join('')
-          }</tbody></table>
+          <div class="saslAchatChoix">
+            ${_saslAchatTable()}
+            <label><input type="checkbox" class="saslTous"> Tous les squads (aussi ${SASL_OB.achatHorsCampagne.masques.map(_esc).join(' et ')})</label>
+            <label><input type="checkbox" class="saslMol"> MOL pour tous les MMC (+${DYO_INFANTERIE.regles.options.mol} BPV chacun, H1.26)</label>
+            <label><input type="checkbox" class="saslEchange" checked> Leader Exchange (H1.82), facultatif</label>
+          </div>
           <div class="saslAchatTotal" role="status"></div>
-          <div class="saslAide">BPV : A./G. National Capabilities Chart. Pas d'Assault Engineer, Sapper, Commando ni MOL.
+          <div class="saslAide">BPV : A./G. National Capabilities Chart. « Nb avec options » : les squads qui sont Assault Engineers (×2, élite),
+            Sappers (×1.5) ou Commandos (×1.5, élite), H1.22-.24. Assault Engineers : FT et DC en plus (H1.83).
             Les SW (H1.83) et le nombre de leaders (H1.8) se calculent à la génération.</div>
         </details>
         ${_saslChoixA8Html()}
@@ -115,6 +134,7 @@ function ouvrirSasl(){
         <button type="button" class="saslBoards" title="Ouvre le dialogue des boards (BoardSwapper) avec les boards tirés">Poser les boards…</button>
         <button type="button" class="saslOB" title="Pose les pions de l'OB FRIENDLY en piles hors carte, le long du FBE">Poser l'OB</button>
         <button type="button" class="saslS" title="Pose les S? (pion Suspect de VASL) dans leurs Locations, sur les boards posés">Poser les S?</button>
+        <button type="button" class="saslTerrain" title="Pose les pions de terrain (décombres, ponts, One Lane, Current, Wind Dir) sur les boards posés">Poser les pions de terrain</button>
         <button type="button" class="saslRejouer">Rejouer avec ces dés…</button>
         <button type="button" class="saslRecommencer">Recommencer</button>
         <input type="file" class="saslFichier" accept=".txt,.csv,text/plain,text/csv" hidden>
@@ -137,6 +157,7 @@ function ouvrirSasl(){
   q('.saslBoards').addEventListener('click', () => _saslPoserBoards(w));
   q('.saslOB').addEventListener('click', () => _saslPoserOB(w));
   q('.saslS').addEventListener('click', () => _saslPoserS(w));
+  q('.saslTerrain').addEventListener('click', () => _saslPoserTerrain(w));
   q('.saslFichier').addEventListener('change', async e => {
     const f = e.target.files[0];
     e.target.value = '';
@@ -158,7 +179,11 @@ function ouvrirSasl(){
     b.addEventListener('click', () => d.type === 'DR' ? lancerDR(d.cat) : lancerdr(d.cat));
     barre.appendChild(b);
   });
-  for(const el of w.querySelectorAll('.saslAchat input, input[name=saslOB]')) el.addEventListener('input', () => _saslAchatTotal(w));
+  q('.saslTous').addEventListener('change', e => {
+    for(const l of w.querySelectorAll('.saslMasque')) l.hidden = !e.target.checked;
+    _saslAchatTotal(w);
+  });
+  for(const el of w.querySelectorAll('.saslAchatChoix input:not(.saslTous), input[name=saslOB]')) el.addEventListener('input', () => _saslAchatTotal(w));
   _saslAchatTotal(w);
   _saslAfficher(w);
   rafraichirActions(['sasl']);
@@ -208,14 +233,22 @@ function _saslRapport(e){
 function _saslOBParams(w){
   const mode = w.querySelector('input[name=saslOB]:checked').value;
   if(mode !== 'achat') return {mode};
-  return {mode, achat: [...w.querySelectorAll('.saslAchat input')].map(i => ({unite: i.dataset.unite, n: Math.max(0, Math.floor(+i.value || 0))}))
-    .filter(x => x.n > 0)};
+  // Une ligne masquée ne compte pas.
+  const achat = [...w.querySelectorAll('.saslAchat input[data-unite]')].filter(i => !i.closest('tr').hidden).map(i => {
+    const x = {unite: i.dataset.unite, n: Math.max(0, Math.floor(+i.value || 0))};
+    if(i.dataset.options) for(const o of i.closest('td').querySelectorAll('[data-option]:checked')) x[o.dataset.option] = true;
+    return x;
+  }).filter(x => x.n > 0);
+  const ob = {mode, achat};
+  if(w.querySelector('.saslMol').checked) ob.mol = true;
+  if(!w.querySelector('.saslEchange').checked) ob.echange = false;
+  return ob;
 }
 function _saslAchatTotal(w){
   const ob = _saslOBParams(w), t = w.querySelector('.saslAchatTotal');
-  w.querySelector('.saslAchat').hidden = ob.mode !== 'achat';
+  w.querySelector('.saslAchatChoix').hidden = ob.mode !== 'achat';
   if(ob.mode !== 'achat'){ t.textContent = 'Compagnie de S18.5 à la date de la mission.'; t.className = 'saslAchatTotal'; return; }
-  const c = saslMoteur.coutAchat('German', ob.achat), max = SASL_OB.achatHorsCampagne.bpv;
+  const c = saslMoteur.coutAchat('German', ob.achat, !!ob.mol), max = SASL_OB.achatHorsCampagne.bpv;
   const eq = saslMoteur.equivalentSquads(c.lignes);
   const err = c.erreurs.concat(c.total > max ? [`plus de ${max} BPV`] : []);
   t.textContent = `${c.total} / ${max} BPV · ${eq} Équivalent squads` + (err.length ? ' — ' + err.join(' ; ') : '');
@@ -492,6 +525,58 @@ async function _saslPoserS(w){
   _saslEtat(w, `${poses} S? posés.` + (absents.length ? ' Introuvables : ' + absents.join(', ') : ''));
 }
 
+// Les pions de terrain de la mission (saslMoteur.pionsTerrain) : décombres,
+// ponts de rivière sans overlay, One Lane, Current ; Wind Dir au-dessus du
+// coin haut gauche de la carte.
+function _saslDefTerrain(x){
+  const slot = slotPalette(x.gpid), def = slot && developperDefinition(slot.cmd);
+  if(!def) return null;
+  const S = def.S.slice();
+  for(const image of x.images || []){
+    let ok = false;
+    for(const l of _parseLayers({typ: def.T, eta: S})){
+      const k = l.images.findIndex(s => s.replace(/^.*\//, '').replace(/\.(svg|gif|png)$/i, '') === image);
+      if(k < 0) continue;
+      const v = String(S[l.i] || ''), avant = Math.abs(parseInt(v, 10)) || 1;
+      S[l.i] = /^-?\d+/.test(v) ? v.replace(/^-?\d+/, String(k + 1)) : String(k + 1);
+      alignerCouchesLiees(def.T, S, l.i, avant);
+      ok = true;
+      break;
+    }
+    if(!ok) return null;
+  }
+  if(x.sens){
+    const i = def.T.findIndex(s => /^rotate;6;/.test(s));
+    if(i < 0) return null;
+    S[i] = String(x.sens);
+  }
+  return {T: def.T, S};
+}
+async function _saslPoserTerrain(w){
+  const g = _sasl.derniere, pions = g ? saslMoteur.pionsTerrain(g.resume) : [];
+  if(!pions.length) return;
+  if(_net){ chatLog('⚠️ SASL : pas pendant une partie à distance.'); return; }
+  if(!_source || !_empriseBoards || !_losBoards || g.resume.boards.some(b => !_losBoards.some(x => x.name === b.nom))){
+    _saslEtat(w, 'Poser d\'abord les boards de la mission (« Poser les boards… », puis Ok).'); return;
+  }
+  try { await chargerBDD(); } catch(e){}
+  const {map: m} = await carteLOS();
+  if(!m){ _saslEtat(w, 'Carte LOS indisponible : les pions de terrain ne peuvent pas être posés.'); return; }
+  const manque = [], poses = [];
+  for(const x of pions){
+    const def = _saslDefTerrain(x), h = x.marge ? null : _hexParNomLOS(m, x.board + x.hex);
+    if(!def || (!x.marge && !h)){ manque.push(`${x.quoi} (${x.board}${x.hex})`); continue; }
+    let pos;
+    if(x.marge) pos = {x: Math.round(_empriseBoards.x / SC + 40), y: Math.round(_empriseBoards.y / SC - 90)};
+    else { const c = centreHexLOS(h); pos = positionDepot(c.x, c.y); }
+    executerTouche(poserTraits(def.T, def.S, pos.x, pos.y, null, 0), TOUCHE_MOUVEMENT);
+    poses.push(x.marge ? x.quoi : `${x.quoi} ${x.board}${x.hex}`);
+  }
+  rapport(`SASL — pions de terrain : ${poses.join(' ; ')}`);
+  if(manque.length) chatLog('⚠️ SASL : pions de terrain non posés : ' + manque.join(', '));
+  _saslEtat(w, `${poses.length} pions de terrain posés.` + (manque.length ? ' Non posés : ' + manque.join(', ') : ''));
+}
+
 // ── Réserve hors carte de S? (4.2, Missions 9 à 13) : au début de chaque
 // RPh ENEMY, « Entrée des S? » tire le nombre (DR + drm de la mission) et
 // l'hex de chaque S? (4.21 ou 4.22), écrit le tout au journal, puis pose
@@ -572,6 +657,7 @@ function _saslAfficher(w){
   w.querySelector('.saslBoards').disabled = !(g && g.resume.boards && g.resume.boards.length);
   w.querySelector('.saslOB').disabled = !(g && g.resume.ob);
   w.querySelector('.saslS').disabled = !(g && g.resume.S && g.resume.S.length);
+  w.querySelector('.saslTerrain').disabled = !(g && saslMoteur.pionsTerrain(g.resume).length);
   if(!g){
     res.innerHTML = '<p class="saslVide">Aucune mission générée.</p>'; jou.innerHTML = '';
     w.querySelector('.saslRoster').hidden = true;
@@ -587,7 +673,7 @@ function _saslAfficher(w){
   if(r.transcrite){
     lignes.push(
       ['Attitude (ENEMY)', v(r.attitude) + (r.attitudeNote ? ` <i>(${_esc(r.attitudeNote)})</i>` : '')
-        + (r.note ? `<br><b>${_esc(r.note)}</b>` : '')],
+        + (r.tableAction ? `<br>Action DR sur la table <b>${_esc(r.tableAction)}</b>` : '') + (r.note ? `<br><b>${_esc(r.note)}</b>` : '')],
       ['SAN', `ENEMY ${v(r.enemySAN)} · FRIENDLY ${v(r.friendlySAN)}`],
       ['ENEMY AC#', v(r.enemyAC)],
       ['RE Numbers', `ENEMY ${v(r.enemyRE)} · FRIENDLY ${v(r.friendlyRE)}`],
@@ -603,23 +689,29 @@ function _saslAfficher(w){
         + (r.boards || []).map(b => `<br><b>${_esc(b.nom)}</b> (${_esc(b.colonne)}, A9 ${_esc(b.numero)}) — ${_esc(b.alignementTexte)}`).join('')],
       ['Cours d\'eau et ponts', !r.eau ? v(undefined) : r.eau.map(E => {
         const t = [];
-        if(E.cours.length) t.push(`cours d'eau ${_esc(E.cours.join(' '))} <i>(profondeur et courant à saisir)</i>`);
-        for(const P of E.ponts) t.push(`pont ${_esc(P.hex)} : ${P.intact ? 'intact, ' + _esc(P.type) : 'détruit'}${P.reseau ? ' (Road Network, 13.2311)' : ''}`);
-        if(E.riviere) t.push(E.riviere.ponts.length
-          ? E.riviere.ponts.map(P => `rivière, pont ${_esc(P.vasl ? P.vasl.hexes : 'rangée ' + P.rangee)} : ${_esc(P.type)}`).join(' ; ')
-          : 'rivière, aucun pont');
+        if(E.cours.length) t.push(`cours d'eau ${_esc(E.cours.join(' '))} ${E.profondeur ? ' (' + _esc(E.profondeur) + ', 13.4)' : ''}`);
+        for(const P of E.ponts) t.push(`pont ${_esc(P.hex)} : ${P.intact ? 'intact, ' + _esc(P.type) : 'détruit' + (P.type ? ' (' + _esc(P.type) + ')' : '')}${P.reseau ? ' (Road Network, 13.2311)' : ''}`);
+        if(E.riviere){
+          const c = E.riviere.courant;
+          t.push('rivière' + (E.riviere.profondeur ? ' ' + _esc(E.riviere.profondeur) : '') + (c ? `, courant ${_esc(c.force)} vers ${_esc(c.vers)}` : '')
+            + (E.riviere.ponts.length ? '' : ', aucun pont'));
+          for(const P of E.riviere.ponts) t.push(`pont ${_esc(P.hexes)} : ${_esc(P.type)}` + (P.vasl ? ' <i>(dessiné par VASL)</i>' : ''));
+        }
         return `<b>${_esc(E.board)}</b> — ` + (t.length ? t.join(' ; ') : 'ni cours d\'eau ni pont');
-      }).join('<br>')],
+      }).join('<br>') + (r.bateaux ? `<br>Bateaux (13.61) : ${_esc(r.bateaux)}` : '')],
+      ...(r.factories && r.factories.length ? [['Factory (13.26)', r.factories.map(F => `<b>${_esc(F.board)}</b> ${_esc(F.hexes.join(' '))}`).join('<br>')]] : []),
       ['OB FRIENDLY', !r.ob ? v(undefined) : `${_esc(r.ob.nom)} <i>(${_esc(r.ob.source)}`
         + (r.ob.mode === 'achat' ? `) : ${r.ob.depense} BPV, ${r.ob.equivalent} Équivalent squads, US# ${r.ob.us === null || r.ob.us === undefined ? '?' : r.ob.us}</i><br>leaders `
               + (r.ob.leaders.length ? r.ob.leaders.map(_esc).join(', ') + ' <i>(H1.8-.82)</i>' : '<i>aucun (H1.8)</i>')
                                  : `, au lieu de l'achat S15.1)</i><br>leaders ${r.ob.leaders.map(_esc).join(', ')}`)
-        + '<br>' + r.ob.unites.map(u => `${u.n} × ${_esc(u.unite)}`).join(', ')],
+        + '<br>' + r.ob.unites.map(u => `${u.n} × ${_esc(u.unite)}` + (u.options ? ` (${_esc(u.options)})` : '')).join(', ') + (r.ob.mol ? '<br>MOL pour tous les MMC (H1.26)' : '')],
       ['Météo et EC', !r.meteo ? v(undefined) : _esc(r.meteo.meteo + (r.meteo.brume ? ` (${r.meteo.brume})` : ''))
         + ` ; EC ${_esc(r.meteo.ec)} (DRM ${r.meteo.ecDrm > 0 ? '+' : ''}${r.meteo.ecDrm})`
-        + (r.meteo.ecActif === false ? ' <i>— règles non actives, seul le DRM</i>' : '') + ' <i>(E3, B25.5 ; S12.3 à venir)</i>'],
+        + (r.meteo.ecActif === false ? ' <i>— règles non actives, seul le DRM</i>' : '')
+        + (r.meteo.neige ? `<br>Neige : ${_esc(r.meteo.neige)}` : '') + (r.meteo.extreme ? ' ; <b>Extreme Winter</b> (E3.74)' : '')
+        + (r.meteo.fogNiveau ? `<br>Fog : ${_esc(r.meteo.fogNiveau)}, densité ${_esc(r.meteo.fogDensite)}` : '')],
       ['Vent', !r.vent ? v(undefined) : _esc(r.vent.force) + (r.vent.direction ? `, vers la direction ${r.vent.direction} (B.8)` : '')],
-      ...(r.reseau ? [['Road Network', `<b>${r.reseau.longueur} hexes</b> (13.231) → au moins <b>${r.reseau.tours} tours</b> (÷ 5, FRU)<br>`
+      ...(r.reseau ? [['Road Network', `<b>${r.reseau.longueur} hexes</b> (13.231) ${r.reseau.tours ? ` → au moins <b>${r.reseau.tours} tours</b> (÷ 5, FRU)` : ''}<br>`
         + _esc(r.reseau.hexes.join(' '))
         + (r.reseau.carrefours.length ? `<br>Intersections : ${_esc(r.reseau.carrefours.join(' '))}` : '')
         + (r.reseau.ponts.length ? `<br>Ponts : ${_esc(r.reseau.ponts.map(p => p.board + (p.riviere ? `${p.hexes[0]}-${p.hexes[p.hexes.length - 1]} (rivière)` : p.hexes[0])).join(', '))}` : '')]] : []),

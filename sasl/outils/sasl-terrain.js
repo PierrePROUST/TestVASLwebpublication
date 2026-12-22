@@ -38,10 +38,44 @@ for(const b of T.A9a.boards) noms.add(S.nomBoardVASL(b));
       const grille = {config: m.getMapConfiguration(), largeur: H.length, hauteurs: [H[0], H[1]]};
       if(H.some((h, i) => h !== H[i % 2])) throw new Error(`board ${nom} : colonnes irrégulières ${H}`);
       const C = SASL_CONCEALMENT;
+      // Ligne de Concealment Terrain d'un terrain VASL ; Lumberyard (B23.211)
+      // n'est pas dans la table de mouvement : C.vasl le donne par son nom.
+      const ligneCT = t => !t || C.exclusVASL.includes(t.getName()) ? null : C.vasl[t.getName()] || C.lignes[_ligneTerrain(t)] || null;
+      const og = [], cotesMur = [], eaux = [];
       for(const col of m.getHexGrid()) for(const h of col){
         if(!h) continue;
         const t = h.centerLocation.getTerrain();
-        const ligne = t && !C.exclusVASL.includes(t.getName()) ? C.lignes[_ligneTerrain(t)] : null;
+        // Le champ (Grain) est tramé dans les données LOS : un pixel sur trois
+        // environ y est « Open Ground ». Un pixel OG dont au moins 4 des 9
+        // pixels du carré 3 × 3 sont du Grain est du Grain (centre compris).
+        const trame = (x, y) => {
+          let k = 0;
+          for(let i = -1; i < 2; i++) for(let j = -1; j < 2; j++)
+            if(m.onMap(x + i, y + j) && /Grain$/.test(m.getGridTerrain(x + i, y + j).getName())) k++;
+          return k >= 4;
+        };
+        const c0 = h.getHexCenter();
+        let ligne = ligneCT(t) || (t && t.isOpen() && trame(c0.x, c0.y) ? 'Grain' : null);
+        // Hors du centre : un terrain qui couvre au moins la moitié de l'hex
+        // (la partie sur le board, pour un demi-hex) compte aussi.
+        if(!ligne){
+          const compte = {};
+          let total = 0;
+          const bord = h.getHexBorder(), B = bord.getBounds();
+          for(let x = B.x; x < B.x + B.width; x++) for(let y = B.y; y < B.y + B.height; y++){
+            if(!bord.contains(x, y) || !m.onMap(x, y)) continue;
+            total++;
+            const q = m.getGridTerrain(x, y), k = ligneCT(q) || (q && q.isOpen() && trame(x, y) ? 'Grain' : null);
+            if(k) compte[k] = (compte[k] || 0) + 1;
+          }
+          for(const [k, n] of Object.entries(compte)) if(n * 2 >= total) ligne = k;
+        }
+        // Location OG derrière un mur, une haie ou un bocage (S4.1e).
+        const lt = _ligneTerrain(t);
+        if((lt === 'ETO:Open Ground' || lt === 'ETO:Road') && !h.centerLocation.getDepressionTerrain()) og.push(h.getName());
+        const murs6 = [0, 1, 2, 3, 4, 5].filter(x => { const y = h.getHexsideTerrain(x); return y && /^(Wall|Hedge|Bocage)/.test(y.getName()); });
+        if(murs6.length) cotesMur.push(`${h.getName()}:${murs6.join('')}`);
+        if(lt === 'ETO:Water Obstacle') eaux.push(h.getName());
         if(ligne) (cachettes[ligne] = cachettes[ligne] || []).push(h.getName());
         const dep = h.centerLocation.getDepressionTerrain();
         if(dep && /Stream/.test(dep.getName())) cours.push(h.getName());
@@ -55,7 +89,7 @@ for(const b of T.A9a.boards) noms.add(S.nomBoardVASL(b));
       // cave), décombres, lumberyards, bois/broussailles et leurs liens.
       const BOIS = ['Woods', 'Forest', 'Pine Woods', 'Light Woods', 'Brush'];
       const estBois = t => !!t && BOIS.includes(t.getName());
-      const batiments = [], decombres = [], lumberyards = [], bois = [], depressions = [], niveaux = [];
+      const batiments = [], fantomes = [], decombres = [], lumberyards = [], bois = [], depressions = [], niveaux = [];
       const liensBat = [], murs = [], liensBois = [], boisBord = {haut: [], bas: [], gauche: [], droite: []};
       // Routes (13.231, Missions 5 et 15) : côté d'hex traversé par le
       // dessin d'une route (route, route surélevée ou encaissée, pont).
@@ -107,6 +141,11 @@ for(const b of T.A9a.boards) noms.add(S.nomBoardVASL(b));
         if(t.isBuilding()){
           let k = 1;
           for(let l = c.getUpLocation(); l; l = l.getUpLocation()) if(!l.getTerrain().isRooftop()) k++;
+          // Étage fantôme : VASL donne deux niveaux à une maison d'un seul hex
+          // sans type propre (« MultipleStone ») ni escalier dessiné ; B23.21 :
+          // le sol seulement.
+          const relie = [0, 1, 2, 3, 4, 5].some(x => { const y = h.getHexsideLocation(x).getTerrain(); return y && (y.isBuilding() || y.isRowhouseFactoryWallOrBreach()); });
+          if(k > 1 && /^Multiple/.test(n) && !h.hasStairway() && !relie){ k = 1; fantomes.push(nom); }
           batiments.push(k > 1 ? `${nom}:${k}` : nom);
         }
         if(/Rubble/.test(n)) decombres.push(nom);
@@ -199,7 +238,8 @@ for(const b of T.A9a.boards) noms.add(S.nomBoardVASL(b));
         riviere = eau.map(h => h.getName()).join(' ');
         vueRiviere = vue.join(' ');
       }
-      out[nom] = {cours, ponts, grille, cachettes, batiments: batiments.join(' '), decombres: decombres.join(' '),
+      out[nom] = {cours, ponts, grille, cachettes, og: og.join(' '), cotesMur: cotesMur.join(' '), eaux: eaux.join(' '),
+        batiments: batiments.join(' '), fantomes: fantomes.join(' '), decombres: decombres.join(' '),
         lumberyards: lumberyards.join(' '), bois: bois.join(' '), liensBois: liensBois.join(' '), boisBord,
         liensBat: liensBat.join(' '), murs: murs.join(' '), depressions: depressions.join(' '), niveaux: niveaux.join(' '),
         routes: routes.join(' '), routeBord, carrefours};
@@ -216,10 +256,17 @@ for(const b of T.A9a.boards) noms.add(S.nomBoardVASL(b));
 // SharedBoardMetadata.xml).
 // grille : configuration de la grille de VASL, nombre de colonnes, nombre
 // d'hexes des colonnes paires (A, C…) et impaires (B, D…).
-// cachettes : hexes dont le terrain du centre est du Concealment Terrain
-// (SASL_CONCEALMENT, sasl/donnees/sasl-tables.js), par ligne du chart B.
+// cachettes : hexes dont le centre, ou au moins la moitié de la surface,
+// est du Concealment Terrain (SASL_CONCEALMENT, sasl/donnees/sasl-tables.js),
+// par ligne du chart B ; le Grain est tramé dans les données de VASL : un
+// pixel Open Ground entouré de Grain (4 pixels sur 9 au moins) est compté
+// comme Grain. og : hexes Open Ground (route comprise) ; cotesMur
+// (hex:côtés) : côtés d'hex à mur, haie ou bocage (0 haut, 1 haut droite,
+// 2 bas droite, 3 bas, 4 bas gauche, 5 haut gauche) ; eaux : hexes Water
+// Obstacle (3.323).
 // S4.1a-d : batiments (hex, ou hex:n s'il a n Locations, étages compris,
-// sans toit ni cave), decombres, lumberyards ; bois (bois et broussailles
+// sans toit ni cave), fantomes (maisons d'un hex sans escalier, ramenées au
+// sol, B23.21), decombres, lumberyards ; bois (bois et broussailles
 // au centre), liensBois (hexes voisins dont le dessin du bois passe le
 // côté), boisBord (hexes de bois dont le dessin passe le bord du board :
 // haut = rangée 0, gauche = colonne A) ; liensBat (deux hexes du même

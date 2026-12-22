@@ -3,6 +3,52 @@
 Ces points viennent de l'étape de livraison 1 (bouton, panneau, journal, A7, Mission 2).
 Règle suivie : ne rien inventer. Chaque point ci-dessous a reçu une solution provisoire, qui est dite.
 
+## Réponses de Pierre du 21/12/2026 — appliquées (générateur 14)
+
+**Cette section l'emporte sur tout ce qui suit.** Les sections plus bas sont gardées comme historique : une question « à trancher » qui a sa réponse ici est réglée.
+
+### Ce qui a changé
+1. **Ordre de la génération** : météo → EC → boards → Factory → cours d'eau et ponts → VPO → OB → bateaux → S? → vent → Fog.
+2. **Météo et EC** : Mud donne EC Mud sans jet ; Snow Chart (E3.7) et Extreme Winter ; niveau et densité du Fog tirés avec le vent. E3.311 : le dr 1 donne +1 (relu dans le texte de E3.311).
+3. **S? 4.1e** : un S? à chaque niveau (sans toit ni égout), au plus un par Location ; Location OG derrière un mur ou une haie vue du FBE ; 4.12, 4.13 et 4.14 appliqués ; NOTE 4.1e (un chit de 2 S? ou moins est retiré, avec un autre chit et un autre dr, avant le test des 15).
+4. **Boards bâtis (4.12)** : les boards « c » et « v » de A9 seulement.
+5. **4.1c** : au sol seulement pour un autre bâtiment ; 4.1d garde les étages. Un Lumberyard compte.
+6. **Eau (13.4)** : profondeur, force et sens du courant tirés.
+7. **Ponts** : A9d toujours lancé, même pour un pont détruit ; longueur en hexes d'eau (`SASL_PONTS_RIVIERE`), pont du board 40 = 2 hexes, drm 0 ; 14.12 donne le pont comme premier VPO, avec ses Locations et ses S?.
+8. **Factory (13.26)** : listée au résumé et au journal.
+9. **Road Network** aussi pour les Missions 8 et 13 ; le nombre de tours n'est donné que pour les Missions 5 et 15.
+10. **Bateaux (13.61)**.
+11. **Achat** : Assault Engineers (avec FT et DC), Sappers, Commandos, MOL ; 5-4-8 et 5-3-7 masqués, case « Tous les squads » ; Leader Exchange en case cochée d'avance.
+12. **Égalités** (Missions 17, 18) : Random dr. **4.21** : relance pour 3.11 et 3.323.
+13. **Mission 12** : Attitude Advance, Action DR sur A2b.
+14. **Pions de terrain** : bouton « Poser les pions de terrain » (voir plus bas).
+
+### Pions de terrain posés
+| Cas | Pion VASL |
+|---|---|
+| Pont d'un hex détruit, hors de l'eau | Rubble 202, pierre ou bois selon A9d |
+| Pont d'un hex détruit, dans l'eau | Dstr Bridge 158 |
+| Pont de rivière que VASL ne dessine pas | un par hex : 154 pierre, 156 bois, 157 Vehicular Pontoon, 155 Foot |
+| Pont One-lane | One Lane 103 |
+| Courant | Current 292, un par board de rivière |
+| Vent | Wind Dir 285, au-dessus du coin haut gauche de la carte |
+
+### À confirmer
+1. **Board 33, exemple imprimé** : le programme donne 12 S?, et la réponse en attendait 11 (14 au lieu de 13 en septembre). Le S? en plus est en **Q8** : un mur sépare Q7 et Q8, sur le dessin et dans les données de VASL, et Q8 est OG dans le rayon. La règle écrite est gardée. Faut-il exclure Q8, et par quel critère ? U9, aussi un hex de route, est dans la liste attendue.
+2. **Hex de route** : il compte comme OG pour la Location derrière un mur ou une haie.
+3. **Rayon** : quand la NOTE 4.1e fait changer de chit, le rayon A6f est gardé.
+4. **45C9** : au sol seulement (le dessin a un point entouré de noir, pas un carré blanc d'escalier).
+5. **« Au moins la moitié de la surface »** : mesuré sur les pixels de VASL ; le tramé du Grain est compté comme plein.
+6. **Current** : un seul pion par board, dans l'hex de rivière sans pont le plus près de la colonne Q ; il pointe à gauche ou à droite.
+7. **Options d'achat** : Assault Engineers et Commandos pour l'élite seulement ; pas d'option proposée pour un HS ; MOL pour tous les MMC ou aucun.
+8. **Rubble en Depression** : le pion de VASL n'a pas ce niveau. Il est posé au niveau Ground, et le journal dit « niveau Depression ».
+
+### Laissé tel quel
+- Mission 3 (page mal scannée, reportée) ; réserves des Missions 18, 19 et 21 ; Human Wave de la Mission 14.
+- 4.1b : le bois se lit au centre de l'hex. Mission 15, note 41 (route est-ouest, côté EBE de la partie hors Road Network) : à la main.
+- 3.323 : les interdictions que le programme ne sait pas vérifier restent un rappel.
+- **Roster dans le .vsav** : attend un essai dans VASL (S? 15580 en case Enemy, pion allemand dans FrNat, S? noirs 362 sur la carte, extension chargée, puis Ctrl+Alt+S avec une unité à portée).
+
 ## Vérifié dans VASL (dépôt vasl-developers/vasl, branche develop, 13/12/2026)
 - `Suspect`, gpid **362** : `MS/SuspB.svg` (couche Color : Black, Yellow, Grey, Blue, Green, Brown, Magenta, Red), prototype `SusMark`. Il sert d'icône au bouton SASL.
 - `Suspect`, gpid **15580** : `MS/SuspectAllied.svg`, `SuspectNationality` = « Allied Minors ». Gpid **15584** : `MS/SuspectGermany.svg`, « Germany ».
