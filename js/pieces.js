@@ -679,13 +679,23 @@ function _pieceVaslTools(ts){
     if(m) return {genre: m[1] === 'notePanel' ? 'notes' : 'carte', champs: _vtChamps(ts.eta[i])};
     if(VT_OUTILS.test(ts.typ[i])) return {genre: 'outil'};
   }
-  // « Scenario Info Card » des versions récentes : plus de trait propre,
-  // un Marker sans clé dont l'état porte « id;nom;date;lieu », et le
-  // gpid « VASLTablesPiece » dans l'état du BasicPiece.
+  // Partie réenregistrée par un VASSAL sans l'extension : ses traits y sont
+  // devenus des Marker sans clé (« mark; »), dont l'état garde le début des
+  // champs, jusqu'à la première virgule. Le rôle et le gpid
+  // « VASLTablesPiece » restent dans l'état du BasicPiece. Une pièce qui a
+  // une image (compteurs de la carte) se dessine comme un pion.
   const bp = ts.eta[ts.eta.length - 1] || '', nom = ts.typ[ts.typ.length - 1] || '';
-  if(/^[^;]*;-?\d+;-?\d+;VASLTablesPiece;/.test(bp) || /^piece;[^;]*;[^;]*;[^;]*;Scenario Info Card$/.test(nom)){
-    const i = ts.typ.findIndex(t => /^mark;\\*$/.test(t));
-    if(i >= 0) return {genre: 'bandeau', champs: _vtChamps(ts.eta[i]).map(_vtUtf8)};
+  const info = /^piece;[^;]*;[^;]*;[^;]*;Scenario Info Card$/.test(nom);
+  const i = ts.typ.findIndex(t => /^mark;\\*$/.test(t));
+  if(i >= 0 && (info || /^[^;]*;-?\d+;-?\d+;VASLTablesPiece;/.test(bp)) && /^piece;[^;]*;[^;]*;;/.test(nom)
+     && !ts.typ.some(t => /^(emb2?|label);/.test(t))){
+    const champs = _vtChamps(ts.eta[i]).map(_vtUtf8);
+    if(/VASLTablesRole;NotePanel/.test(bp)) return {genre: 'notes', champs};
+    // Les deux camps sont là : la carte entière se dessine.
+    if(champs.length >= 15) return {genre: 'carte', champs};
+    if(info || (champs[0] && champs[1])) return {genre: 'bandeau', champs};
+    // Reste d'un outil (« |0 ») : VASL ne montre rien.
+    return {genre: 'outil'};
   }
   // « Scenario Notes Store », « Dice Stats Store » : données de l'extension
   // rangées dans une pièce sans image, que VASL ne montre pas.
@@ -886,6 +896,49 @@ function _vtCorps(s, logos){
 const VT_ROLES = {'Compass': 'Compass', 'Wind Dir': 'WindDir', 'Wind': 'WindForce', 'Gusts': 'Gusts',
                   'ECs': 'EC', 'Weather': 'Weather', 'LV': 'LV', 'NQ': 'NoQuarter'};
 
+// Compteurs de la carte p, par rôle : le plus proche de chaque rôle.
+function _vtCompteurs(p){
+  const out = new Map(), loin = q => Math.hypot(q.x - p.x, q.y - p.y);
+  for(const q of vivants()){
+    if(q === p || q.cache) continue;
+    const r = ((q.seg || '').match(/VASLTablesRole;([^;\\]+)/) || [])[1];
+    if(!r || loin(q) > 1200) continue;
+    if(!out.has(r) || loin(q) < loin(out.get(r))) out.set(r, q);
+  }
+  return out;
+}
+
+// Disposition de la carte, lue sur la place de ses compteurs : 'vertical'
+// (trois colonnes), 'horizontal' (une rangée) ou null. On compte les
+// paires de compteurs dont l'écart est celui de chaque grille.
+const VT_GRILLES = {
+  vertical: {Compass: [2, 0], LV: [2, 1], NoQuarter: [0, 2], Weather: [1, 2], Gusts: [2, 2],
+             EC: [0, 3], WindDir: [1, 3], WindForce: [2, 3]},
+  horizontal: {Compass: [0, 0], WindDir: [1, 0], WindForce: [2, 0], Gusts: [3, 0], EC: [4, 0],
+               Weather: [5, 0], LV: [6, 0], NoQuarter: [7, 0]}
+};
+function _vtDispositionLue(places){
+  const PAS = 72, TOL = 20;     // pixels natifs : case de 60 px CSS et son espacement
+  const l = [...places].filter(([r]) => VT_GRILLES.vertical[r]);
+  let mieux = null, max = 0;
+  for(const [nom, g] of Object.entries(VT_GRILLES)){
+    let n = 0;
+    for(let i = 0; i < l.length; i++) for(let j = 0; j < i; j++){
+      const [a, p] = l[i], [b, q] = l[j], [ax, ay] = g[a], [bx, by] = g[b];
+      if(Math.abs(p.x - q.x - (ax - bx) * PAS) <= TOL && Math.abs(p.y - q.y - (ay - by) * PAS) <= TOL) n++;
+    }
+    if(n > max){ max = n; mieux = nom; }
+  }
+  return mieux;
+}
+
+// Place d'une case dans la carte, sans le zoom ni la rotation de la vue.
+function _vtPlace(td, e){
+  let x = 0, y = 0, n = td;
+  while(n && n !== e){ x += n.offsetLeft; y += n.offsetTop; n = n.offsetParent; }
+  return n === e ? {x: x - e.offsetWidth / 2, y: y - e.offsetHeight / 2, w: td.offsetWidth, h: td.offsetHeight} : null;
+}
+
 // Calage de la carte sur ses compteurs. L'extension dessine sa carte par
 // le moteur HTML de Swing, dont les marges et arrondis ne se reproduisent
 // pas au pixel près ; elle y a posé les compteurs au centre des cases.
@@ -893,25 +946,23 @@ const VT_ROLES = {'Compass': 'Compass', 'Wind Dir': 'WindDir', 'Wind': 'WindForc
 // compteur de même rôle — ce qui la recale aussi pour d'autres versions.
 function _vtCaler(p, e){
   p.decX = p.decY = 0;
-  const er = e.getBoundingClientRect();
-  if(!er.width) return;
-  const k = e.offsetWidth / er.width;
-  const role = q => ((q.seg || '').match(/VASLTablesRole;([^;\\]+)/) || [])[1];
-  const dx = [], dy = [];
+  if(!e.offsetWidth) return;
+  const places = _vtCompteurs(p), ecarts = [];
   for(const td of e.querySelectorAll('[data-case]')){
-    const q = vivants().find(x => x !== p && role(x) === td.dataset.case);
-    if(!q) continue;
-    const r = td.getBoundingClientRect();
-    const cx = p.x - e.offsetWidth / 2 + (r.x + r.width / 2 - er.x) * k;
-    const cy = p.y - e.offsetHeight / 2 + (r.y + r.height / 2 - er.y) * k;
-    dx.push(q.x - cx); dy.push(q.y - cy);
+    const q = places.get(td.dataset.case), r = q && _vtPlace(td, e);
+    if(r) ecarts.push({x: q.x - p.x - r.x - r.w / 2, y: q.y - p.y - r.y - r.h / 2});
   }
-  if(dx.length < 2) return;
+  if(ecarts.length < 2) return;
   const med = a => a.sort((u, v) => u - v)[a.length >> 1];
-  const mx = med(dx), my = med(dy);
+  const mx = med(ecarts.map(d => d.x)), my = med(ecarts.map(d => d.y));
+  // Compteurs qui ne s'accordent pas entre eux (déplacés à la main, ou
+  // posés pour une autre disposition) : ils ne disent rien de la carte.
+  const accord = ecarts.filter(d => Math.abs(d.x - mx) <= 30 && Math.abs(d.y - my) <= 30).length;
+  if(accord < 2 || accord * 2 <= ecarts.length) return;
   // Au-delà d'une case d'écart, les compteurs ont été déplacés à la main :
-  // on garde la carte centrée sur sa position, comme VASSAL.
-  if(Math.abs(mx) > 150 || Math.abs(my) > 150) return;
+  // on garde la carte centrée sur sa position, comme VASSAL. La carte
+  // partielle n'a pas le centre de la carte entière : elle suit toujours.
+  if(!e._vtPartielle && (Math.abs(mx) > 150 || Math.abs(my) > 150)) return;
   p.decX = mx; p.decY = my;
 }
 
@@ -923,10 +974,8 @@ function _vtCaler(p, e){
 function _vtCases(p, e){
   p.cases = [];
   for(const td of e.querySelectorAll('td[data-pt]')){
-    let x = 0, y = 0, n = td;
-    while(n && n !== e){ x += n.offsetLeft; y += n.offsetTop; n = n.offsetParent; }
-    if(n !== e) continue;
-    p.cases.push({x: x - e.offsetWidth / 2, y: y - e.offsetHeight / 2, w: td.offsetWidth, h: td.offsetHeight});
+    const r = _vtPlace(td, e);
+    if(r) p.cases.push(r);
   }
 }
 
@@ -948,8 +997,10 @@ function caseDePanneau(x, y){
 }
 
 // Élément de la carte de scénario, prêt à poser sur le pion.
-async function _vtElementCarte(champs){
+async function _vtElementCarte(champs, lue){
   const s = _vtCarte(champs);
+  // État coupé avant la disposition : celle que montrent les compteurs.
+  if(!champs[20] && lue) s.disposition = lue;
   const logos = new Map();
   for(const x of s.j.slice(0, s.joueurs)){
     const im = _vtLogo(x.code);
@@ -963,8 +1014,6 @@ async function _vtElementCarte(champs){
   return e;
 }
 
-// Panneau de notes (NotePanel.draw) : bandeau de la couleur du camp,
-// corps teinté à mi-chemin du blanc, texte enroulé au fil de la largeur.
 // Barre de la « Scenario Info Card » : une rangée de cases comme celles
 // de la carte de scénario (60 px CSS, 1,3 px à l'écran sous Swing) — la
 // boussole, la direction du vent, puis l'identifiant et le nom du
@@ -974,6 +1023,7 @@ function _vtElementBandeau(c){
   const k = 1.3, px = n => Math.round(n * k) + 'px';
   const e = document.createElement('div');
   e.className = 'vtc';
+  e._vtPartielle = true;
   e.title = [id, nom, date, lieu].filter(Boolean).join(' \u2014 ');
   const td = `height:${px(60)};width:${px(60)};min-width:${px(60)};border:2px solid #666;border-radius:${px(5)};`
     + `box-sizing:border-box;text-align:center;vertical-align:middle;padding:0;`;
@@ -988,6 +1038,37 @@ function _vtElementBandeau(c){
   return e;
 }
 
+// Carte dont il ne reste que l'identité du scénario : le titre et les cases
+// des compteurs, à la place qu'elles ont dans _vtCorps (verticale : sous le
+// titre ; horizontale : en rangée à sa droite). Les
+// camps, les conditions de victoire et les tours ne sont plus dans le
+// fichier.
+function _vtElementCartePartielle(c, disposition){
+  const [id, nom, date, lieu] = c;
+  const k = 0.8833333333333333 * 1.3, px = n => Math.max(1, Math.round(n * k)) + 'px';
+  const jeton = n => `<td data-pt class="token" data-case="${VT_ROLES[n]}">${n}</td>`;
+  const e = document.createElement('div');
+  e.className = 'vtc';
+  e._vtPartielle = true;
+  e.title = [id, nom, date, lieu].filter(Boolean).join(' \u2014 ');
+  e.style.fontFamily = 'Verdana, sans-serif';
+  const titre = haut => `<td class="scenario" colspan="3" style="height:${px(haut)}">`
+    + `<span style="color:#ffad2d">${_vtEsc(id)}</span><br><span style="font-size:${px(18)}">${_vtEsc(nom)}</span><br>`
+    + `<span style="font-size:${px(11)}">${_vtEsc(date)}<br>${_vtEsc(lieu)}</span></td>`;
+  const jetons = l => l.map(jeton).join('');
+  e.innerHTML = `<style>${_vtCss(k, [])}</style><table class="main">` + (disposition === 'horizontal'
+    ? '<tr>' + titre(60) + jetons(['Compass', 'Wind Dir', 'Wind', 'Gusts', 'ECs', 'Weather', 'LV', 'NQ']) + '</tr>'
+    : '<tr>' + titre(110) + '</tr>'
+      + '<tr><td class="vtrack" colspan="3">STATUS</td></tr>'
+      + '<tr><td data-pt class="phasewheel" data-case="PhaseWheel" colspan="2" rowspan="2">Phase<br>Wheel</td>' + jeton('Compass') + '</tr>'
+      + '<tr>' + jeton('LV') + '</tr>'
+      + '<tr>' + jetons(['NQ', 'Weather', 'Gusts']) + '</tr>'
+      + '<tr>' + jetons(['ECs', 'Wind Dir', 'Wind']) + '</tr>') + '</table>';
+  return e;
+}
+
+// Panneau de notes (NotePanel.draw) : bandeau de la couleur du camp,
+// corps teinté à mi-chemin du blanc, texte enroulé au fil de la largeur.
 function _vtElementNotes(c){
   const titre = c[0] || '', corps = c[1] || '';
   const coul = /^#[0-9a-f]{6}$/i.test(c[2] || '') ? c[2] : '#333333';
