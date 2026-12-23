@@ -41,6 +41,7 @@ const APP = [
   './js/donnees/overlays-ext.js?v=ajouts-7',
   './js/donnees/mouvement.js?v=ajouts-7',
   './js/donnees/boards-vasl.js?v=ajouts-7',
+  './js/donnees/images-anciennes.js?v=ajouts-7',
   './js/donnees/dyo-infanterie.js?v=ajouts-7',
   './js/donnees/asl-tables.js?v=ajouts-7',
   './js/langue.js?v=ajouts-7',

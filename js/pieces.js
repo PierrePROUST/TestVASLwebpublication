@@ -1142,6 +1142,50 @@ const _imgCache = new Map();      // chemin → Promise<URL de Blob | null>
 // chemin → exposant (« 2 », « 3 »), '' si l'image n'en a pas.
 const _exposantsSmoke = new Map();
 
+// Images retirées ou renommées par VASL : chemin sans extension → tag de la
+// dernière version qui les a (js/donnees/images-anciennes.js).
+const _tagImageAncienne = new Map();
+for(const [tag, l] of Object.entries(IMAGES_ANCIENNES))
+  for(const x of l) _tagImageAncienne.set(x.replace(/\.(svg|gif|png)$/i, ''), tag);
+
+// ── Panne passagère (réseau coupé, GitHub qui limite les demandes : 429,
+// 403, 5xx) : ce n'est pas une image absente (404). Deux nouveaux essais
+// tout de suite ; puis l'image n'est pas retenue comme manquante, et elle est
+// redemandée plus tard, ou dès le retour du réseau.
+const REPRISES_IMAGES = [15, 30, 60, 120, 300];   // secondes
+const _imgEnPanne = new Set();
+let _repriseImages = 0, _nReprises = 0, _repriseEnCours = false;
+async function _fetchImage(url){
+  for(let n = 0; ; n++){
+    let r = null;
+    try { r = await fetch(url); } catch(e){}
+    if(r && (r.ok || !([403, 408, 429].includes(r.status) || r.status >= 500))) return r;
+    if(n === 2 || navigator.onLine === false)
+      throw Object.assign(new Error(r ? 'HTTP ' + r.status : 'réseau'), {passager: true});
+    await new Promise(f => setTimeout(f, (n ? 3000 : 800) * (1 + Math.random() / 2)));
+  }
+}
+function _planifierRepriseImages(){
+  if(_repriseImages || _repriseEnCours || !_imgEnPanne.size || _nReprises >= REPRISES_IMAGES.length) return;
+  _repriseImages = setTimeout(_reprendreImages, REPRISES_IMAGES[_nReprises++] * 1000);
+}
+async function _reprendreImages(){
+  clearTimeout(_repriseImages); _repriseImages = 0;
+  if(_repriseEnCours || !_imgEnPanne.size) return;
+  _repriseEnCours = true;
+  const chemins = [..._imgEnPanne];
+  _imgEnPanne.clear();
+  let n = 0;
+  await _runLimited(chemins, async c => { if(await chargerImage(c)) n++; }, 4);
+  _repriseEnCours = false;
+  if(n){
+    _nReprises = 0;
+    for(const p of vivants()) majApparence(p);
+  }
+  _planifierRepriseImages();
+}
+window.addEventListener('online', () => { _nReprises = 0; _reprendreImages(); });
+
 function _ensureViewBox(svg){
   const m = svg.match(/<svg\b[^>]*>/i);
   if(!m || /\bviewBox\s*=/i.test(m[0])) return svg;
@@ -1170,7 +1214,7 @@ async function _chargerImage(path){
     let r = null, racine = VASL_IMAGES_URL;
     const essayer = async () => {
       for(const e of essais){
-        r = await fetch(url ? e : racine + e);
+        r = await _fetchImage(url ? e : racine + e);
         if(r.ok){ path = e; break; }
       }
     };
@@ -1182,7 +1226,14 @@ async function _chargerImage(path){
       if(ovr) return ovr;
       // Partie jouée avec l'autre base (stable ou bêta) : une image ajoutée
       // ou renommée entre les deux n'est que là-bas.
-      if(!url){ racine = VASL_IMAGES_SECOURS_URL; await essayer(); }
+      // Log d'un VASL plus ancien : l'image est prise à la dernière version
+      // qui l'avait.
+      const ancien = _tagImageAncienne.get(base);
+      if(!url) for(const u of [ancien && VASL_DEPOT + ancien + '/dist/images/', VASL_IMAGES_SECOURS_URL]){
+        if(!u || r.ok) continue;
+        racine = u;
+        await essayer();
+      }
       if(!r.ok) throw new Error('HTTP ' + r.status);
     }
     if(!/\.svg$/i.test(path)){
@@ -1206,18 +1257,24 @@ async function _chargerImage(path){
       const ext = rel.split('.').pop().toLowerCase();
       const mime = ext === 'svg' ? 'image/svg+xml' : ext === 'gif' ? 'image/gif' : 'image/png';
       try {
-        const pr = await fetch(racine + dir + rel);
+        const pr = await _fetchImage(racine + dir + rel);
         if(!pr.ok) throw 0;
         const buf = new Uint8Array(await pr.arrayBuffer());
         let bin = '';
         for(let i = 0; i < buf.length; i++) bin += String.fromCharCode(buf[i]);
         svg = svg.split('"' + ref + '"').join('"data:' + mime + ';base64,' + btoa(bin) + '"');
       } catch(e){
+        if(e && e.passager) throw e;     // ne pas garder un pion sans sa silhouette
         svg = svg.replace(new RegExp('<image[^>]*href="' + ref.replace(/[.*+?^${}()|[\]\\\/]/g, '\\$&') + '"[^>]*\\/?>', 'g'), '');
       }
     }
     return URL.createObjectURL(new Blob([_ensureViewBox(svg)], {type: 'image/svg+xml'}));
   } catch(e){
+    if(e && e.passager){
+      _imgCache.delete(demande);
+      _imgEnPanne.add(demande);
+      _planifierRepriseImages();
+    }
     return null;
   }
 }

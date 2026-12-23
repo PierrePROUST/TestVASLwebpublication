@@ -25,6 +25,13 @@ lue (« 📚 Base VASL 6.7.4 »), et les `.vsav` / `.vlog` exportés la portent.
 Une image absente de la base choisie est cherchée dans l'autre. Les boards
 et overlays viennent toujours de `develop`, comme dans VASL stable.
 
+**Logs d'un VASL plus ancien.** Un pion dont l'image manque est rouge. Les
+images que VASL a retirées ou renommées depuis la 6.0.1 sont prises à la
+dernière version qui les avait (`js/donnees/images-anciennes.js`, produit par
+`outils/images-anciennes.py`, à relancer après une version de VASL). Un
+téléchargement refusé ou coupé (GitHub limite les demandes) est retenté, puis
+le pion se redessine seul.
+
 ## Préparer une partie depuis le PDF d'un scénario
 
 Dans le dialogue des boards (« Pick new boards… », ou « Nouvelle partie… »),

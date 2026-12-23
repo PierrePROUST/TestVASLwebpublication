@@ -344,6 +344,7 @@ async function majApparence(p, d){
   const url = voile === '?' ? _pionInconnu() : await chargerImage(imgFace);
   if(gen !== p.gen) return;
   if(url){
+    p.el.style.background = '';          // plus rouge : l'image est arrivée
     p.face.src = url;
     await p.face.decode().catch(() => {});
     // Taille propre au pion : 48 px pour un 1/2", 60 px pour un 5/8".
