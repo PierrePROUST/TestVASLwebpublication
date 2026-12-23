@@ -321,11 +321,24 @@ extension `.vmdx` (`extension-vasl/`, voir son README) ajoute le même
 contrôle à la barre d'outils de la carte de VASL. On y trouve aussi les
 pistes pour faire de même avec « Depuis un PDF ».
 
-## Extension VASL « VASL Tools compatibility »
+## VASL Tools : carte de scénario chez un adversaire sans l'extension
 
-Une partie faite avec VASL Tools perd sa carte de scénario dès qu'un VASL
-sans cette extension la réenregistre. VASLweb remet la carte en état à
-l'ouverture (`js/vt-reparation.js`, essais : `outils/test-vt-reparation.js`)
-et l'exporte réparée. L'extension `extension-vasltools/dist/VASLweb-VASLTools.vmdx`
-fait de même dans VASL, et empêche la perte chez qui n'a pas VASL Tools : voir
-`extension-vasltools/README.md`.
+Un `.vsav` ou `.vlog` contient la liste des extensions de celui qui l'a
+enregistré dans VASL (une ligne `EXT <nom> <version>` par extension).
+VASLweb la lit à l'ouverture, la donne au journal et en déduit si
+l'adversaire a VASL Tools. La fenêtre d'export permet de corriger (« L'adversaire
+a l'extension VASL Tools »).
+
+- **Il l'a** : la carte de scénario et les notes partent telles quelles.
+- **Il ne l'a pas** : elles partent en pions à label HTML, que VASL dessine
+  sans extension, les compteurs dans leurs cases. Les données d'origine
+  voyagent dans le pion : rouvert dans VASLweb, il redevient la carte de
+  VASL Tools. Dans VASL, ce label ne se modifie pas.
+
+Une partie neuve n'a pas de liste : la case est décochée.
+
+| Fichier | Rôle |
+|---|---|
+| `js/vt-label.js` | Liste des extensions, passage carte ↔ label, dessin HTML, champ d'export |
+| `js/vt-reparation.js` | Remise en état d'une partie déjà abîmée par un VASL sans VASL Tools |
+| `outils/test-vt-label.js`, `outils/test-vt-reparation.js` | Essais sous Node |

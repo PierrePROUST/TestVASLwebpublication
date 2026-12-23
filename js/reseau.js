@@ -778,7 +778,7 @@ function netPartieChargee(){
 // fichier (VASLweb seul s'en sert), pour que chacun ait la même palette et
 // enregistre à la même version.
 const NET_VERSION = '\x1bVASLWEB_VERSION\t';
-const _netPartie = () => etatPartie().join('\x1b') + NET_VERSION + (versionDuFichier(_annexes) || vaslStable().slice(1));
+const _netPartie = () => vtLabel.ecrire(etatPartie()).join('\x1b') + NET_VERSION + (versionDuFichier(_annexes) || vaslStable().slice(1));
 
 async function _netRestaurer(n, texte){
   const k = texte.lastIndexOf(NET_VERSION);
@@ -822,7 +822,7 @@ function _netCoup(c){
       if(_net === n && l.length) _netAuxAutres(n, l.length > 1 ? l.map(x => '\x1b' + x).join('') : l[0]);
     }, 0);
   }
-  n.tampon.push(c);
+  n.tampon.push(...vtLabel.ecrire([c]));
 }
 
 function majNet(){

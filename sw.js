@@ -54,6 +54,7 @@ const APP = [
   './js/los-fil.js?v=ajouts-10',
   './js/pieces.js?v=ajouts-10',
   './js/vt-reparation.js?v=ajouts-10',
+  './js/vt-label.js?v=ajouts-10',
   './js/pions.js?v=ajouts-10',
   './js/boards.js?v=ajouts-10',
   './js/vlog.js?v=ajouts-10',

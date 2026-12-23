@@ -5,8 +5,6 @@
 // dans un VASL qui a l'extension. À l'ouverture, on remet les traits d'après
 // le rôle (VASLTablesRole) et le nom de la pièce : VASLweb redessine la carte,
 // et le fichier exporté la rend à VASL.
-// Même règle que extension-vasltools/…/Reparation.java, son pendant pour VASL :
-// un changement ici se fait aussi là-bas.
 const vtReparation = (() => {
 
 // Pièces dessinées par l'extension : nom du BasicPiece → trait.
@@ -56,8 +54,11 @@ function types(typ, role){
   const nom = (typ[typ.length - 1].match(/^piece;;;;([^;]*)/) || [])[1] || '';
   const propre = cherche(PAR_NOM, nom), lien = cherche(PAR_ROLE, role);
   if(!propre && !lien) return null;
+  // Trait propre déjà là (rendu par js/vt-label.js) : seul le lien manque.
+  const perdu = propre && !typ.some(t => t.startsWith(propre));
+  if(!perdu && !lien) return null;
   const out = typ.slice(), mettre = (i, t) => { out[i] = t + typ[i].substring(5); };
-  if(propre) mettre(perdus.pop(), propre);
+  if(perdu) mettre(perdus.pop(), propre);
   if(lien && perdus[0] === 0) mettre(0, lien);
   return out;
 }
