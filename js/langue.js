@@ -228,13 +228,6 @@ const EN = {
     'The name and password are kept on this device (Preferences ▸ User, ⚙ wheel): the next map opened will not ask for them again.',
   'Saisir le nom d\'utilisateur.': 'Enter the user name.', 'Identifiants mémorisés refusés :': 'Saved credentials rejected:',
   'Général': 'General',
-  'Version de VASL': 'VASL version', 'Bêta (en développement)': 'Beta (in development)', 'Dernière version stable': 'Latest stable release',
-  'La base des pions : choisir la même que dans VASSAL. En changer recharge VASLweb. Les boards sont les mêmes dans les deux cas, comme dans VASL.':
-    'The counter database: pick the one you use in VASSAL. Changing it reloads VASLweb. Boards are the same either way, as in VASL.',
-  'Changer de version de VASL recharge VASLweb : la partie ouverte sera fermée. Continuer ?':
-    'Changing the VASL version reloads VASLweb: the open game will be closed. Continue?',
-  'Ce navigateur ne garde pas les réglages : la version de VASL ne peut pas être changée.':
-    'This browser does not keep settings: the VASL version cannot be changed.',
   'Vos adversaires pourront retirer le « ? » de vos unités dissimulées (commande Conceal), sans les voir avant. Les unités HIP restent cachées. Le choix part aussitôt aux joueurs de la salle et la partie le garde.':
     'Your opponents will be able to remove the "?" from your concealed units (Conceal command), without seeing them first. HIP units stay hidden. The choice is sent at once to the players in the room and kept in the game.',
   'Nom d\'utilisateur': 'User name', 'Afficher le mot de passe': 'Show password',
@@ -305,7 +298,6 @@ const EN = {
 
 // Libellés à trous : « {} » prend n'importe quel texte, lui-même traduit.
 const EN_MOTIFS = [
-  ['VASL {} est parue : elle servira au prochain lancement de VASLweb.', 'VASL {} has been released: it will be used the next time VASLweb starts.'],
   ['{} [{}]', '{} [{}]'],
   ['Terminer le log « {} » et l\'écrire', 'End Logfile “{}” and write it'],
   ['Partie à distance — {}', 'Server — {}'],

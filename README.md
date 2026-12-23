@@ -15,15 +15,17 @@ ouvrir `VASLweb.html` (ou la racine du site), puis « Installer » /
 | `index.html` | Renvoie vers `VASLweb.html` |
 | `pdftovasl.html`, `pdftovasl.webmanifest`, `js/pdftovasl.js` | **pdftovasl** : le PDF d'un scénario devient un `.vsav` (voir plus bas) |
 
-## Version de VASL : bêta ou stable
+## Version de VASL
 
-Préférences ⚙ ▸ Général ▸ **« Version de VASL »** choisit le module lu dans
-le dépôt de VASL : la **bêta** (branche `develop`, par défaut) ou la
-**dernière version stable** (tag `vX.Y.Z` le plus récent, trouvé tout seul).
-Le choix vaut pour le poste et recharge la page ; le journal dit la version
-lue (« 📚 Base VASL 6.7.4 »), et les `.vsav` / `.vlog` exportés la portent.
-Une image absente de la base choisie est cherchée dans l'autre. Les boards
-et overlays viennent toujours de `develop`, comme dans VASL stable.
+Un `.vsav` ou un `.vlog` dit avec quelle version de VASL il a été fait. À
+l'ouverture, VASLweb prend la palette et les options de terrain de cette
+version (tag `vX.Y.Z` ou `vX.Y.Z-betaN` du dépôt de VASL ; journal :
+« 📚 Base VASL 6.7.3 »), et à l'enregistrement le fichier **garde sa
+version** : l'adversaire le rouvre avec le même VASL. Une nouvelle partie est
+faite à la dernière version stable ; dans une salle, tous suivent la version
+de la partie du propriétaire. Une version sans tag est signalée au journal
+et servie par une voisine. Les boards viennent toujours de `develop`, comme
+dans VASL.
 
 **Logs d'un VASL plus ancien.** Un pion dont l'image manque est rouge. Les
 images que VASL a retirées ou renommées depuis la 6.0.1 sont prises à la

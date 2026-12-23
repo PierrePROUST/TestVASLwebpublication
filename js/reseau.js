@@ -761,7 +761,7 @@ function _netRepondreSync(n, dem){
   if(!dem.id) return;
   if(!_source){ chatLog(`⚠️ ${dem.name || dem.id} demande la partie : aucune n'est ouverte ici`); return; }
   chatLog(`📤 Envoi de la partie à ${dem.name || dem.id}`);
-  _netA(n, dem.id, etatPartie().join('\x1b'));
+  _netA(n, dem.id, _netPartie());
 }
 
 // Le propriétaire qui ouvre une partie l'envoie aux occupants de la salle.
@@ -771,12 +771,21 @@ function netPartieChargee(){
   const autres = n.joueurs.filter(j => j.salle === n.salle && j.id !== n.moi);
   if(!autres.length) return;
   chatLog(`📤 Partie envoyée à ${autres.map(j => j.name || j.id).join(', ')}`);
-  _netAuxAutres(n, etatPartie().join('\x1b'));
+  _netAuxAutres(n, _netPartie());
 }
 
+// La partie telle qu'on l'envoie : son état, puis la version de VASL de son
+// fichier (VASLweb seul s'en sert), pour que chacun ait la même palette et
+// enregistre à la même version.
+const NET_VERSION = '\x1bVASLWEB_VERSION\t';
+const _netPartie = () => etatPartie().join('\x1b') + NET_VERSION + (versionDuFichier(_annexes) || vaslStable().slice(1));
+
 async function _netRestaurer(n, texte){
+  const k = texte.lastIndexOf(NET_VERSION);
+  const version = k < 0 ? null : texte.substring(k + NET_VERSION.length);
+  if(k >= 0) texte = texte.substring(0, k);
   chatLog('📥 Partie reçue de la salle');
-  if(!await chargerPartie(texte, n.salle || 'salle', new Map())) return;
+  if(!await chargerPartie(texte, n.salle || 'salle', version ? annexesDeVersion(version) : new Map())) return;
   n.synchro = true;
   chatLog('✅ Synchronisation terminée');
   majNet();

@@ -10,8 +10,6 @@
 //   Général : « Let opponent unconceal my units », l'option
 //         OpponentUnmaskable d'ObscurableOptions que VASL place dans
 //         l'onglet General (js/des-utilisateurs.js, permettreDemasquage).
-//         Version de VASL : module bêta ou dernière stable (js/noyau.js) ;
-//         le seul réglage qui recharge la page.
 //   Utilisateur : nom et mot de passe gardés sur ce poste ; ils
 //         remplacent la boîte d'identification à l'ouverture d'une carte
 //         (js/des-utilisateurs.js, identifierJoueur).
@@ -40,9 +38,6 @@ function ouvrirPreferences(onglet){
       <button type="button" role="tab" data-onglet="mvt">${_esc(T('Décompte MF / MP'))}</button>
     </div>
     <div class="pagePref" data-page="general" role="tabpanel">
-      <label>${_esc(T('Version de VASL'))}
-        <select id="prefBase"><option value="beta">${_esc(T('Bêta (en développement)'))}</option><option value="stable"></option></select></label>
-      <p class="fnote">${_esc(T('La base des pions : choisir la même que dans VASSAL. En changer recharge VASLweb. Les boards sont les mêmes dans les deux cas, comme dans VASL.'))}</p>
       ${coche('id="prefDevoile"', 'Permettre à mes adversaires de démasquer mes unités', 'Let opponent unconceal my units')}
       <p class="fnote">${_esc(T('Vos adversaires pourront retirer le « ? » de vos unités dissimulées (commande Conceal), sans les voir avant. Les unités HIP restent cachées. Le choix part aussitôt aux joueurs de la salle et la partie le garde.'))}</p>
       <p class="fnote" id="prefDevoileObs" hidden>${_esc(T('Vous êtes observateur : la case s\'appliquera à vos unités dès que vous vous identifierez (Utilisateur).'))}</p>
@@ -125,30 +120,6 @@ function ouvrirPreferences(onglet){
   q('[data-los="defaut"]').addEventListener('click', () => {
     for(const k of ['fil', 'gene', 'bloc']) reglerLOS(k, LOS_DEFAUTS[k]);
     lire();
-  });
-  const base = q('#prefBase');
-  const nommerStable = () => { base.options[1].textContent = `${T('Dernière version stable')} (${vaslStable().slice(1)})`; };
-  nommerStable();
-  base.value = VASL_EN_STABLE ? 'stable' : 'beta';
-  chercherVaslStable().then(nommerStable);
-  base.addEventListener('change', async () => {
-    const choix = base.value;
-    if(_source && !confirm(T('Changer de version de VASL recharge VASLweb : la partie ouverte sera fermée. Continuer ?'))){
-      base.value = VASL_EN_STABLE ? 'stable' : 'beta';
-      return;
-    }
-    base.disabled = true;
-    if(choix === 'stable') await chercherVaslStable();
-    if(_ecrireLocal(CLE_VASL_BASE, choix)){
-      location.reload();
-      // Rechargement refusé (coups pas encore écrits) : la fenêtre reste utilisable.
-      setTimeout(() => { base.disabled = false; }, 1000);
-    }
-    else {
-      base.disabled = false;
-      base.value = VASL_EN_STABLE ? 'stable' : 'beta';
-      chatLog('⚠️ ' + T('Ce navigateur ne garde pas les réglages : la version de VASL ne peut pas être changée.'));
-    }
   });
   q('#prefDevoile').addEventListener('change', e => permettreDemasquage(e.target.checked));
   for(const u of ['MF', 'MP']) q(`[data-mvt="${u}"]`).addEventListener('change', e => reglerDecompte(u, e.target.checked));

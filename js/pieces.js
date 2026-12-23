@@ -1135,7 +1135,6 @@ async function _vtElementPage(html){
 // mettent pas à l'échelle. Leur silhouette, en lien relatif, est
 // incorporée ; leurs polices Nimbus remplacées par une pile système.
 const VASL_IMAGES_URL = VASL_DIST_URL + 'images/';
-const VASL_IMAGES_SECOURS_URL = VASL_DEPOT + VASL_REF_SECOURS + '/dist/images/';
 const _imgCache = new Map();      // chemin → Promise<URL de Blob | null>
 // Exposant Smoke (A24.1) imprimé sur l'image d'une escouade : VASL ne le
 // porte nulle part ailleurs que dans le SVG (<text id="SmokeExponent">).
@@ -1224,14 +1223,13 @@ async function _chargerImage(path){
       if(ext) return ext;
       const ovr = await _imageArchiveOverlay(path);
       if(ovr) return ovr;
-      // Partie jouée avec l'autre base (stable ou bêta) : une image ajoutée
-      // ou renommée entre les deux n'est que là-bas.
-      // Log d'un VASL plus ancien : l'image est prise à la dernière version
-      // qui l'avait.
+      // Image retirée ou renommée depuis (log d'un VASL plus ancien) : prise
+      // à la dernière version qui l'avait, sinon à celle du fichier ou à la
+      // dernière stable.
       const ancien = _tagImageAncienne.get(base);
-      if(!url) for(const u of [ancien && VASL_DEPOT + ancien + '/dist/images/', VASL_IMAGES_SECOURS_URL]){
-        if(!u || r.ok) continue;
-        racine = u;
+      if(!url) for(const t of new Set([ancien, _vaslRef, vaslStable()])){
+        if(!t || r.ok) continue;
+        racine = VASL_DEPOT + t + '/dist/images/';
         await essayer();
       }
       if(!r.ok) throw new Error('HTTP ' + r.status);
