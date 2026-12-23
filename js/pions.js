@@ -228,8 +228,19 @@ async function _majPieceVaslTools(p, d, gen){
     p.cache = p.outil = true;
     return;
   }
-  const e = d.vt.genre === 'carte' ? await _vtElementCarte(d.vt.champs)
-    : d.vt.genre === 'bandeau' ? _vtElementBandeau(d.vt.champs) : _vtElementNotes(d.vt.champs);
+  let e;
+  if(d.vt.genre === 'notes') e = _vtElementNotes(d.vt.champs);
+  else {
+    // La carte se règle sur ses compteurs : au chargement, on attend que
+    // toutes les pièces soient créées (importerPions, d'un trait).
+    await null;
+    if(gen !== p.gen) return;
+    const places = _vtCompteurs(p), lue = _vtDispositionLue(places);
+    // Boussole et vent seuls : le bandeau court suffit.
+    const partielle = lue === 'vertical' || (lue && [...places.keys()].some(r => VT_GRILLES.vertical[r] && !/^(Compass|WindDir)$/.test(r)));
+    e = d.vt.genre === 'carte' ? await _vtElementCarte(d.vt.champs, lue)
+      : partielle ? _vtElementCartePartielle(d.vt.champs, lue) : _vtElementBandeau(d.vt.champs);
+  }
   await _majPieceFond(p, d, gen, e, SC);
 }
 
