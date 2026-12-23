@@ -189,6 +189,8 @@ document.addEventListener('DOMContentLoaded', () => {
   w.addEventListener('wheel', cacherSurvol);
   dessinerPalette();
   majNet();
+  // Une stable de VASL parue depuis servira à la prochaine nouvelle partie.
+  chercherVaslStable();
   window.addEventListener('pagehide', () => { _garderLog(); _garderPartie(); if(_net) netQuitter(); });
   document.addEventListener('visibilitychange', () => {
     if(document.visibilityState === 'hidden'){ _garderLog(); _garderPartie(); }

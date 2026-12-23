@@ -442,21 +442,12 @@ function etatPartie(){
 
 // Comme VASSAL, les entrées de l'archive sont comprimées : le savedGame
 // obfusqué (hexadécimal) y perd plus de 90 % de sa taille.
+// moduledata et savedata repartent tels quels : le fichier garde la version
+// de VASL avec laquelle il a été fait, dont vient aussi la palette (js/noyau.js).
 async function _archiveVsav(texte, annexes = _annexes){
   const files = new Map([['savedGame', await _deflate(_vcskEncode(texte))]]);
-  for(const [n, d] of annexes) files.set(n, await _deflate(_versionModule(n, d)));
+  for(const [n, d] of annexes) files.set(n, await _deflate(d));
   return _zipWrite(files);
-}
-
-// Comme VASSAL à l'enregistrement : moduledata et savedata portent la
-// version du module VASL chargé (buildFile de vasl-developers, 6.7.4 au
-// 2026-11-30), pas celle du fichier ouvert. Sans module lu, rien ne change.
-function _versionModule(nom, d){
-  const v = _bdd && _bdd.version;
-  if(!v || (nom !== 'moduledata' && nom !== 'savedata')) return d;
-  const t = new TextDecoder().decode(d);
-  const r = t.replace(/<version>[^<]*<\/version>/, `<version>${v}</version>`);
-  return r === t ? d : new TextEncoder().encode(r);
 }
 
 // iPhone et iPad (iPadOS se présente en « Macintosh », mais tactile).

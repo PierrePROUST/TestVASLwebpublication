@@ -947,7 +947,7 @@ let _te = null;
 let _ssrModule = null;        // Promise<texte> de boardData/SSRControls
 function texteSSRControls(){
   if(!_ssrModule){
-    _ssrModule = fetch(VASL_BOARDDATA_URL + 'SSRControls').then(r => {
+    _ssrModule = fetch(vaslDist() + 'boardData/SSRControls').then(r => {
       if(!r.ok) throw new Error('SSRControls introuvable (HTTP ' + r.status + ')');
       return r.text();
     });

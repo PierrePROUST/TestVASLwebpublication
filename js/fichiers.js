@@ -347,7 +347,11 @@ async function chargerPartie(texte, label, annexes){
   // lireGlobales (importerPions), qui le relira.
   const pe = /(?:^|\x1b)GlobalProperty\t;PersistElevation;([^;\x1b]*);/.exec(texte);
   _globales.PersistElevation = pe ? pe[1] : '';
+  // La base de la version du fichier se lit pendant que les boards se
+  // composent ; les pions l'attendent. Sans version (.vsav brut), la stable.
+  const base = choisirBaseVASL(versionDuFichier(annexes) || vaslStable().slice(1));
   await _renderBoards(boards);
+  await base;
   avertirVersionsBoards(boards);
   importerPions(texte, label, annexes);
   poserTables();
@@ -371,6 +375,14 @@ function avertirVersionsBoards(boards){
 // ── Nouvelle partie (New Game de VASSAL, puis le BoardPicker de VASL) :
 // la partie neuve du module VASL, gardée en modèle (modeles/), puis le
 // dialogue des boards, grille vide, pour composer la carte.
+// moduledata ou savedata à la version de VASL donnée.
+const _avecVersion = (d, v) => new TextEncoder().encode(
+  new TextDecoder().decode(d).replace(/<version>[^<]*<\/version>/, `<version>${v}</version>`));
+// Ceux d'une partie reçue d'une salle, qui n'a pas de fichier.
+const annexesDeVersion = v => new Map(['moduledata', 'savedata'].map(n => [n, new TextEncoder().encode(
+  `<?xml version="1.0" encoding="UTF-8"?>\n<data version="1">\n  <version>${v}</version>\n`
+  + `  <VassalVersion>3.7.0</VassalVersion>\n  <dateSaved>${Date.now()}</dateSaved>\n`
+  + (n === 'moduledata' ? '  <description>Virtual Advanced Squad Leader</description>\n  <name>VASL</name>\n' : '') + '</data>\n')]));
 const MODELE_NOUVELLE_PARTIE = 'modeles/nouvelle-partie.vsav';
 async function nouvellePartie(){
   if(!netProprietaire()){
@@ -389,6 +401,7 @@ async function nouvellePartie(){
       else annexes.set(n, d);
     }
     if(!raw) throw new Error('modèle sans savedGame');
+    for(const [n, d] of annexes) annexes.set(n, _avecVersion(d, vaslStable().slice(1)));
     if(!await chargerPartie(_xorDecode(raw), 'Nouvelle partie', annexes)) return;
     netPartieChargee();
     identifierJoueur();

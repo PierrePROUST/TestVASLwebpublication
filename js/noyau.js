@@ -7,12 +7,84 @@
 // ═══════════════════════════════════════════════════════════════
 const SC = 1.6;                       // échelle d'affichage, comme l'original
 const BOARD_MARGIN = 400;             // marge de carte VASSAL
-const VASL_BOARDS_URL =
-  'https://raw.githubusercontent.com/vasl-developers/vasl/develop/boards/bdFiles/';
-const VASL_BOARDDATA_URL =          // métadonnées et motifs partagés
-  'https://raw.githubusercontent.com/vasl-developers/vasl/develop/dist/boardData/';
-const VASL_DIST_URL =               // CounterMetadata.xml (pions et ligne de vue)
-  'https://raw.githubusercontent.com/vasl-developers/vasl/develop/dist/';
+
+// ── Version du module VASL : celle du fichier ouvert. Le .vsav / .vlog dit
+// avec quelle version de VASL il a été fait (moduledata, savedata) ; la
+// palette et les définitions des pions (buildFile) et les options de terrain
+// (SSRControls) sont alors celles de cette version, prises à son tag dans le
+// dépôt, et l'enregistrement garde la version du fichier : VASSAL le rouvre
+// comme s'il venait de lui. Sans fichier (nouvelle partie), la dernière
+// version stable. Les boards, leurs métadonnées et les images viennent
+// toujours de develop : VASL y prend aussi ses boards, quelle que soit sa
+// version, et une image retirée depuis se trouve à son ancien tag.
+const VASL_DEPOT = 'https://raw.githubusercontent.com/vasl-developers/vasl/';
+const VASL_TAGS_URL = 'https://api.github.com/repos/vasl-developers/vasl/tags?per_page=100';
+const CLE_VASL_STABLE = 'aslweb.vaslStable';
+const VASL_STABLE_CONNUE = 'v6.7.4';   // sert tant que la liste des tags n'a pas été lue
+// Un tag stable est « vX.Y.Z » seul (« v6.7.5-beta2 » n'en est pas un).
+const _numVASL = t => { const m = /^v(\d+)\.(\d+)\.(\d+)$/.exec(t || ''); return m ? m[1] * 1e6 + m[2] * 1e3 + +m[3] : 0; };
+const _plusRecenteStable = tags => tags.reduce((a, b) => _numVASL(b) > _numVASL(a) ? b : a, VASL_STABLE_CONNUE);
+const vaslStable = () => _plusRecenteStable([_lirePref(CLE_VASL_STABLE)]);
+let _vaslRef = vaslStable();           // tag (ou develop) de la base en service
+const vaslDist = () => VASL_DEPOT + _vaslRef + '/dist/';
+
+// Version écrite dans un .vsav : celle de moduledata, sinon de savedata.
+function versionDuFichier(annexes){
+  for(const n of ['moduledata', 'savedata']){
+    const d = annexes && annexes.get(n);
+    const m = d && /<version>\s*([^<\s]+)\s*<\/version>/.exec(new TextDecoder().decode(d));
+    if(m) return m[1];
+  }
+  return null;
+}
+
+// Tag de la version « 6.7.4 », « 6.7.5-beta2 », « 6.5 » ; null si illisible.
+function _tagDeVersion(v){
+  const m = /^v?(\d+)\.(\d+)(?:\.(\d+))?(?:-?beta-?(\d+))?$/i.exec(v || '');
+  return m ? `v${m[1]}.${m[2]}.${m[3] || 0}` + (m[4] ? '-beta' + m[4] : '') : null;
+}
+
+// Où prendre le module de cette version : son tag ; sans tag, develop pour
+// une version plus récente que la stable, sinon la version définitive de
+// cette bêta, sinon la stable. null hors ligne (on garde la base en service).
+async function _refDeVersion(v){
+  const tag = _tagDeVersion(v), stable = vaslStable();
+  if(!tag) return stable;
+  if(tag === _vaslRef) return tag;
+  const finale = tag.replace(/-beta.*$/, '');
+  for(const t of new Set([tag, _numVASL(finale) > _numVASL(stable) ? 'develop' : finale])){
+    let r;
+    try { r = await fetch(VASL_DEPOT + t + '/dist/buildFile'); } catch(e){ return null; }
+    if(r.ok) return t;
+    if(r.status !== 404) return null;
+  }
+  return stable;
+}
+
+// Cherche la dernière version stable et la retient ; rend son tag. Hors ligne ou API indisponible, rend celle
+// déjà connue. Le tag n'est retenu que si son module se télécharge.
+async function chercherVaslStable(){
+  const connue = vaslStable();
+  const lire = async url => {
+    const c = new AbortController(), fin = setTimeout(() => c.abort(), 6000);
+    try {
+      const r = await fetch(url, {signal: c.signal});
+      if(!r.ok) throw new Error('HTTP ' + r.status);
+      return await r.text();
+    } finally { clearTimeout(fin); }
+  };
+  try {
+    const tag = _plusRecenteStable([connue, ...JSON.parse(await lire(VASL_TAGS_URL)).map(t => t.name)]);
+    if(tag === connue) return connue;
+    await lire(VASL_DEPOT + tag + '/dist/moduledata');
+    localStorage.setItem(CLE_VASL_STABLE, tag);
+    return tag;
+  } catch(e){ return connue; }
+}
+
+const VASL_BOARDS_URL = VASL_DEPOT + 'develop/boards/bdFiles/';
+const VASL_DIST_URL = VASL_DEPOT + 'develop/dist/';       // CounterMetadata.xml (pions et ligne de vue)
+const VASL_BOARDDATA_URL = VASL_DIST_URL + 'boardData/';  // métadonnées et motifs partagés
 const BOARD_W = 1800, BOARD_H = 645;  // board géomorphique standard
 const HEX_COLS = 33, HEX_ROWS = 10;
 

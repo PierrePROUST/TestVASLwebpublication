@@ -5,20 +5,46 @@
 // quand on tire un pion de sa palette. On la lit une fois, à la première
 // ouverture de la palette.
 // ═══════════════════════════════════════════════════════════════
-const VASL_BUILDFILE_URL =
-  'https://raw.githubusercontent.com/vasl-developers/vasl/develop/dist/buildFile';
 // Les deux fenêtres d'overlays déplaçables (routes, murs, décombres, FFE…)
 // suivent les pions, dans l'ordre du module.
 const FENETRES_PALETTE = ['VASL Counters', 'Draggable Overlays', 'Deluxe Draggable', '?'];
 let _bdd = null, _bddPromesse = null;
 
 function chargerBDD(){
-  if(!_bddPromesse) _bddPromesse = _chargerBDD().catch(e => {
-    _bddPromesse = null;
-    chatLog('❌ Base de données VASL indisponible : ' + e.message);
-    throw e;
-  });
+  if(!_bddPromesse){
+    const p = _bddPromesse = _chargerBDD().catch(e => {
+      if(_bddPromesse === p) _bddPromesse = null;
+      chatLog('❌ Base de données VASL indisponible : ' + e.message);
+      throw e;
+    });
+  }
   return _bddPromesse;
+}
+
+// Met en service la base de la version de VASL d'un fichier (js/noyau.js).
+// Si elle ne se charge pas, celle en service reste. Une version sans tag est
+// signalée : la palette vient alors d'une version voisine.
+async function choisirBaseVASL(version){
+  const ref = await _refDeVersion(version);
+  if(version && ref !== _tagDeVersion(version))
+    chatLog(`⚠️ VASL ${version} indisponible : palette de VASL ${(ref || _vaslRef).replace(/^v/, '')} (le fichier garde sa version)`);
+  if(!ref || ref === _vaslRef) return;
+  const avant = _vaslRef;
+  _vaslRef = ref;
+  _bddPromesse = null;
+  _ssrModule = null;
+  try { await chargerBDD(); }
+  catch(e){
+    _vaslRef = avant;
+    _bddPromesse = _bdd ? Promise.resolve(_bdd) : null;
+    _ssrModule = null;
+    return;
+  }
+  // Ce qui montre des pions de la palette est refait avec la nouvelle base.
+  dessinerPalette();
+  _dessinerTables();
+  document.querySelectorAll('.barreQC').forEach(b => b.replaceWith(construireBarreQC()));
+  document.querySelectorAll('.barreQCT').forEach(b => b.replaceWith(construireBarreQCTactile()));
 }
 
 // ── Analyse gardée sur le poste (IndexedDB, magasin bdd) : le buildFile
@@ -45,18 +71,28 @@ function _empreinteTexte(t){
   return h.toString(16).padStart(8, '0') + ':' + t.length;
 }
 
+// Version du module ; au tag de 6.2 à 6.4, le buildFile n'en a que la place
+// (« ${project.version} ») : celle du tag.
+const _versionBase = (bdd, ref) => /^\d/.test(bdd.version || '') ? bdd.version : ref.replace(/^v/, '');
+
 async function _chargerBDD(){
   chatLog('⏳ Lecture de la base de données des pions VASL…');
+  const ref = _vaslRef, url = vaslDist() + 'buildFile';
+  // Deux analyses gardées : la stable, et la dernière autre version lue.
+  const place = ref === vaslStable() ? 'buildFile' : 'buildFileAutre';
+  // Un fichier d'une autre version a été ouvert pendant la lecture : sa
+  // base remplace celle-ci.
+  const prete = b => ref === _vaslRef ? _bddPrete(b) : chargerBDD();
   // Les extensions (js/extensions.js) se lisent pendant ce temps.
   const extensions = chargerExtensions();
   let garde = null;
   try {
-    const g = await _idbLire('bdd', 'buildFile');
-    if(g && g.format === FORMAT_BDD && g.url === VASL_BUILDFILE_URL && g.bdd) garde = g;
+    const g = await _idbLire('bdd', place);
+    if(g && g.format === FORMAT_BDD && g.url === url && g.bdd) garde = g;
   } catch(e){}
   let r = null, texte = null;
   try {
-    r = await fetch(VASL_BUILDFILE_URL);
+    r = await fetch(url);
     if(r.ok) texte = await r.text();
   } catch(e){ if(!garde) throw e; }
   if(texte === null && !garde) throw new Error('HTTP ' + (r ? r.status : '?'));
@@ -65,17 +101,18 @@ async function _chargerBDD(){
   const exts = await extensions;
   const empreinte = texte === null ? null
     : _empreinteTexte(texte) + exts.map(x => `|${x.nom}@${x.version}:${x.taille}`).join('');
-  if(garde && (texte === null || garde.empreinte === empreinte)) return _bddPrete(garde.bdd);
+  if(garde && (texte === null || garde.empreinte === empreinte)) return prete(garde.bdd);
   const bdd = _analyserBuildFile(texte, exts);
+  bdd.version = _versionBase(bdd, ref);
   _analysesBuildFile++;
   // Gardée telle qu'analysée, avant tout cache ajouté à l'usage (x.lu,
   // _typesPion…) : copiée tout de suite (l'écriture est asynchrone) ; les
   // Map passent par le clonage structuré.
-  const garder = v => _idbEcrire('bdd', 'buildFile', {format: FORMAT_BDD, url: VASL_BUILDFILE_URL, empreinte, date: Date.now(), bdd: v});
+  const garder = v => _idbEcrire('bdd', place, {format: FORMAT_BDD, url, empreinte, date: Date.now(), bdd: v});
   if(typeof structuredClone === 'function'){
     try { garder(structuredClone(bdd)); } catch(e){}
   } else await garder(bdd);
-  return _bddPrete(bdd);
+  return prete(bdd);
 }
 
 // Le buildFile analysé, prêt à servir.
@@ -109,7 +146,13 @@ function _bddPrete(bdd){
 // Analyse du buildFile : tout ce que _bdd en garde, sans rien toucher
 // d'autre (le résultat se range tel quel dans IndexedDB).
 function _analyserBuildFile(texte, exts = []){
-  const doc = new DOMParser().parseFromString(texte, 'application/xml');
+  const lire = t => {
+    const d = new DOMParser().parseFromString(t, 'application/xml');
+    return d.getElementsByTagName('parsererror').length ? null : d;
+  };
+  // Le buildFile publié de VASL 6.7.3 a un « & » nu, qui le rend illisible.
+  const doc = lire(texte) || lire(texte.replace(/&(?!#?\w+;)/g, '&amp;'));
+  if(!doc) throw new Error('buildFile illisible');
   const mod = doc.documentElement;
   // Extensions : leurs composants rejoignent ceux du module.
   for(const x of exts) fusionnerExtension(doc, x);

@@ -15,6 +15,25 @@ ouvrir `VASLweb.html` (ou la racine du site), puis « Installer » /
 | `index.html` | Renvoie vers `VASLweb.html` |
 | `pdftovasl.html`, `pdftovasl.webmanifest`, `js/pdftovasl.js` | **pdftovasl** : le PDF d'un scénario devient un `.vsav` (voir plus bas) |
 
+## Version de VASL
+
+Un `.vsav` ou un `.vlog` dit avec quelle version de VASL il a été fait. À
+l'ouverture, VASLweb prend la palette et les options de terrain de cette
+version (tag `vX.Y.Z` ou `vX.Y.Z-betaN` du dépôt de VASL ; journal :
+« 📚 Base VASL 6.7.3 »), et à l'enregistrement le fichier **garde sa
+version** : l'adversaire le rouvre avec le même VASL. Une nouvelle partie est
+faite à la dernière version stable ; dans une salle, tous suivent la version
+de la partie du propriétaire. Une version sans tag est signalée au journal
+et servie par une voisine. Les boards viennent toujours de `develop`, comme
+dans VASL.
+
+**Logs d'un VASL plus ancien.** Un pion dont l'image manque est rouge. Les
+images que VASL a retirées ou renommées depuis la 6.0.1 sont prises à la
+dernière version qui les avait (`js/donnees/images-anciennes.js`, produit par
+`outils/images-anciennes.py`, à relancer après une version de VASL). Un
+téléchargement refusé ou coupé (GitHub limite les demandes) est retenté, puis
+le pion se redessine seul.
+
 ## Préparer une partie depuis le PDF d'un scénario
 
 Dans le dialogue des boards (« Pick new boards… », ou « Nouvelle partie… »),
