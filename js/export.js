@@ -568,11 +568,17 @@ function _nomExport(ext){
 function ecrireVsav({apres = null} = {}){
   if(!_source) return false;
   const nb = vivants().length, carte = _carteJeu;
-  const prete = _archiveVsav(etatPartie().join('\x1b'));
-  let blob = null;
-  prete.then(b => { blob = b; }, () => {});
+  // Figé une fois ; refait si l'on change la réponse sur VASL Tools (js/vt-label.js).
+  const etat = etatPartie();
+  let prete, blob;
+  const preparer = () => {
+    const p = prete = _archiveVsav(vtLabel.ecrire(etat).join('\x1b'));
+    blob = null;
+    p.then(b => { if(p === prete) blob = b; }, () => {});
+  };
+  preparer();
   _fenetreLog('Exporter la partie', `
-      <label>Nom du fichier<input id="svNom" autocomplete="off" value="${_esc(_nomExport('vsav'))}"></label>
+      <label>Nom du fichier<input id="svNom" autocomplete="off" value="${_esc(_nomExport('vsav'))}"></label>${vtLabel.champ(etat)}
       <div class="fb"><button id="svOk" class="prim">Enregistrer</button><button id="svAnnul">Annuler</button></div>${_surIOS() ? `
       <p class="fnote">Puis « Enregistrer dans Fichiers » pour choisir le dossier, ou Mail, Messages, AirDrop pour l'envoyer.</p>` : ''}`, w => {
     const inp = w.querySelector('#svNom');
@@ -587,6 +593,7 @@ function ecrireVsav({apres = null} = {}){
         if(apres) apres(nom);
       }
     };
+    vtLabel.brancher(w, preparer);
     w.querySelector('#svOk').onclick = ok;
     w.querySelector('#svAnnul').onclick = () => w.remove();
     inp.addEventListener('keydown', e => { if(e.key === 'Enter') ok(); if(e.key === 'Escape') w.remove(); });
@@ -616,14 +623,14 @@ function ecrireVlog(log = {enr: _logEnr, groupes: _logGroupes, depart: _logDepar
     return t.endsWith('\\') || (t.startsWith("'") && t.endsWith("'")) ? `'${e}'` : e;
   };
   const entrees = [];
-  log.enr.forEach((c, i) => {
+  vtLabel.ecrire(log.enr).forEach((c, i) => {
     if(i && log.groupes[i] === log.groupes[i - 1]) entrees[entrees.length - 1].push(c);
     else entrees.push([c]);
   });
   const lignes = entrees.map(l => jeton(l.map(c => jeton('LOG\t' + c)).join('\x1b')));
   const nom = log.nom || _nomExport('vlog'), n = entrees.length, nc = log.enr.length;
   _dernierLog = nom;
-  Promise.resolve(_telecharger([...log.depart, ...lignes].join('\x1b'), nom, log.annexes)).then(r => {
+  Promise.resolve(_telecharger([...vtLabel.ecrire(log.depart), ...lignes].join('\x1b'), nom, log.annexes)).then(r => {
     if(r === 'annule') chatLog(`📼 Log ${nom} non enregistré (partage annulé)`);
     else chatLog(`📼 Log écrit : ${nom} — ${n} coup(s), ${nc} commande(s)`);
   });

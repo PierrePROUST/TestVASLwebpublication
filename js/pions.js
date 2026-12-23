@@ -166,6 +166,7 @@ function _majSeg(p){
 }
 
 function creerPion(seg, ordre){
+  seg = vtLabel.piece(seg);
   const d = lirePiece(seg);
   const el = document.createElement('div');
   el.className = 'pion';
@@ -1129,7 +1130,13 @@ function importerPions(texte, label, annexes){
   // .vlog, ce sont les coups.
   let iLog = segs.findIndex(_estLog);
   if(iLog < 0) iLog = segs.length;
-  _source = segs.slice(0, iLog).filter(s => !s.startsWith('UNDO'));
+  const lu = vtLabel.ouvrir(segs.slice(0, iLog).filter(s => !s.startsWith('UNDO')));
+  if(lu.message) chatLog(lu.message);
+  const vt = vtReparation.reparer(lu.segs);
+  _source = vt.segs;
+  // Un simple lien de compteur remis ne se dit pas : c'est le cas de chaque
+  // partie qui revient d'un VASL sans l'extension.
+  if(vt.incomplete) chatLog('🧰 VASL Tools : carte de scénario remise en état — joueurs, ELR, SAN, tours et conditions de victoire manquent au fichier : à compléter dans VASL (« Edit Table… » de la carte de scénario)');
   _annexes = annexes || new Map();
   demasquablesAuChargement(_source);
   _nomFichier = label.replace(/\.(vsav|vlog)$/i, '');

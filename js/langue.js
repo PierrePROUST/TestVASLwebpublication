@@ -274,6 +274,8 @@ const EN = {
   'salle injoignable': 'room unreachable', 'code de salle invalide': 'invalid room code',
   // Fichier de log
   'Nom du fichier': 'File name', 'Commencer': 'Begin',
+  'L\'adversaire a l\'extension VASL Tools': 'My opponent has the VASL Tools extension',
+  'Décoché : la carte de scénario part en pion à label HTML, visible dans tout VASL.': 'Unchecked: the scenario card is saved as an HTML label counter, visible in any VASL.',
   'Exporter la partie': 'Save Game', 'Enregistrer': 'Save', 'Fichier prêt': 'File ready',
   'Fichier prêt :': 'File ready:', 'Partager / Enregistrer': 'Share / Save',
   'Puis « Enregistrer dans Fichiers » pour choisir le dossier, ou Mail, Messages, AirDrop pour l\'envoyer.':

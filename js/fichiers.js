@@ -402,7 +402,7 @@ async function nouvellePartie(){
     }
     if(!raw) throw new Error('modèle sans savedGame');
     for(const [n, d] of annexes) annexes.set(n, _avecVersion(d, vaslStable().slice(1)));
-    if(!await chargerPartie(_xorDecode(raw), 'Nouvelle partie', annexes)) return;
+    if(!await chargerPartie(vtLabel.sansExtensions(_xorDecode(raw)), 'Nouvelle partie', annexes)) return;
     netPartieChargee();
     identifierJoueur();
     // Ni proposition de log : VASSAL ne la fait qu'en ouvrant une partie
