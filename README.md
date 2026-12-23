@@ -320,3 +320,12 @@ Le bouton « Rubble Generation » existe aussi pour VASL lui-même : une
 extension `.vmdx` (`extension-vasl/`, voir son README) ajoute le même
 contrôle à la barre d'outils de la carte de VASL. On y trouve aussi les
 pistes pour faire de même avec « Depuis un PDF ».
+
+## Extension VASL « VASL Tools compatibility »
+
+Une partie faite avec VASL Tools perd sa carte de scénario dès qu'un VASL
+sans cette extension la réenregistre. VASLweb remet la carte en état à
+l'ouverture (`js/vt-reparation.js`, essais : `outils/test-vt-reparation.js`)
+et l'exporte réparée. L'extension `extension-vasltools/dist/VASLweb-VASLTools.vmdx`
+fait de même dans VASL, et empêche la perte chez qui n'a pas VASL Tools : voir
+`extension-vasltools/README.md`.

@@ -1129,7 +1129,10 @@ function importerPions(texte, label, annexes){
   // .vlog, ce sont les coups.
   let iLog = segs.findIndex(_estLog);
   if(iLog < 0) iLog = segs.length;
-  _source = segs.slice(0, iLog).filter(s => !s.startsWith('UNDO'));
+  const vt = vtReparation.reparer(segs.slice(0, iLog).filter(s => !s.startsWith('UNDO')));
+  _source = vt.segs;
+  if(vt.pieces) chatLog('🧰 VASL Tools : pièces remises en état' + (vt.incomplete
+    ? ' — joueurs, ELR, SAN, tours et conditions de victoire manquent au fichier : à compléter dans VASL (« Edit Table… » de la carte de scénario)' : ''));
   _annexes = annexes || new Map();
   demasquablesAuChargement(_source);
   _nomFichier = label.replace(/\.(vsav|vlog)$/i, '');
