@@ -129,8 +129,9 @@ function lireComposantsCarte(mod){
 
 // Image d'une extension (le module n'en a pas de ce nom), en URL de Blob.
 async function _imageExtension(path){
-  let exts;
-  try { exts = await chargerExtensions(); } catch(e){ return null; }
+  try { return _imageDansExtensions(path, await chargerExtensions()); } catch(e){ return null; }
+}
+function _imageDansExtensions(path, exts){
   const base = path.replace(/\.(svg|gif|png|jpe?g)$/i, '');
   for(const x of exts)
     for(const e of [path, base + '.png', base + '.gif', base + '.svg', base + '.jpg']){
@@ -140,5 +141,41 @@ async function _imageExtension(path){
       const mime = ext === 'svg' ? 'image/svg+xml' : ext === 'gif' ? 'image/gif' : ext === 'png' ? 'image/png' : 'image/jpeg';
       return URL.createObjectURL(new Blob([d], {type: mime}));
     }
+  return null;
+}
+
+// ── Extensions de pions (BFP…) : dans une partie, leurs pions portent leur
+// définition ; il n'y manque que les images (« PiF/po/inf/SQ-457-1.gif » :
+// Poland in Flames, de BFP). Le chemin de l'image dit de quelle extension elle
+// vient ; celle-ci (BFP : 20 Mo) n'est téléchargée que si un tel pion est
+// affiché. La palette ne change pas.
+const EXTENSIONS_IMAGES = [
+  ['BFP', /^(PiF|BnJ|OtO2|CoS|OS|CtR|OC|ItR2|Terrain|ON|po)\//],
+  ['CustomUnit', /^cu\//],
+  ['Inor', /^(fr-|ge-[lm]mg|sunken)/],
+  ['Nationality Smoke', /^75[A-Z]{2}\b/],
+];
+const _extImages = new Map();     // nom → Promise<extension | null>
+function _extensionImages(nom){
+  if(!_extImages.has(nom)){
+    chatLog(`⏳ Téléchargement des pions de l'extension « ${nom} »…`);
+    _extImages.set(nom, _chargerExtension(nom + '.vmdx').then(x => {
+      if(x) chatLog(`🧩 Extension « ${nom} » : ${x.images.size} images`);
+      // Échec : redemandée au prochain essai, pas à chaque pion.
+      else setTimeout(() => _extImages.delete(nom), 10000);
+      return x;
+    }));
+  }
+  return _extImages.get(nom);
+}
+async function _imageExtensionPions(path){
+  for(const [nom, chemins] of EXTENSIONS_IMAGES){
+    if(!chemins.test(path)) continue;
+    const x = await _extensionImages(nom);
+    // Extension pas lue : l'image n'est pas absente, elle sera redemandée.
+    if(!x) throw Object.assign(new Error('extension indisponible'), {passager: true});
+    const u = _imageDansExtensions(path, [x]);
+    if(u) return u;
+  }
   return null;
 }
