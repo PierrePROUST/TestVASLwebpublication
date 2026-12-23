@@ -149,7 +149,9 @@ async function rafraichir(req, cache){
 
 self.addEventListener('fetch', e => {
   const req = e.request;
-  if(req.method !== 'GET') return;
+  // Un morceau de fichier (Range : images des extensions, js/extensions.js)
+  // ne va pas au cache tel quel ; la page le garde elle-même.
+  if(req.method !== 'GET' || req.headers.has('range')) return;
   const url = new URL(req.url);
 
   if(url.origin === self.location.origin){

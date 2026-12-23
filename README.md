@@ -35,9 +35,10 @@ téléchargement refusé ou coupé (GitHub limite les demandes) est retenté, pu
 le pion se redessine seul.
 
 **Pions d'une extension.** Les pions de BFP, Inor, CustomUnit et Nationality
-Smoke posés dans une partie s'affichent : VASLweb prend leurs images dans
-l'extension (`.vmdx` du dépôt `vasl`, branche `VASLweb`), téléchargée
-seulement si la partie a de tels pions (BFP : 20 Mo). La palette n'a pas ces
+Smoke posés dans une partie s'affichent. GitHub n'a leurs images que dans
+l'archive de l'extension (dépôt `vasl`, branche `VASLweb`, `extensions/`) :
+VASLweb lit la table du `.vmdx`, puis les seules images utiles à la partie,
+sans télécharger l'archive entière (BFP : 20 Mo). La palette n'a pas ces
 pions.
 
 ## Préparer une partie depuis le PDF d'un scénario
