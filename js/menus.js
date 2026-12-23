@@ -189,6 +189,10 @@ document.addEventListener('DOMContentLoaded', () => {
   w.addEventListener('wheel', cacherSurvol);
   dessinerPalette();
   majNet();
+  // En version stable : une stable parue depuis servira au prochain chargement.
+  if(VASL_EN_STABLE) chercherVaslStable().then(t => {
+    if(t !== VASL_REF) chatLog('ℹ️ ' + T(`VASL ${t.slice(1)} est parue : elle servira au prochain lancement de VASLweb.`));
+  });
   window.addEventListener('pagehide', () => { _garderLog(); _garderPartie(); if(_net) netQuitter(); });
   document.addEventListener('visibilitychange', () => {
     if(document.visibilityState === 'hidden'){ _garderLog(); _garderPartie(); }

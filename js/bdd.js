@@ -5,8 +5,7 @@
 // quand on tire un pion de sa palette. On la lit une fois, à la première
 // ouverture de la palette.
 // ═══════════════════════════════════════════════════════════════
-const VASL_BUILDFILE_URL =
-  'https://raw.githubusercontent.com/vasl-developers/vasl/develop/dist/buildFile';
+const VASL_BUILDFILE_URL = VASL_DIST_URL + 'buildFile';   // bêta ou stable : js/noyau.js
 // Les deux fenêtres d'overlays déplaçables (routes, murs, décombres, FFE…)
 // suivent les pions, dans l'ordre du module.
 const FENETRES_PALETTE = ['VASL Counters', 'Draggable Overlays', 'Deluxe Draggable', '?'];

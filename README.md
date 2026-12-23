@@ -15,6 +15,16 @@ ouvrir `VASLweb.html` (ou la racine du site), puis « Installer » /
 | `index.html` | Renvoie vers `VASLweb.html` |
 | `pdftovasl.html`, `pdftovasl.webmanifest`, `js/pdftovasl.js` | **pdftovasl** : le PDF d'un scénario devient un `.vsav` (voir plus bas) |
 
+## Version de VASL : bêta ou stable
+
+Préférences ⚙ ▸ Général ▸ **« Version de VASL »** choisit le module lu dans
+le dépôt de VASL : la **bêta** (branche `develop`, par défaut) ou la
+**dernière version stable** (tag `vX.Y.Z` le plus récent, trouvé tout seul).
+Le choix vaut pour le poste et recharge la page ; le journal dit la version
+lue (« 📚 Base VASL 6.7.4 »), et les `.vsav` / `.vlog` exportés la portent.
+Une image absente de la base choisie est cherchée dans l'autre. Les boards
+et overlays viennent toujours de `develop`, comme dans VASL stable.
+
 ## Préparer une partie depuis le PDF d'un scénario
 
 Dans le dialogue des boards (« Pick new boards… », ou « Nouvelle partie… »),

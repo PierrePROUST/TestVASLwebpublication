@@ -7,12 +7,52 @@
 // ═══════════════════════════════════════════════════════════════
 const SC = 1.6;                       // échelle d'affichage, comme l'original
 const BOARD_MARGIN = 400;             // marge de carte VASSAL
-const VASL_BOARDS_URL =
-  'https://raw.githubusercontent.com/vasl-developers/vasl/develop/boards/bdFiles/';
-const VASL_BOARDDATA_URL =          // métadonnées et motifs partagés
-  'https://raw.githubusercontent.com/vasl-developers/vasl/develop/dist/boardData/';
-const VASL_DIST_URL =               // CounterMetadata.xml (pions et ligne de vue)
-  'https://raw.githubusercontent.com/vasl-developers/vasl/develop/dist/';
+
+// ── Version du module VASL : la bêta (branche develop du dépôt, d'où sont
+// faites les bêtas) ou la dernière version stable (son tag, « v6.7.4 »).
+// Préférence du poste (Préférences ▸ Général), lue une fois au chargement :
+// en changer recharge la page. Seul le module (dist/ : buildFile, images,
+// métadonnées) suit ce choix. Les boards et les overlays viennent toujours
+// de develop, comme dans VASL : le buildFile de la version stable y prend
+// aussi les siens (boardRepositoryURL, overlayRepositoryURL).
+const VASL_DEPOT = 'https://raw.githubusercontent.com/vasl-developers/vasl/';
+const VASL_TAGS_URL = 'https://api.github.com/repos/vasl-developers/vasl/tags?per_page=100';
+const CLE_VASL_BASE = 'aslweb.vaslBase', CLE_VASL_STABLE = 'aslweb.vaslStable';
+const VASL_STABLE_CONNUE = 'v6.7.4';   // sert tant que la liste des tags n'a pas été lue
+// Un tag stable est « vX.Y.Z » seul (« v6.7.5-beta2 » n'en est pas un).
+const _numVASL = t => { const m = /^v(\d+)\.(\d+)\.(\d+)$/.exec(t || ''); return m ? m[1] * 1e6 + m[2] * 1e3 + +m[3] : 0; };
+const _plusRecenteStable = tags => tags.reduce((a, b) => _numVASL(b) > _numVASL(a) ? b : a, VASL_STABLE_CONNUE);
+const vaslStable = () => _plusRecenteStable([_lirePref(CLE_VASL_STABLE)]);
+const VASL_EN_STABLE = _lirePref(CLE_VASL_BASE) === 'stable';
+const VASL_REF = VASL_EN_STABLE ? vaslStable() : 'develop';
+// L'autre base : une image absente de la base choisie y est cherchée.
+const VASL_REF_SECOURS = VASL_EN_STABLE ? 'develop' : vaslStable();
+
+// Cherche la dernière version stable et la retient pour le prochain
+// chargement ; rend son tag. Hors ligne ou API indisponible, rend celle
+// déjà connue. Le tag n'est retenu que si son module se télécharge.
+async function chercherVaslStable(){
+  const connue = vaslStable();
+  const lire = async url => {
+    const c = new AbortController(), fin = setTimeout(() => c.abort(), 6000);
+    try {
+      const r = await fetch(url, {signal: c.signal});
+      if(!r.ok) throw new Error('HTTP ' + r.status);
+      return await r.text();
+    } finally { clearTimeout(fin); }
+  };
+  try {
+    const tag = _plusRecenteStable([connue, ...JSON.parse(await lire(VASL_TAGS_URL)).map(t => t.name)]);
+    if(tag === connue) return connue;
+    await lire(VASL_DEPOT + tag + '/dist/moduledata');
+    localStorage.setItem(CLE_VASL_STABLE, tag);
+    return tag;
+  } catch(e){ return connue; }
+}
+
+const VASL_BOARDS_URL = VASL_DEPOT + 'develop/boards/bdFiles/';
+const VASL_DIST_URL = VASL_DEPOT + VASL_REF + '/dist/';   // CounterMetadata.xml (pions et ligne de vue)
+const VASL_BOARDDATA_URL = VASL_DIST_URL + 'boardData/';  // métadonnées et motifs partagés
 const BOARD_W = 1800, BOARD_H = 645;  // board géomorphique standard
 const HEX_COLS = 33, HEX_ROWS = 10;
 

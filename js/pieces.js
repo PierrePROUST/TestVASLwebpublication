@@ -1134,8 +1134,8 @@ async function _vtElementPage(html){
 // Les SVG VASL déclarent width/height sans viewBox : sans lui ils ne se
 // mettent pas à l'échelle. Leur silhouette, en lien relatif, est
 // incorporée ; leurs polices Nimbus remplacées par une pile système.
-const VASL_IMAGES_URL =
-  'https://raw.githubusercontent.com/vasl-developers/vasl/develop/dist/images/';
+const VASL_IMAGES_URL = VASL_DIST_URL + 'images/';
+const VASL_IMAGES_SECOURS_URL = VASL_DEPOT + VASL_REF_SECOURS + '/dist/images/';
 const _imgCache = new Map();      // chemin → Promise<URL de Blob | null>
 // Exposant Smoke (A24.1) imprimé sur l'image d'une escouade : VASL ne le
 // porte nulle part ailleurs que dans le SVG (<text id="SmokeExponent">).
@@ -1167,17 +1167,23 @@ async function _chargerImage(path){
     const url = /^https?:/.test(path);
     const base = path.replace(/\.(svg|gif|png)$/i, '');
     const essais = url ? [path] : [...new Set([path, base + '.svg', base + '.gif', base + '.png'])];
-    let r = null;
-    for(const e of essais){
-      r = await fetch(url ? e : VASL_IMAGES_URL + e);
-      if(r.ok){ path = e; break; }
-    }
+    let r = null, racine = VASL_IMAGES_URL;
+    const essayer = async () => {
+      for(const e of essais){
+        r = await fetch(url ? e : racine + e);
+        if(r.ok){ path = e; break; }
+      }
+    };
+    await essayer();
     if(!r.ok){
       const ext = await _imageExtension(demande);
       if(ext) return ext;
       const ovr = await _imageArchiveOverlay(path);
       if(ovr) return ovr;
-      throw new Error('HTTP ' + r.status);
+      // Partie jouée avec l'autre base (stable ou bêta) : une image ajoutée
+      // ou renommée entre les deux n'est que là-bas.
+      if(!url){ racine = VASL_IMAGES_SECOURS_URL; await essayer(); }
+      if(!r.ok) throw new Error('HTTP ' + r.status);
     }
     if(!/\.svg$/i.test(path)){
       const mime = /\.gif$/i.test(path) ? 'image/gif' : /\.png$/i.test(path) ? 'image/png' : 'image/jpeg';
@@ -1200,7 +1206,7 @@ async function _chargerImage(path){
       const ext = rel.split('.').pop().toLowerCase();
       const mime = ext === 'svg' ? 'image/svg+xml' : ext === 'gif' ? 'image/gif' : 'image/png';
       try {
-        const pr = await fetch(VASL_IMAGES_URL + dir + rel);
+        const pr = await fetch(racine + dir + rel);
         if(!pr.ok) throw 0;
         const buf = new Uint8Array(await pr.arrayBuffer());
         let bin = '';
