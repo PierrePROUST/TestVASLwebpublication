@@ -7,7 +7,7 @@ const morceau = (a, b) => { const i = src.indexOf(a), j = src.indexOf(b, i); ass
 const c = vm.createContext({});
 vm.runInContext(morceau('const VT_NATIONS', '// Traits propres') + morceau('function _vtChamps', '// Pièce de l')
   + morceau('function _vtTours', '// Feuille de style de la carte') + lire('vt-label.js') + ';globalThis.V = vtLabel', c);
-const V = c.V, R = require('../js/vt-reparation.js');
+const V = c.V;
 
 const etat = d => `ASL 1;Fight & <Withdrawal>;August 21, 1941;Viipuri;7.5;2,3;5-6;germans;Pierre;3;4;russian;Adversaire;2;5;Finns win\\; 100% des $x$ 8\\/10 l'usine;2,4;3;Verdana;;${d};-1`;
 const carte = d => `+/1/immob;g;N;R;\tscenarioCardEdit;\\\tpiece;;;;Scenario Info Card/\t${etat(d)}\\\tMain Map;2334;885;VASLTablesPiece;2;UniqueID;1;ScaleWithBoardZoom;true\\`;
@@ -22,9 +22,9 @@ assert(V.aVaslTools(['EXT\tzz VASL Tools\t1']) && !V.aVaslTools(['EXT\tVASL Over
 assert.strictEqual(V.sansExtensions('a\x1bEXT\tVASLTools\t1\x1bb'), 'a\x1bb');
 
 // Aller-retour à l'octet près, dans les quatre dispositions.
-for(const s of [...['horizontal', 'vertical', 'comphorizontal', 'compvertical'].map(carte), nolv, note]){
+for(const s of [...['horizontal', 'vertical', 'comphorizontal', 'compvertical'].map(carte), note]){
   const l = V.versLabel(s);
-  assert(!/scenarioCardEdit;|notePanel;|noLvMarker;/.test(l) && l.includes('label;') && l.includes('<html>'));
+  assert(!/scenarioCardEdit;|notePanel;/.test(l) && l.includes('label;') && l.includes('<html>'));
   const html = l.slice(l.indexOf('<html>'), l.indexOf('<\\/html>'));
   assert(!/\$|\t|[^\\]\//.test(html), 'ni propriété, ni tabulation, ni « / » nu');
   assert.strictEqual(V.piece(l), s);
@@ -32,10 +32,16 @@ for(const s of [...['horizontal', 'vertical', 'comphorizontal', 'compvertical'].
 assert.strictEqual(V.versLabel(pion), pion);
 assert.strictEqual(V.piece(pion), pion);
 
-// Relu et réenregistré par un VASL sans l'extension : « No LV » y perd son
-// lien, que la réparation remet.
-const perdu = V.versLabel(nolv).replace('settingSync;lv', 'mark;');
-assert.strictEqual(R.reparer([V.piece(perdu)]).segs[0], nolv);
+// « No LV » : porté par la carte, ôté des piles, rendu à l'ouverture.
+const partie = [carte('vertical'), nolv, pion, '+/8/stack/Main Map;2404;952;2;@@-1', '+/9/stack/Main Map;2404;952;5;2;@@-1'];
+const sans = V.ecrire(partie, false);
+assert.strictEqual(sans.length, 3);
+assert(!sans.some(s => /^\+\/2\//.test(s)) && sans[0].includes('No LV'));
+assert.strictEqual(sans[2], '+/9/stack/Main Map;2404;952;5;@@-1');
+const rendus = l => [...V.ouvrir(l).segs];
+assert.deepStrictEqual(rendus(sans), [partie[0], nolv, pion, sans[2]]);
+const lv = pion.replace('500;500', '2410;950');
+assert.deepStrictEqual(rendus([sans[0], lv]), [partie[0], lv], 'un pion LV posé dans la zone remplace « No LV »');
 
 // Choix d'après le fichier.
 let o = V.ouvrir(['EXT\tVASLTools\t0.9961', carte('vertical')]);

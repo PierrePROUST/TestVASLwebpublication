@@ -331,7 +331,9 @@ a l'extension VASL Tools »).
 
 - **Il l'a** : la carte de scénario et les notes partent telles quelles.
 - **Il ne l'a pas** : elles partent en pions à label HTML, que VASL dessine
-  sans extension, les compteurs dans leurs cases. Les données d'origine
+  sans extension. Les compteurs (roue, vent, EC, boussole, LV…) restent les
+  pions de VASL : le label n'en dessine que les zones de placement.
+  « No LV » est le texte de la zone LV, où se pose un vrai pion LV. Les données d'origine
   voyagent dans le pion : rouvert dans VASLweb, il redevient la carte de
   VASL Tools. Dans VASL, ce label ne se modifie pas.
 

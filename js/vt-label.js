@@ -6,16 +6,18 @@
 //    l'enregistre : « EXT <nom> <version> » (ModuleExtension.RegCmd). On y lit
 //    si l'adversaire a VASL Tools.
 // 2. S'il ne l'a pas, les pièces que l'extension dessine (carte de scénario,
-//    notes, « No LV ») partent en pions à label : VASSAL dessine sans aide un
+//    notes) partent en pions à label : VASSAL dessine sans aide un
 //    label qui commence par <html>. Leur trait d'origine voyage dans un
 //    Marker à clé (« mark;VASLwebVT »), que VASSAL garde tel quel ; à
 //    l'ouverture dans VASLweb, la pièce redevient celle de VASL Tools.
-// Les compteurs (vent, EC, boussole, roue…) sont des pions ordinaires : ils
-// gardent leur place, dans les cases du label.
+// Les compteurs (vent, EC, boussole, roue…) restent les pions de VASL : le
+// label ne dessine que leurs zones de placement, nommées, et les pions y
+// gardent leur place. « No LV », que l'extension dessine, n'est pas un pion de
+// VASL : il devient le texte de la zone LV, libre pour un vrai pion LV.
 const vtLabel = (() => {
 
 const CLE = 'VASLwebVT', MARQUE = 'mark;' + CLE;
-const PIECES = /^(scenarioCardEdit|notePanel|noLvMarker);/;
+const PIECES = /^(scenarioCardEdit|notePanel);/;
 
 // ── 1. Extensions du fichier ─────────────────────────────────────
 function extensions(segs){
@@ -59,13 +61,14 @@ function _lire(seg){
 const _ecrire = p => `+/${p.id}/${_encoder(p.T)}/${_encoder(p.S)}`;
 
 // Pièce de VASL Tools → pion à label. Tout autre segment ressort intact.
-function versLabel(seg){
-  if(!seg.startsWith('+/') || !/scenarioCardEdit;|notePanel;|noLvMarker;/.test(seg)) return seg;
+// sansLV : segment du « No LV » que la carte emporte.
+function versLabel(seg, sansLV = ''){
+  if(!seg.startsWith('+/') || !/scenarioCardEdit;|notePanel;/.test(seg)) return seg;
   const p = _lire(seg);
   const k = p ? p.T.findIndex(t => PIECES.test(t)) : -1;
   if(k < 0 || p.S.length !== p.T.length) return seg;
-  const d = _dessin(p.T[k].split(';')[0], p.S[k]);
-  const donnees = encodeURIComponent(p.T[k] + '\n' + p.S[k]).replace(/'/g, '%27');
+  const d = _dessin(p.T[k].split(';')[0], p.S[k], !!sansLV);
+  const donnees = _coder(p.T[k] + '\n' + p.S[k]) + (sansLV ? '|' + _coder(sansLV) : '');
   // Le label part de son coin haut gauche : un texte trop long l'allonge
   // vers le bas sans décaler les cases.
   const label = `label;;;10;;0,0,0;c;${-Math.round(d.h / 2)};c;${-Math.round(d.w / 2)};t;l;$pieceName$;Dialog;0;0;${CLE}Texte;;false`;
@@ -73,6 +76,7 @@ function versLabel(seg){
   p.S.splice(k, 1, _pourEtat(d.html), donnees);
   return _ecrire(p);
 }
+const _coder = t => encodeURIComponent(t).replace(/'/g, '%27');
 // Pion à label écrit par versLabel → pièce de VASL Tools.
 function piece(seg){
   if(!seg.startsWith('+/') || !seg.includes(MARQUE)) return seg;
@@ -80,12 +84,51 @@ function piece(seg){
   const k = p ? p.T.indexOf(MARQUE) : -1;
   if(k < 1 || p.S.length !== p.T.length || !p.T[k - 1].startsWith('label;')) return seg;
   let trait, etat;
-  try { [, trait, etat] = decodeURIComponent(p.S[k]).match(/^([^\n]*)\n([\s\S]*)$/); } catch(e){ return seg; }
+  try { [, trait, etat] = decodeURIComponent(p.S[k].split('|')[0]).match(/^([^\n]*)\n([\s\S]*)$/); } catch(e){ return seg; }
   if(!PIECES.test(trait)) return seg;
   p.T.splice(k - 1, 2, trait);
   p.S.splice(k - 1, 2, etat);
   return _ecrire(p);
 }
+
+// Place d'une pièce : [carte, x, y], ou null.
+function _place(seg){
+  const p = _lire(seg), m = p && p.S[p.S.length - 1].match(/^([^;]*);(-?\d+);(-?\d+)(;|\\*$)/);
+  return m && !p.T[0].startsWith('stack') ? [m[1], +m[2], +m[3]] : null;
+}
+const _estSansLV = s => s.startsWith('+/') && s.includes('noLvMarker;');
+// Partie entière : la carte emporte « No LV », qui sort aussi de sa pile (une
+// pièce invisible s'empilerait avec le pion LV posé là).
+function partieVersLabel(segs){
+  const lv = segs.find(_estSansLV), carte = lv && segs.findIndex(s => s.startsWith('+/') && s.includes('scenarioCardEdit;'));
+  if(!lv || carte < 0) return segs.map(s => versLabel(s));
+  const id = lv.split('/')[1], out = [];
+  segs.forEach((s, i) => {
+    if(s === lv) return;
+    if(/^\+\/[^/]+\/stack\//.test(s) && s.split(';').includes(id)){
+      const c = s.split(';').filter(x => x !== id);
+      if(c.slice(3).some(x => x && !/^@@/.test(x))) out.push(c.join(';'));
+      return;
+    }
+    out.push(versLabel(s, i === carte ? lv : ''));
+  });
+  return out;
+}
+// L'inverse. « No LV » revient, sauf si un pion occupe maintenant la zone LV.
+function partieVersVaslTools(segs){
+  return segs.flatMap(s => {
+    const r = piece(s);
+    if(r === s) return [s];
+    const p = _lire(s), k = p.T.indexOf(MARQUE), code = p.S[k].replace(/\\+$/, '').split('|')[1];
+    if(!code) return [r];
+    let lv; try { lv = decodeURIComponent(code); } catch(e){ return [r]; }
+    const a = _estSansLV(lv) && _place(lv);
+    if(!a || segs.some(x => { const b = x !== s && x.startsWith('+/') && _place(x);
+      return b && b[0] === a[0] && Math.abs(b[1] - a[1]) < 34 && Math.abs(b[2] - a[2]) < 34; })) return [r];
+    return [r, lv];
+  });
+}
+
 // « $ » appelle une propriété et « / » sépare les champs de la pièce ; pas de
 // tabulation ni de contre-oblique dans l'état.
 const _pourEtat = h => h.replace(/[\t\r\n]+/g, ' ').replace(/\\/g, '&#92;').replace(/\$/g, '&#36;').replace(/\//g, '\\/');
@@ -125,13 +168,14 @@ function _tenir(texte, w, h, max, min, gras){
 }
 const _tenu = (texte, w, h, max, min, coul, gras) => { const r = _tenir(texte, w, h, max, min, gras); return _txt(_esc(r.t), r.n, coul, gras); };
 
-function _carte(etat){
+function _carte(etat, sansLV){
   const s = _vtCarte(_vtChamps(etat));
   // À trois camps, la carte est toujours horizontale et ses cases ont 80 px.
   const trois = s.joueurs === 3;
   const C = trois ? 80 : 68, L = trois ? 220 : 208;   // case, et largeur d'un camp
-  const jeton = (t, w = C, h = C) => _case(w, h, '#FFFFFF', _txt(t, 8, '#999999', true));
+  const jeton = (t, w = C, h = C) => _case(w, h, '#FFFFFF', _txt(t, t.length > 20 ? 8 : 12, '#777777', true));
   const barre = (t, w, h) => _case(w, h, '#333333', _tenu(t, w - 6, h, 14, 7, '#FFFFFF'));
+  const zoneLV = (w, h) => sansLV ? _case(w || C, h || C, '#FFFFFF', _txt('No LV', 14, '#000000', true)) : jeton('LV', w || C, h || C);
   const nation = x => _vtNation(x.code);
   const camp = (x, hb, hi) => {
     const [nom, fond, css] = nation(x), coul = /#fff\b/i.test(css || '') ? '#FFFFFF' : '#000000';
@@ -186,7 +230,7 @@ function _carte(etat){
     const lignes = [titre(), ...camp(j1, 23, 40), ...camp(j2, 23, 40), vc(68)];
     const liste = s.disposition === 'vertical' ? tours : tours.slice(0, 9);
     if(s.disposition === 'vertical'){
-      lignes.push(barre('STATUS', L, 28), _rangee([roue(139), _colonne([jeton('Compass'), jeton('LV', C, 69)])]),
+      lignes.push(barre('STATUS', L, 28), _rangee([roue(139), _colonne([jeton('Compass'), zoneLV(C, 69)])]),
         _rangee(['NQ', 'Weather', 'Gusts'].map(t => jeton(t))), _rangee(['ECs', 'Wind Dir', 'Wind'].map(t => jeton(t))), barre('TURN TRACK', L, 28));
     } else lignes.push(_rangee([roue(139), _colonne([jeton('Compass'), jeton('WindDir Wind<br>Gusts ECs<br>Weather LV NQ', C, 69)])]));
     for(let i = 0; i < liste.length; i += 3) lignes.push(_rangee(liste.slice(i, i + 3)));
@@ -202,10 +246,10 @@ function _carte(etat){
           _case(57, 58, q === 3 || q === 4 ? _clair(nation(autres[q - 3])[1]) : '#FFFFFF', _txt(t, 10, '#333333'))))]);
       r = _rangee([titre(H, 235), _colonne([...camp(j1, 24, 58), ...camp(j2, 20, 58), ...camp(j3, 20, 58)]),
         _colonne([_rangee([vc(166, 244), _colonne([_rangee([jeton('Wind', C, 84), jeton('Gusts', C, 84)]), _rangee([jeton('Weather'), jeton('')])])]),
-          _rangee(['Compass', 'Wind Dir', 'ECs', 'LV', 'No<br>Quarter'].map(t => jeton(t)))]), piste, _colonne(rangs),
+          _rangee(['Compass', 'Wind Dir', 'ECs', 'LV', 'No<br>Quarter'].map(t => t === 'LV' ? zoneLV() : jeton(t)))]), piste, _colonne(rangs),
         _colonne([phases(j1, [j2, j3]), phases(j2, [j3, j1]), phases(j3, [j1, j2])])]);
     } else r = _rangee([titre(H), _colonne([_rangee([_colonne([...camp(j1, 23, 46), ...camp(j2, 23, 46)]), vc(144), roue(144)]),
-      _rangee(['Compass', 'Wind Dir', 'Wind', 'Gusts', 'ECs', 'Weather', 'LV', 'NQ'].map(t => jeton(t)))]), piste, _colonne(rangs)]);
+      _rangee(['Compass', 'Wind Dir', 'Wind', 'Gusts', 'ECs', 'Weather', 'LV', 'NQ'].map(t => t === 'LV' ? zoneLV() : jeton(t)))]), piste, _colonne(rangs)]);
   }
   // Texte entier sous la carte ; h reste celui de la carte seule, qui place
   // les cases sous leurs compteurs.
@@ -231,9 +275,8 @@ function _note(etat){
     + `<tr>${_td(w - 4, h - 26, _txt(texte || '&nbsp;', nb(9, 14), '#000000'), ` bgcolor="${coul(c[8], _clair(f))}" align="left" valign="top" style="padding:4pt"`)}</tr>`) + '</td></tr>')};
 }
 
-function _dessin(trait, etat){
-  const d = trait === 'scenarioCardEdit' ? _carte(etat) : trait === 'notePanel' ? _note(etat)
-    : _case(58, 58, '#FFFFFF', _txt('No LV', 14, '#000000', true));
+function _dessin(trait, etat, sansLV){
+  const d = trait === 'scenarioCardEdit' ? _carte(etat, sansLV) : _note(etat);
   return {w: d.w, h: d.h, html: `<html><body>${d.html}</body></html>`};
 }
 
@@ -246,7 +289,7 @@ const _concernee = segs => segs.some(s => s.startsWith('+/') && /scenarioCardEdi
 
 // Segments du fichier → segments de travail, et ce qu'il faut en dire.
 function ouvrir(segs){
-  const ext = extensions(segs), out = segs.map(piece);
+  const ext = extensions(segs), out = partieVersVaslTools(segs);
   _lu = ext.some(_estVaslTools); _choix = null;
   let message = null;
   // Carte abîmée par un VASL sans l'extension : elle n'a plus que son rôle.
@@ -260,7 +303,7 @@ function ouvrir(segs){
 function ecrire(segs, vt = avecVaslTools()){
   if(vt) return segs;
   // Sans la ligne de VASL Tools, que VASSAL réclamerait à l'ouverture.
-  return segs.filter(s => !(s.startsWith('EXT\t') && aVaslTools([s]))).map(versLabel);
+  return partieVersLabel(segs.filter(s => !(s.startsWith('EXT\t') && aVaslTools([s]))));
 }
 // Champ de la fenêtre d'export ; vide si la partie n'a rien de VASL Tools.
 const champ = segs => !_concernee(segs) ? '' : `
