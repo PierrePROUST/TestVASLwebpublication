@@ -687,6 +687,9 @@ function _pieceVaslTools(ts){
     const i = ts.typ.findIndex(t => /^mark;\\*$/.test(t));
     if(i >= 0) return {genre: 'bandeau', champs: _vtChamps(ts.eta[i]).map(_vtUtf8)};
   }
+  // « Scenario Notes Store », « Dice Stats Store » : données de l'extension
+  // rangées dans une pièce sans image, que VASL ne montre pas.
+  if(/^piece;;;;[^;]* Store$/.test(nom)) return {genre: 'outil'};
   return null;
 }
 
@@ -1223,10 +1226,14 @@ async function _chargerImage(path){
       if(ext) return ext;
       const ovr = await _imageArchiveOverlay(path);
       if(ovr) return ovr;
-      // Image retirée ou renommée depuis (log d'un VASL plus ancien) : prise
-      // à la dernière version qui l'avait, sinon à celle du fichier ou à la
-      // dernière stable.
+      // Image d'une extension de pions (BFP…). Sinon, image retirée ou
+      // renommée depuis (log d'un VASL plus ancien) : prise à la dernière
+      // version qui l'avait, sinon à celle du fichier ou à la dernière stable.
       const ancien = _tagImageAncienne.get(base);
+      if(!url && !ancien){
+        const pion = await _imageExtensionPions(demande);
+        if(pion) return pion;
+      }
       if(!url) for(const t of new Set([ancien, _vaslRef, vaslStable()])){
         if(!t || r.ok) continue;
         racine = VASL_DEPOT + t + '/dist/images/';

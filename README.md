@@ -34,6 +34,13 @@ dernière version qui les avait (`js/donnees/images-anciennes.js`, produit par
 téléchargement refusé ou coupé (GitHub limite les demandes) est retenté, puis
 le pion se redessine seul.
 
+**Pions d'une extension.** Les pions de BFP, Inor, CustomUnit et Nationality
+Smoke posés dans une partie s'affichent. GitHub n'a leurs images que dans
+l'archive de l'extension (dépôt `vasl`, branche `VASLweb`, `extensions/`) :
+VASLweb lit la table du `.vmdx`, puis les seules images utiles à la partie,
+sans télécharger l'archive entière (BFP : 20 Mo). La palette n'a pas ces
+pions.
+
 ## Préparer une partie depuis le PDF d'un scénario
 
 Dans le dialogue des boards (« Pick new boards… », ou « Nouvelle partie… »),
