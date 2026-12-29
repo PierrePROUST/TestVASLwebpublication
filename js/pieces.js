@@ -204,6 +204,55 @@ function _trait(ts, re){
   return null;
 }
 
+// ── Camps ajoutés aux pions des tours (niveaux 43 à 69). La roue des
+// phases des parties faites avec VASL 6.7.5-beta2 et avant s'arrête à 42 :
+// un « SCW Republican » choisi sur le pion des tours y restait sous le
+// drapeau du camp précédent. L'affichage prolonge ses couches ; le pion,
+// lui, n'est pas changé.
+const CAMPS_SUITE = [
+  ['amskTmkr', 'America/South Korea'], ['amunTmkr', 'America/U.N.'], ['ausTmkr', 'Australia'],
+  ['ausnzTmkr', 'Australia/New Zealand'], ['brskTmkr', 'Britain/South Korea'], ['brunTmkr', 'Britain/U.N.'],
+  ['bzTmkr', 'Brazil'], ['caTmkr', 'Canada'], ['cpvaTmkr', 'Communist China (Korean War)'],
+  ['cwpraTmkr', "Chinese Workers' and Peasants' Red Army (WW2)"], ['erTmkr', 'Eritrea'], ['hkvTmkr', 'Hong Kong Volunteers'],
+  ['inTmkr', 'Commonwealth of India'], ['iterTmrkr', 'Italy/Eritrea'], ['nkcpvaTmkr', 'North Korea/CPVA'],
+  ['nkTmkr', 'North Korea'], ['nzTmkr', 'New Zealand'], ['phTmkr', 'Phillipines'],
+  ['saTmkr', 'South Africa'], ['scw_ibTmkr', 'International Brigades (Spanish Civil War)'], ['scw_natTmrkr', 'Nationalist (Spanish Civil War)'],
+  ['scw_repTmkr', 'Republican (Spanish Civil War)'], ['shgTmrkr', 'Slovene Home Guard'], ['skTmkr', 'South Korea'],
+  ['skunTmkr', 'South Korea/U.N.'], ['spTmkr', 'Slovene Partisans'], ['unTmkr', 'U.N.'],
+];
+const NIVEAU_CAMPS = 42 + CAMPS_SUITE.length;
+// Les couches de nationalité d'un TYPE : {i, prop, n} (n niveaux).
+const _campsVus = new WeakMap();
+function _couchesCamps(typ){
+  let l = _campsVus.get(typ);
+  if(!l){
+    l = [];
+    typ.forEach((t, i) => {
+      if(!/^emb2;/.test(t)) return;
+      const ch = t.split(';');
+      if(ch[22] === 'true' && /^TurnMarkerLayerLevel[12]$/.test(ch[23]) && /Tmr?kr\./.test(ch[16]))
+        l.push({i, prop: ch[23], n: ch[16].split(',').length});
+    });
+    _campsVus.set(typ, l);
+  }
+  return l;
+}
+function prolongerCamps(ts){
+  if(!ts) return ts;
+  let r = ts;
+  for(const {i, prop, n} of _couchesCamps(ts.typ)){
+    const niv = Number(_globales[prop]);
+    if(n !== 42 || !(niv > n && niv <= NIVEAU_CAMPS)) continue;
+    if(r === ts) r = {typ: ts.typ.slice(), eta: ts.eta.slice()};
+    const ch = ts.typ[i].split(';');
+    ch[16] += CAMPS_SUITE.map(c => ',MC\\/' + c[0] + '.png').join('');
+    ch[17] += CAMPS_SUITE.map(c => ',' + c[1].replace(/\//g, '\\/') + ' +').join('');
+    r.typ[i] = ch.join(';');
+    r.eta[i] = (ts.eta[i] || '').replace(/^(-?)\d+/, '$1' + niv);
+  }
+  return r;
+}
+
 // Tout ce que l'affichage tire d'un segment AddPiece.
 // Un pion tiré de la palette garde ses traits « prototype;Nom » : VASSAL
 // les développe à l'usage, avec l'état par défaut du prototype. Pour
@@ -547,7 +596,7 @@ function lirePiece(seg){
   }
   // Le segment entier d'un pion n'est recomposé qu'en repli.
   const S = () => pion ? pion.seg : seg;
-  const ts = pion ? tsPion(pion) : tsSeg(seg);
+  const ts = prolongerCamps(pion ? tsPion(pion) : tsSeg(seg));
   const etatBP = ts ? ts.eta[ts.eta.length - 1] : S().substring(S().lastIndexOf('\t') + 1);
   const sm = etatBP.match(/^([^;]*);(-?\d+);(-?\d+);/);
   let img = '', nom = '';

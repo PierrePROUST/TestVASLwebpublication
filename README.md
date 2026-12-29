@@ -327,6 +327,16 @@ extension `.vmdx` (`extension-vasl/`, voir son README) ajoute le même
 contrôle à la barre d'outils de la carte de VASL. On y trouve aussi les
 pistes pour faire de même avec « Depuis un PDF ».
 
+## Roue des phases et pion des tours
+
+Quand la roue des phases passe à l'autre camp, ou que « Set Sides » change les
+camps, le pion des tours est retourné s'il ne montre pas le camp de la roue
+(un seul Undo annule le tout). Il n'est pas avancé de case, et un « Flip » fait
+à la main tient jusqu'à la commande suivante de la roue. Avec plusieurs roues ou plusieurs
+pions des tours sur la carte, rien n'est retourné. La roue des parties faites
+avec VASL 6.7.5-beta2 et avant n'a que 42 camps : VASLweb y montre aussi les
+suivants (SCW Republican, Canada…), sans changer le pion.
+
 ## VASL Tools : carte de scénario chez un adversaire sans l'extension
 
 Un `.vsav` ou `.vlog` contient la liste des extensions de celui qui l'a
