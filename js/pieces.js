@@ -1278,6 +1278,10 @@ function _ensureViewBox(svg){
   return svg.replace(m[0], m[0].replace(/<svg\b/i, `<svg viewBox="0 0 ${w} ${hh}"`));
 }
 
+// Polices de VASL remplacées, viewBox ajouté.
+const _preparerSvg = svg => _ensureViewBox(svg.replace(/@font-face\s*\{[^}]*\}/g, '')
+  .replace(/font-family\s*:\s*Nimbus Sans L/g, 'font-family:Helvetica,Arial,sans-serif'));
+
 function chargerImage(path){
   if(!path) return Promise.resolve(null);
   if(!_imgCache.has(path)) _imgCache.set(path, _chargerImage(path));
@@ -1295,19 +1299,29 @@ async function _chargerImage(path){
     const base = path.replace(/\.(svg|gif|png)$/i, '');
     const essais = url ? [path] : [...new Set([path, base + '.svg', base + '.gif', base + '.png'])];
     let r = null, racine = VASL_IMAGES_URL;
+    // Pion d'une extension (js/extensions.js) : pas de demande au module si
+    // une table déjà lue a l'image ; sinon, dès le premier refus du module,
+    // les extensions que la partie annonce. Un overlay d'hexagones reste
+    // pris d'abord dans les archives d'overlays, plus bas.
+    const pionExt = !url && !_tagImageAncienne.has(base) && !_OVR_EXT.test(path.split('/').pop());
+    let extension = pionExt ? await _imageExtensionPions(demande, 'ouvertes') : null;
+    if(extension) return extension;
     const essayer = async () => {
       for(const e of essais){
         r = await _fetchImage(url ? e : racine + e);
         if(r.ok){ path = e; break; }
+        if(pionExt && e === essais[0] && racine === VASL_IMAGES_URL
+           && (extension = await _imageExtensionPions(demande, 'annoncees'))) return;
       }
     };
     await essayer();
+    if(extension) return extension;
     if(!r.ok){
       const ext = await _imageExtension(demande);
       if(ext) return ext;
       const ovr = await _imageArchiveOverlay(path);
       if(ovr) return ovr;
-      // Image d'une extension de pions (BFP…). Sinon, image retirée ou
+      // Image d'une extension que la partie n'annonce pas. Sinon, image retirée ou
       // renommée depuis (log d'un VASL plus ancien) : prise à la dernière
       // version qui l'avait, sinon à celle du fichier ou à la dernière stable.
       const ancien = _tagImageAncienne.get(base);
@@ -1330,8 +1344,7 @@ async function _chargerImage(path){
     const se = svg.match(/<text\b[^>]*\bid="SmokeExponent"[^>]*>\s*([^<]*)/);
     _exposantsSmoke.set(demande, se ? se[1].trim() : '');
     _exposantsSmoke.set(path, se ? se[1].trim() : '');
-    svg = svg.replace(/@font-face\s*\{[^}]*\}/g, '')
-             .replace(/font-family\s*:\s*Nimbus Sans L/g, 'font-family:Helvetica,Arial,sans-serif');
+    svg = _preparerSvg(svg);
     // Images incluses, relatives au dossier du pion : la silhouette
     // (« svg/ge468Ss.png ») et l'insigne de classe en haut à droite
     // (« ./svg/class_ss.svg » : runes SS, élite, 1re ligne…). Dans un
@@ -1354,7 +1367,7 @@ async function _chargerImage(path){
         svg = svg.replace(new RegExp('<image[^>]*href="' + ref.replace(/[.*+?^${}()|[\]\\\/]/g, '\\$&') + '"[^>]*\\/?>', 'g'), '');
       }
     }
-    return URL.createObjectURL(new Blob([_ensureViewBox(svg)], {type: 'image/svg+xml'}));
+    return URL.createObjectURL(new Blob([svg], {type: 'image/svg+xml'}));
   } catch(e){
     if(e && e.passager){
       _imgCache.delete(demande);

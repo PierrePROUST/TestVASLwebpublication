@@ -165,7 +165,11 @@ function _majSeg(p){
   fixerEtat(p, _majPosEtat(te.etat, _carteJeu, p.x, p.y));
 }
 
-function creerPion(seg, ordre){
+// sansImage : pièce d'une fenêtre que VASLweb ne montre pas ; ses images ne sont
+// demandées que si elle la quitte (_deplacerPiece).
+// Des fenêtres du fichier, seule Casualties montre ses pièces (js/cvp.js).
+const _fenetreMontree = carte => /Casualties/i.test(carte);
+function creerPion(seg, ordre, sansImage){
   seg = vtLabel.piece(seg);
   const d = lirePiece(seg);
   const el = document.createElement('div');
@@ -215,7 +219,8 @@ function creerPion(seg, ordre){
   el.addEventListener('pointermove', e => { if(e.pointerType === 'mouse' && !e.buttons) survolEntre(p, e); });
   el.addEventListener('pointerleave', e => { if(e.pointerType === 'mouse') survolSort(); });
   document.getElementById('mapInner').appendChild(el);
-  majApparence(p, d);
+  if(sansImage) p.sansImage = true;
+  else majApparence(p, d);
   return p;
 }
 
@@ -323,6 +328,7 @@ async function majApparence(p, d){
   // Deux mises à jour peuvent se croiser (création, puis arrivée de la
   // base) : seule la plus récente pose ses surimpressions.
   const gen = p.gen = (p.gen || 0) + 1;
+  p.sansImage = false;
   d = d || lirePiece(p);
   p.nom = d.nom;
   // Comme Concealable de VASL : l'adversaire ne voit que le « ? », le
@@ -1130,6 +1136,7 @@ function importerPions(texte, label, annexes){
   // .vlog, ce sont les coups.
   let iLog = segs.findIndex(_estLog);
   if(iLog < 0) iLog = segs.length;
+  annoncerExtensions(vtLabel.extensions(segs.slice(0, iLog)));
   const lu = vtLabel.ouvrir(segs.slice(0, iLog).filter(s => !s.startsWith('UNDO')));
   if(lu.message) chatLog(lu.message);
   const vt = vtReparation.reparer(lu.segs);
@@ -1156,7 +1163,7 @@ function importerPions(texte, label, annexes){
     // une pièce envoyée ailleurs (les CVP la comptent), et réécrite telle
     // quelle.
     if(c.d.carte !== _carteJeu){
-      const q = creerPion(c.seg.replace(/\\+$/, ''), 1000 + c.i);
+      const q = creerPion(c.seg.replace(/\\+$/, ''), 1000 + c.i, !_fenetreMontree(c.d.carte));
       q.deleted = true; q.ailleurs = c.d.carte; q.el.remove();
       continue;
     }
@@ -1518,6 +1525,7 @@ function rejouerLog(segs){
 function _deplacerPiece(uid, [carte, x, y], dessous){
   const p = pions.find(q => q.uid === uid && (!q.deleted || q.ailleurs));
   if(!p) return false;
+  if(p.sansImage && (carte === _carteJeu || _fenetreMontree(carte))) majApparence(p);
   // Retour sur la carte de jeu d'une pièce tenue à l'écart.
   if(p.ailleurs && carte === _carteJeu){
     p.deleted = false; p.ailleurs = null;
