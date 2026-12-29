@@ -70,7 +70,7 @@ function fixerGlobale(nom, v){
 // Après la touche : une commande par propriété que la partie connaît et
 // dont la valeur a changé. Une propriété absente de la partie (son
 // conteneur est inconnu) reste en mémoire, comme avant.
-function _emettreGlobales(noms, sauf){
+function _emettreGlobales(noms){
   for(const nom of noms){
     const v = _globales[nom];
     for(const [k, connu] of _globConnu){
@@ -81,21 +81,23 @@ function _emettreGlobales(noms, sauf){
       _globConnu.set(k, v);
     }
   }
-  _suivreGlobales(noms, sauf);
+  _suivreGlobales(noms);
 }
 // Les pièces dont une couche suit l'une de ces propriétés prennent son
 // niveau. Leur état change sans commande : VASL, lui, lit la propriété.
-function _suivreGlobales(noms, sauf){
+function _suivreGlobales(noms){
   for(const p of pions){
-    if(p === sauf || (p.deleted && !p.ailleurs)) continue;
+    if(p.deleted && !p.ailleurs) continue;
     const te = tePion(p);
     if(!te) continue;
     const {suivis, T} = commandesDe(te.type);
     if(!suivis.some(sv => noms.includes(sv.prop))) continue;
     const S = decoderTraits(te.etat), avant = S.join('\x00');
     _appliquerSuivis(p, T, S, suivis);
-    if(S.join('\x00') === avant) continue;
-    fixerEtat(p, encoderTraits(S));
+    // Un camp que la couche n'a pas (prolongerCamps) laisse l'état tel
+    // quel, mais change l'image.
+    if(S.join('\x00') !== avant) fixerEtat(p, encoderTraits(S));
+    else if(!_couchesCamps(T).some(c => c.n < NIVEAU_CAMPS)) continue;
     if(!p.deleted) majApparence(p);
   }
 }

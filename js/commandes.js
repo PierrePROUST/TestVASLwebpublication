@@ -751,9 +751,51 @@ function executerTouche(p, touche, cmdDirecte, lot){
     // Un véhicule qui tourne paie ses MP de VCA (D2.11).
     if(typeof compterVCA === 'function') compterVCA(p, T, avant.split('\x00'), S);
   }
-  if(globs.length) _emettreGlobales(globs, p);
+  if(globs.length) _emettreGlobales(globs);
   if(agi) rapportsEtat(p, te.type, tirees, cmds, nomAvant);
   for(const f of effets) f();
+  if(globs.some(g => /^TurnMarker/.test(g)) || (S.join('\x00') !== avant && campRoue(T, S))) accorderTour();
   return agi;
+}
+
+// ── Le pion des tours montre le camp dont c'est le tour. Dans VASL ses
+// deux faces sont deux pions (« Flip » remplace l'un par l'autre), que rien
+// ne relie à la roue des phases : chacun suit TurnMarkerLayerLevel1 ou 2.
+// Quand la roue change de camp (Next Phase, Allied/Axis, Reset) ou que les
+// camps changent (Set Sides), le pion est retourné s'il montre l'autre.
+// Un « Flip » fait à la main est laissé tel quel jusque-là.
+// Rend la propriété que suit la couche active de la roue, ou null (autre
+// pion, ou roue Allied / Axis, qui n'a pas de nationalités).
+function campRoue(T, S){
+  let camp = null;
+  T.forEach((t, i) => {
+    if(!/^emb2;/.test(t)) return;
+    const ch = t.split(';');
+    if(/^Side[AB]-PhaseWheel$/.test(ch[19] || '') && parseInt(S[i], 10) > 0) camp = ch[23];
+  });
+  return camp;
+}
+// La propriété que suit la face d'un pion des tours, ou null. Les
+// marqueurs de renfort suivent les mêmes : seule l'image les distingue.
+function _faceTour(T){
+  for(const t of T){
+    if(!/^emb2;/.test(t)) continue;
+    const ch = t.split(';');
+    if(/^Side[AB]$/.test(ch[19] || '') && /^TurnMarkerLayerLevel[12]$/.test(ch[23] || '') && /Tmr?kr\./.test(ch[16])) return ch[23];
+  }
+  return null;
+}
+function accorderTour(){
+  const roues = [], tours = [];
+  for(const p of vivants()){
+    const te = tePion(p);
+    if(!te || !/TurnMarkerLayerLevel/.test(te.type)) continue;
+    const {T} = commandesDe(te.type), camp = campRoue(T, decoderTraits(te.etat)), face = _faceTour(T);
+    if(camp) roues.push(camp);
+    if(face) tours.push({p, face});
+  }
+  // Plusieurs roues ou plusieurs pions : on ne sait lequel suivre.
+  if(roues.length !== 1 || tours.length !== 1 || tours[0].face === roues[0]) return;
+  executerTouche(tours[0].p, lireTouche('70,130'));
 }
 
