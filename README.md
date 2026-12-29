@@ -34,12 +34,18 @@ dernière version qui les avait (`js/donnees/images-anciennes.js`, produit par
 téléchargement refusé ou coupé (GitHub limite les demandes) est retenté, puis
 le pion se redessine seul.
 
-**Pions d'une extension.** Les pions de BFP, Inor, CustomUnit et Nationality
-Smoke posés dans une partie s'affichent. GitHub n'a leurs images que dans
-l'archive de l'extension (dépôt `vasl`, branche `VASLweb`, `extensions/`) :
-VASLweb lit la table du `.vmdx`, puis les seules images utiles à la partie,
-sans télécharger l'archive entière (BFP : 20 Mo). La palette n'a pas ces
-pions.
+**Pions d'une extension.** Les pions de BFP, Inor, CustomUnit, Nationality
+Smoke, Festung Budapest, HoB Special Forces, Hollow Legions, LCP Anzio 44,
+LCP WaR, DYO Campaign, OBA and CVP Aids, Scenario Aid Card et VASL Overlays
+posés dans une partie s'affichent. Leurs images ne sont pas dans VASLweb :
+quand un pion en demande une que le module n'a pas, elle est cherchée dans la
+table des `.vmdx` du dépôt de VASL (`develop`, `extensions/`), d'abord dans les
+extensions que le fichier annonce (lignes `EXT`), puis dans les autres. Seule
+cette image est téléchargée, puis gardée pour le hors-ligne, jamais l'archive
+entière (BFP : 20 Mo). Un overlay que « Add overlays » connaît reste posé dans
+la carte et la LOS ; les autres images de VASL Overlays s'affichent seulement.
+La palette n'a pas ces pions, et les fenêtres et tables des extensions ne sont
+pas reprises. Essais : `node outils/test-extensions-images.js`.
 
 ## Préparer une partie depuis le PDF d'un scénario
 
