@@ -219,6 +219,7 @@ function commandesDe(type){
   if(_cacheCommandes.has(type)) return _cacheCommandes.get(type);
   const T = decoderTraits(type);
   const cmds = [], sousMenus = [], suivis = [], couches = [];
+  const anciennes = [], activables = [];   // voir _accorderLettres
   const ajouter = (i, nom, touche, faire) => cmds.push({i, nom: (nom || '').replace(/\\(.)/g, '$1').trim(), touche, faire});
   // Niveau signé d'une couche : « 3 », « -2\… ».
   const niveau = (S, i) => { const m = (S[i] || '').match(/^(-?\d+)([^]*)$/); return m ? [+m[1], m[2]] : [1, '']; };
@@ -268,6 +269,10 @@ function commandesDe(type){
         };
         [...up].forEach((c, j) => ajouter(i, j ? '' : ch[4], toucheAncienne(c, ch[5]), pas(+1)));
         [...down].forEach((c, j) => ajouter(i, j ? '' : ch[7], toucheAncienne(c, ch[8]), pas(-1)));
+        if(act) anciennes.push({i, lettres: [...act].map(c => ({c, touche: toucheAncienne(c, ch[2])}))});
+        // Ses niveaux défilent avec ceux des autres couches (Ctrl+E / Ctrl+Q).
+        if(up.length === 1 && (down.length === 1 || toucheAncienne(up, ch[5]) === TOUCHE_ELR))
+          couches.push({i, N, monte: toucheAncienne(up, ch[5]), descend: down ? toucheAncienne(down, ch[8]) : null, act: null, ancienne: true});
         return;
       }
       // Couche « toujours active » (alwaysActive, champ 26) : pas de
@@ -281,9 +286,11 @@ function commandesDe(type){
         suivis.push({i, prop: ch[23].replace(/\\(.)/g, '$1'), premier: parseInt(ch[24], 10) || 0, N});
         return;
       }
+      if(ch[26] !== 'true') activables.push({i, touche: lireTouche(ch[27]) || toucheAncienne(ch[3], ch[2])});
       const monte = lireTouche(ch[28]) || toucheAncienne(ch[6], ch[5]);
       const descend = lireTouche(ch[29]) || toucheAncienne(ch[9], ch[8]);
-      if(monte && descend) couches.push({i, N, monte, descend, act: ch[26] !== 'true' ? (lireTouche(ch[27]) || toucheAncienne(ch[3], ch[2])) : null});
+      // Le 5-3-7 Axis Minor n'a que Ctrl+E (ELR), sans Ctrl+Q.
+      if(monte && (descend || monte === TOUCHE_ELR)) couches.push({i, N, monte, descend, act: ch[26] !== 'true' ? (lireTouche(ch[27]) || toucheAncienne(ch[3], ch[2])) : null});
       ajouter(i, ch[4], monte,
               ({S}) => regle(S, n => n + 1 > N ? (boucle ? 1 : N) : n + 1));
       ajouter(i, ch[7], descend,
@@ -536,12 +543,12 @@ function commandesDe(type){
     groupes.get(k).push(c);
   }
   const liees = [...groupes.values()].filter(g => g.length > 1).map(g => ({
-    i: g.map(c => c.i), N: g.map(c => c.N),
+    i: g.map(c => c.i), N: g.map(c => c.N), ancienne: g.map(c => !!c.ancienne),
     touches: new Set(g.flatMap(c => [c.monte, c.descend, c.act]).filter(Boolean))}));
   // Une AE sans commande ELR en reçoit une (QUALITES_REMPLACEES).
   if(_regleQualite(type) && !cmds.some(c => c.touche === TOUCHE_ELR && c.nom))
     ajouter(T.length - 1, 'ELR', TOUCHE_ELR, () => {});
-  const res = {cmds: cmds.filter(c => c.touche || c.nom || c.bloque), sousMenus, suivis, T, liees};
+  const res = {cmds: cmds.filter(c => c.touche || c.nom || c.bloque), sousMenus, suivis, T, liees, anciennes, activables};
   _cacheCommandes.set(type, res);
   return res;
 }
@@ -558,12 +565,31 @@ function commandesDe(type){
 // le joueur avait pressé Ctrl+E. Sinon la demi-escouade d'un 3-4-6 italien
 // restait celle du 4-4-7 (2-4-7 Elite au lieu de 1-3-6).
 function alignerCouchesLiees(T, S, i, avant){
-  const {liees} = commandesDe(encoderTraits(T));
-  const g = liees.find(g => g.i.includes(i));
-  if(!g) return;
+  const c = commandesDe(encoderTraits(T));
+  const g = c.liees.find(g => g.i.includes(i));
   const d = _niveauCouche(S, i) - avant;
-  if(!d) return;
-  g.i.forEach((j, k) => { if(j !== i) _reglerNiveauCouche(S, j, Math.min(g.N[k], Math.max(1, _niveauCouche(S, j) + d))); });
+  if(g && d) g.i.forEach((j, k) => { if(j !== i) _reglerNiveauCouche(S, j, Math.min(g.N[k], Math.max(1, _niveauCouche(S, j) + d))); });
+  _accorderLettres(c, S);
+}
+// Couche à l'ancien format, active quand plusieurs touches sont enclenchées
+// (« FV », la demi-escouade brisée : Break ET SQ/HS) : son état garde les
+// lettres enclenchées. Une lettre y est si, et seulement si, les couches que
+// la même touche active le sont. Un 2-3-7 de l'OB, posé en activant sa seule
+// couche SQ/HS, n'avait pas le « V » : Break ne montrait pas la face brisée.
+function _accorderLettres({anciennes, activables}, S){
+  for(const a of anciennes){
+    const m = String(S[a.i] || '').match(/^(-?\d+);([A-Z]*)([^]*)$/);
+    if(!m) continue;
+    let statut = m[2];
+    for(const {c, touche} of a.lettres){
+      const l = activables.filter(x => x.touche === touche).map(x => parseInt(S[x.i], 10) > 0);
+      if(!l.length || l.some(v => v !== l[0]) || l[0] === statut.includes(c)) continue;
+      statut = l[0] ? statut + c : statut.replace(c, '');
+    }
+    if(statut === m[2]) continue;
+    const n = Math.abs(+m[1]);
+    S[a.i] = (statut.length === a.lettres.length ? n : -n) + ';' + statut + m[3];
+  }
 }
 const _niveauCouche = (S, i) => Math.abs(parseInt(S[i], 10)) || 1;
 function _reglerNiveauCouche(S, i, n){
@@ -587,15 +613,21 @@ function _reparerCouchesLiees(liees, T, S, touche){
     const base = _niveauxPalette(T, S, g);
     if(base){
       const ecarts = niv.map((n, k) => n - base[k]), bouges = ecarts.filter(d => d);
-      if(bouges.length !== 1) continue;
+      if(bouges.length !== 1 && !_ancienneRestee(g, ecarts)) continue;
       g.i.forEach((i, k) => { if(!ecarts[k]) _reglerNiveauCouche(S, i, Math.min(g.N[k], Math.max(1, base[k] + bouges[0]))); });
       continue;
     }
     const hors = niv.filter(n => n !== 1);
-    if(hors.length !== 1 || g.i.length < 3) continue;
+    if((hors.length !== 1 && !_ancienneRestee(g, niv.map(n => n - 1))) || g.i.length < 3) continue;
     for(const i of g.i) _reglerNiveauCouche(S, i, hors[0]);
   }
 }
+// Toutes les couches ont bougé du même pas, sauf celles à l'ancien format
+// (le HS brisé), que la pose depuis l'OB oubliait.
+const _ancienneRestee = (g, ecarts) => {
+  const d = ecarts.find((e, k) => !g.ancienne[k]);
+  return !!d && g.ancienne.includes(true) && ecarts.every((e, k) => e === (g.ancienne[k] ? 0 : d));
+};
 // Niveaux des couches du groupe sur la case de palette du pion (gpid de
 // son BasicPiece, 4e champ de son état), si ses traits sont les mêmes.
 function _niveauxPalette(T, S, g){
@@ -608,7 +640,11 @@ function _niveauxPalette(T, S, g){
 
 function _passerTouche(p, T, S, cmds, touche, cmdDirecte, lot){
   const k0 = touche || (cmdDirecte && cmdDirecte.touche);
-  if(k0) _reparerCouchesLiees(commandesDe(encoderTraits(T)).liees, T, S, k0);
+  if(k0){
+    const c = commandesDe(encoderTraits(T));
+    _reparerCouchesLiees(c.liees, T, S, k0);
+    if(c.anciennes.some(a => a.lettres.some(l => l.touche === k0))) _accorderLettres(c, S);
+  }
   const effets = [], tirees = [];
   let agi = false, n = 0, prof = 0;
   const parcourir = (k, j) => {

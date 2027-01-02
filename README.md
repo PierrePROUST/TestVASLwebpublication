@@ -337,6 +337,14 @@ pions des tours sur la carte, rien n'est retourné. La roue des parties faites
 avec VASL 6.7.5-beta2 et avant n'a que 42 camps : VASLweb y montre aussi les
 suivants (SCW Republican, Canada…), sans changer le pion.
 
+## Demi-escouades posées depuis un PDF
+
+La face brisée d'une demi-escouade est, dans VASL, une couche active quand
+Break et SQ/HS sont tous deux enclenchés. L'OB lu sur un PDF la règle avec les
+autres couches : Break montre la bonne face, au bon moral. Les pions posés
+avant cette correction sont remis d'accord dans VASLweb à leur prochain Break,
+SQ/HS ou ELR.
+
 ## VASL Tools : carte de scénario chez un adversaire sans l'extension
 
 Un `.vsav` ou `.vlog` contient la liste des extensions de celui qui l'a
